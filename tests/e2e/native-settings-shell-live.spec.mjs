@@ -29,7 +29,7 @@ async function expectPastedBookmark(shell, width) {
   await expect(shell).not.toHaveAttribute('data-prts-settings-flipping')
   const geometry = await shell.evaluate(node => {
     const bounds = node.getBoundingClientRect()
-    const content = node.querySelector('[data-slot="settings.section"]').parentElement
+    const content = node.querySelector(':scope > :has([data-slot="settings.section"])')
     const edge = node.querySelector('[data-prts-settings-jacket] > [data-prts-settings-side]').getBoundingClientRect()
     const front = getComputedStyle(node.querySelector('[data-prts-settings-depth="0"]'))
     const current = node.querySelector('nav button[aria-current="true"], nav button[aria-current="page"]')

@@ -23,6 +23,7 @@ const FLOATING_GLASS_POPUP_SELECTOR = [
 
 const FLOATING_GLASS_PORTAL_ROOT_SELECTOR = [
   '[role="presentation"]',
+  '[data-document-portal]',
   '[class*="_portal_"]',
   '[data-floating-ui-portal]',
   '[data-radix-portal]',
@@ -33,8 +34,8 @@ function markFloatingGlass(node, attribute, value = '') {
   node.setAttribute(attribute, value)
 }
 
-function floatingClassHas(node, fragment) {
-  return [...(node?.classList ?? [])].some(token => token.includes(fragment))
+function floatingHasDangerClass(node) {
+  return [...node.classList].some(token => token.endsWith('_danger') || token.includes('_danger_'))
 }
 
 function floatingPopupKind(node) {
@@ -111,7 +112,7 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
     if (!floatingVisible(node) || classified.has(node)
       || node.closest('[data-prts-preserve-popup-style]')
       || node.parentElement?.closest('[data-prts-floating-preserved]')) return
-    if (preserveThirdParty(node)) {
+    if (!node.matches('[data-shortcut-modal="settings"]') && preserveThirdParty(node)) {
       classified.add(node)
       return
     }
@@ -138,7 +139,7 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
     const section = node.closest('[data-slot="settings.section"], [data-slot="settings.plugins.tab"]')
     const ownsContent = !section || !popup.contains(section)
     const item = ownsContent && node.matches(FLOATING_GLASS_ITEM_SELECTOR)
-    const danger = ownsContent && (item && (floatingClassHas(node, '_danger_') || node.matches('[data-variant="danger"], [data-danger="true"]'))
+    const danger = ownsContent && (item && (floatingHasDangerClass(node) || node.matches('[data-variant="danger"], [data-danger="true"]'))
       || popup.dataset.prtsFloatingGlass === 'dialog' && node.matches(FLOATING_GLASS_DANGER_SELECTOR))
     update(node, 'data-prts-floating-item', item)
     update(node, 'data-prts-floating-input', ownsContent && node.matches(FLOATING_GLASS_INPUT_SELECTOR)

@@ -83,7 +83,7 @@ for (const scheme of ['dark', 'light']) {
       menu.className = 'fixtureContextMenu'
       menu.setAttribute('role', 'menu')
       menu.setAttribute('data-menu-material', 'translucent')
-      menu.innerHTML = '<div class="fixture_material_layer" aria-hidden="true"></div><div data-fixture-submenu-owner><button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">More</button></div>'
+      menu.innerHTML = '<div class="fixturePlate" aria-hidden="true"></div><div data-fixture-submenu-owner><button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">More</button></div>'
       const trigger = menu.querySelector('button')
       const open = () => {
         if (menu.querySelector('#fixture-dynamic-submenu')) return
@@ -92,7 +92,7 @@ for (const scheme of ['dark', 'light']) {
         submenu.className = 'fixtureSubmenu'
         submenu.setAttribute('role', 'menu')
         submenu.setAttribute('data-menu-material', 'translucent')
-        submenu.innerHTML = '<div class="fixture_material_layer" aria-hidden="true"></div><button type="button" role="menuitem">Subaction</button>'
+        submenu.innerHTML = '<div class="fixturePlate" aria-hidden="true"></div><button type="button" role="menuitem">Subaction</button>'
         submenu.querySelector('button').addEventListener('click', () => { menu.dataset.fixtureSelected = 'subaction' })
         submenu.addEventListener('keydown', event => {
           if (event.key === 'Escape') {
@@ -117,8 +117,8 @@ for (const scheme of ['dark', 'light']) {
     })
     const menu = page.locator('#fixture-dynamic-menu')
     await expect(menu).toHaveAttribute('data-prts-floating-glass', 'menu')
-    await expect(menu).toHaveCSS('backdrop-filter', 'blur(22px) saturate(1.55)')
-    await expect(menu.locator(':scope > [aria-hidden]')).toHaveCSS('backdrop-filter', 'none')
+    await expect(menu).toHaveCSS('backdrop-filter', 'none')
+    await expect(menu.locator(':scope > [aria-hidden]')).toHaveCSS('backdrop-filter', 'blur(20px) saturate(1.45)')
     const trigger = menu.getByRole('menuitem', { name: 'More', exact: true })
     await trigger.hover()
     const submenu = page.locator('#fixture-dynamic-submenu')

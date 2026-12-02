@@ -76,7 +76,8 @@
   }
 }
 
-html[data-dsh-prts] :is([data-prts-emblem-sort-active],[data-prts-emblem-sort-active] *) {
+html[data-dsh-prts] [data-prts-emblem-sort-active],
+html[data-dsh-prts] [data-prts-emblem-sort-active] * {
   cursor: var(--prts-sort-cursor, grabbing) !important;
 }
 
@@ -90,7 +91,10 @@ html[data-dsh-prts] [data-prts-region-stage] :is([data-prts-region-handle="ne"],
 
 /* Known DSH horizontal resize boundaries must have their native image before
    pointer events fire, including the chat width handle and its hit children. */
-html[data-dsh-prts][data-prts-cursor="prts"] :is([class$="_widthHandle"],[class$="_detailsResizeHandle"],.dsh-ssh-workbench-resizer),
-html[data-dsh-prts][data-prts-cursor="prts"] :is([class$="_widthHandle"],[class$="_detailsResizeHandle"],.dsh-ssh-workbench-resizer) * {
+html[data-dsh-prts][data-prts-cursor="prts"] :is([data-width-handle],[class$="_widthHandle"],[class$="_detailsResizeHandle"],.dsh-ssh-workbench-resizer),
+html[data-dsh-prts][data-prts-cursor="prts"] [data-width-handle] *,
+html[data-dsh-prts][data-prts-cursor="prts"] [class$="_widthHandle"] > *,
+html[data-dsh-prts][data-prts-cursor="prts"] [class$="_detailsResizeHandle"] > *,
+html[data-dsh-prts][data-prts-cursor="prts"] .dsh-ssh-workbench-resizer * {
   cursor: url("__PRTS_RESIZE_EW__") 16 16, col-resize;
 }

@@ -3,152 +3,93 @@ import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { createComposerGlassSurface } from '../src/client/composer-glass-surface.js'
 
+const surfaceSelector = ':scope > [data-prts-composer-glass-surface]'
+const activeAttribute = 'data-prts-composer-glass-active'
+
 function fixture(t) {
-  const dom = new JSDOM('<body><div data-composer-card></div></body>', { pretendToBeVisual: true })
+  const dom = new JSDOM('<body><div data-composer-card></div></body>')
   const { document } = dom.window
-  const card = document.querySelector('[data-composer-card]')
-  let width = 600
-  Object.defineProperty(card, 'offsetWidth', { get: () => width })
-  Object.defineProperty(card, 'offsetHeight', { get: () => 150 })
-  const observed = new Set()
-  let resized
-  dom.window.ResizeObserver = class {
-    constructor(callback) { resized = callback }
-    observe(card) { observed.add(card) }
-    unobserve(card) { observed.delete(card) }
-    disconnect() { observed.clear() }
+  for (const property of ['offsetWidth', 'offsetHeight']) {
+    Object.defineProperty(dom.window.HTMLElement.prototype, property, {
+      get() { assert.fail(`Composer glass must not read ${property} to mount`) },
+    })
   }
-  const calls = { mounts: 0, updates: [], unmounts: 0 }
-  const surface = createComposerGlassSurface({
-    document, window: dom.window,
-    mount() {
-      calls.mounts++
-      const dispose = () => calls.unmounts++
-      dispose.update = props => calls.updates.push(props)
-      return dispose
-    },
-  })
+  const surface = createComposerGlassSurface({ document, window: dom.window })
   t.after(() => { surface.dispose(); dom.window.close() })
-  return { document, card, calls, surface, observed, resize(value) { width = value; if (observed.has(card)) resized([{ target: card }]) } }
+  return { document, card: document.querySelector('[data-composer-card]'), surface }
 }
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-test('glass mounts once and ignores menu churn without rebuilding the composer', async t => {
-  const f = fixture(t)
-  f.surface.start()
-  f.surface.start()
-  const menu = f.document.createElement('div')
+test('glass mounts once and keeps the same plate through menu churn and repeated starts', async t => {
+  const { document, card, surface } = fixture(t)
+  surface.start()
+  const plate = card.querySelector(surfaceSelector)
+  assert.ok(plate)
+  assert.equal(plate.getAttribute('aria-hidden'), 'true')
+  assert.ok(plate.querySelector('.glass-surface--fallback > .glass-surface__sheen'))
+  surface.start()
+  const menu = document.createElement('div')
   menu.setAttribute('role', 'menu')
-  f.document.body.append(menu)
-  await wait(30)
+  document.body.append(menu)
+  await Promise.resolve()
   menu.remove()
-  await wait(30)
-  assert.equal(f.calls.mounts, 1)
-  assert.equal(f.calls.updates.length, 0)
+  await Promise.resolve()
+  assert.deepEqual([...card.querySelectorAll(surfaceSelector)], [plate])
 })
 
-test('resize bursts update the refraction shape only after dimensions settle', async t => {
-  const f = fixture(t)
-  f.surface.start()
-  f.resize(620)
-  await wait(30)
-  f.resize(640)
-  await wait(30)
-  f.resize(680)
-  await wait(30)
-  assert.equal(f.calls.updates.length, 0)
-  await wait(130)
-  assert.equal(f.calls.updates.length, 1)
-  assert.match(decodeURIComponent(f.calls.updates[0].shape), /width="712"/)
-  assert.equal(f.calls.mounts, 1)
+test('a hidden composer is ready when shown without measuring or remounting its plate', async t => {
+  const { card, surface } = fixture(t)
+  card.hidden = true
+  surface.start()
+  const plate = card.querySelector(surfaceSelector)
+  assert.ok(plate)
+  card.hidden = false
+  await Promise.resolve()
+  assert.deepEqual([...card.querySelectorAll(surfaceSelector)], [plate])
+  assert.equal(card.hasAttribute(activeAttribute), true)
 })
 
-test('disabling glass cancels a pending resize and restores owned DOM', async t => {
-  const f = fixture(t)
-  f.surface.start()
-  f.resize(680)
-  await wait(30)
-  f.surface.dispose()
-  await wait(130)
-  assert.equal(f.calls.updates.length, 0)
-  assert.equal(f.calls.unmounts, 1)
-  assert.equal(f.document.querySelector('[data-prts-composer-glass-surface]'), null)
-  assert.equal(f.card.hasAttribute('data-prts-composer-glass-active'), false)
-  assert.equal(f.document.documentElement.hasAttribute('data-prts-composer-enhanced'), false)
+test('disabling glass removes only the owned plate and markers', t => {
+  const { card, document, surface } = fixture(t)
+  const input = card.appendChild(document.createElement('textarea'))
+  surface.start()
+  surface.dispose()
+  assert.deepEqual([...card.children], [input])
+  assert.equal(card.hasAttribute(activeAttribute), false)
+  assert.equal(document.documentElement.hasAttribute('data-prts-composer-enhanced'), false)
 })
 
-test('without a rendering mount the enhancement does not partially enable menus', t => {
-  const dom = new JSDOM('<body></body>')
-  t.after(() => dom.window.close())
-  const adapter = createComposerGlassSurface({ document: dom.window.document, window: dom.window })
-  adapter.start()
-  assert.equal(dom.window.document.documentElement.hasAttribute('data-prts-composer-enhanced'), false)
-  adapter.dispose()
-})
-
-
-test('a composer hidden when glass starts mounts when it gains layout dimensions', async t => {
-  const f = fixture(t)
-  f.resize(0)
-  f.surface.start()
-  assert.equal(f.calls.mounts, 0)
-  f.resize(600)
-  assert.equal(f.calls.mounts, 1)
-  await wait(40)
-  assert.equal(f.calls.mounts, 1)
-  assert.equal(f.card.hasAttribute('data-prts-composer-glass-active'), true)
-  f.surface.dispose()
-  assert.equal(f.observed.size, 0)
-})
-
-test('hidden composers removed before mounting are no longer observed', async t => {
-  const f = fixture(t)
-  f.resize(0)
-  f.surface.start()
-  f.card.remove()
-  await wait(40)
-  assert.equal(f.observed.size, 0)
-  assert.equal(f.calls.mounts, 0)
-})
-
-test('a replacement composer receives its material before the next animation frame', async t => {
-  const f = fixture(t)
-  f.surface.start()
-  const wrapper = f.document.createElement('section')
-  const replacement = f.document.createElement('div')
-  replacement.setAttribute('data-composer-card', '')
-  Object.defineProperty(replacement, 'offsetWidth', { value: 600 })
-  Object.defineProperty(replacement, 'offsetHeight', { value: 150 })
-  const input = f.document.createElement('textarea')
-  input.value = 'keep this draft'
-  replacement.append(input)
-  wrapper.append(replacement)
-  f.card.replaceWith(wrapper)
+test('a replacement composer receives its glass in the mutation microtask', async t => {
+  const { card, document, surface } = fixture(t)
+  surface.start()
+  const wrapper = document.createElement('section')
+  wrapper.innerHTML = '<div data-composer-card><textarea>keep this draft</textarea></div>'
+  const replacement = wrapper.firstElementChild
+  const input = replacement.firstElementChild
+  card.replaceWith(wrapper)
   input.focus()
   input.setSelectionRange(2, 7)
   await Promise.resolve()
-  assert.equal(f.calls.mounts, 2)
-  assert.equal(f.calls.unmounts, 1)
-  assert.equal(replacement.hasAttribute('data-prts-composer-glass-active'), true)
-  assert.equal(f.document.activeElement, input)
+  assert.deepEqual([...card.children], [])
+  assert.equal(card.hasAttribute(activeAttribute), false)
+  assert.equal(replacement.querySelectorAll(surfaceSelector).length, 1)
+  assert.equal(replacement.hasAttribute(activeAttribute), true)
+  assert.equal(document.activeElement, input)
   assert.equal(input.value, 'keep this draft')
   assert.equal(input.selectionStart, 2)
   assert.equal(input.selectionEnd, 7)
 })
 
-test('a newly mounted native composer is recognized in the marker mutation microtask', async t => {
-  const f = fixture(t)
-  f.surface.start()
-  const form = f.document.createElement('form')
-  Object.defineProperty(form, 'offsetWidth', { value: 600 })
-  Object.defineProperty(form, 'offsetHeight', { value: 150 })
-  f.document.body.append(form)
+test('composer marker changes mount and remove the glass on a connected element', async t => {
+  const { document, surface } = fixture(t)
+  surface.start()
+  const form = document.body.appendChild(document.createElement('form'))
   await Promise.resolve()
-  assert.equal(f.calls.mounts, 1)
+  assert.equal(form.querySelector(surfaceSelector), null)
   form.setAttribute('data-composer-card', '')
   await Promise.resolve()
-  assert.equal(f.calls.mounts, 2)
-  assert.equal(form.hasAttribute('data-prts-composer-glass-active'), true)
-  await wait(40)
-  assert.equal(f.calls.mounts, 2)
+  assert.equal(form.querySelectorAll(surfaceSelector).length, 1)
+  form.removeAttribute('data-composer-card')
+  await Promise.resolve()
+  assert.equal(form.querySelector(surfaceSelector), null)
+  assert.equal(form.hasAttribute(activeAttribute), false)
 })

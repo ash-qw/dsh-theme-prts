@@ -55,16 +55,18 @@ test('classifies only stable conversation controls without depending on localize
   assert.equal(document.querySelectorAll(`[${CONVERSATION_CONTROL_ATTRIBUTE}]`).length, 0)
 })
 
-test('preserves process disclosures across states without excluding neighboring actions', async () => {
+test('preserves process and compaction controls across states without excluding neighboring actions', async () => {
   const dom = new JSDOM(`<main data-prts-region="operation"><article data-chat-flow-kind="turn-process">
     <button data-turn-process="1" aria-expanded="false">已完成</button>
     <button data-turn-process="2" disabled>Stopped</button>
+    <button><span data-compaction-disclosure="collapsed">上下文压缩</span></button>
+    <button data-compaction-seq="12" aria-busy="false">在侧栏查看压缩摘要</button>
     <button aria-label="copy">Copy</button>
   </article></main>`, { pretendToBeVisual: true })
   const { document } = dom.window
   const adapter = createConversationControlAdapter({ document, window: dom.window })
   adapter.start()
-  for (const button of document.querySelectorAll('[data-turn-process]')) {
+  for (const button of document.querySelectorAll('[data-turn-process], [data-compaction-seq], button:has([data-compaction-disclosure])')) {
     assert.equal(button.hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
   }
   const action = document.querySelector('[aria-label="copy"]')
@@ -77,6 +79,12 @@ test('preserves process disclosures across states without excluding neighboring 
   await flush(dom.window)
   assert.equal(action.hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
   action.removeAttribute('data-turn-process')
+  await flush(dom.window)
+  assert.equal(action.getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'micro')
+  action.setAttribute('data-compaction-seq', '13')
+  await flush(dom.window)
+  assert.equal(action.hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
+  action.removeAttribute('data-compaction-seq')
   await flush(dom.window)
   assert.equal(action.getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'micro')
   adapter.dispose()

@@ -50,6 +50,33 @@ test('classifies body portals while leaving embedded application dialogs alone',
   assert.equal(document.querySelector('[data-prts-floating-scrim]'), null)
 })
 
+test('restores the settings shell inside the host document portal', async () => {
+  const dom = new JSDOM('<body><div data-document-portal data-plugin="@deepseek-ai/dsh-client-ui-settings-general"></div></body>')
+  const { document } = dom.window
+  const adapter = createFloatingGlassAdapter({ document, window: dom.window })
+  adapter.start()
+  const portal = document.querySelector('[data-document-portal]')
+  portal.innerHTML = [
+    '<div role="presentation"><section role="dialog" aria-modal="true" data-shortcut-modal="settings" style="border-radius:18px;box-shadow:0 4px 8px #000">',
+    '<div><span data-slot="settings.header"></span></div>',
+    '<nav><div><button aria-current="true">P.R.T.S.</button></div></nav>',
+    '<div><button data-slot="settings.close"></button></div>',
+    '<div><div><section data-slot="settings.section"><input></section></div></div>',
+    '</section></div>',
+  ].join('')
+  await flush(dom.window)
+  const shell = portal.querySelector('[data-shortcut-modal="settings"]')
+  assert.equal(shell.dataset.prtsFloatingGlass, 'dialog')
+  assert.equal(shell.dataset.prtsSettingsShell, '')
+  assert.equal(shell.querySelectorAll('[data-prts-settings-jacket]').length, 1)
+  assert.equal(shell.querySelector('input').hasAttribute('data-prts-floating-input'), false)
+  portal.remove()
+  await flush(dom.window)
+  assert.equal(shell.hasAttribute('data-prts-settings-shell'), false)
+  adapter.dispose()
+  dom.window.close()
+})
+
 test('native material shells keep menu treatment without requiring a menu ARIA role', async () => {
   const dom = new JSDOM([
     '<!doctype html><html><body>',
@@ -292,6 +319,12 @@ test('classifies dynamic menu contents, submenus and changing danger states', as
   item.className = 'host_danger_runtime'
   await flush(dom.window)
   assert.ok(item.hasAttribute('data-prts-floating-danger'))
+  item.className = 'host_danger extra-class'
+  await flush(dom.window)
+  assert.ok(item.hasAttribute('data-prts-floating-danger'))
+  item.className = 'host_dangerous extra-class'
+  await flush(dom.window)
+  assert.equal(item.hasAttribute('data-prts-floating-danger'), false)
   item.setAttribute('role', 'presentation')
   item.className = ''
   await flush(dom.window)

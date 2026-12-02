@@ -13,6 +13,7 @@ test('status list stays open while the pointer crosses into its top-layer popove
   await trigger.hover()
   const popover=page.locator('[data-prts-session-summary-popover="done"]')
   await expect(popover).toBeVisible()
+  await expect(page.locator('style[data-plugin-css="dsh-theme-prts/session-preview.css"]')).toHaveAttribute('media','not all')
   const button=await trigger.boundingBox(), panel=await popover.boundingBox()
   const x=button.x+button.width/2
   await page.mouse.move(x,button.y+button.height+2)
@@ -33,10 +34,13 @@ test('summary hover scrolls long titles and streams replies without opening the 
     r.sessionList.set({...old,byId:{...old.byId,'fixture-session':{...old.byId['fixture-session'],displayTitle:'这是一个非常长的会话标题，用于验证工作区状态预览悬停时自动滚动并完整展示标题内容'}}})
   })
   await page.locator('[data-prts-session-summary-trigger="ongoing"]').hover()
+  const previewStyle=page.locator('style[data-plugin-css="dsh-theme-prts/session-preview.css"]')
+  await expect(previewStyle).toHaveAttribute('media','not all')
   const item=page.locator('[data-prts-session-summary-item="fixture-session"]')
   await item.hover()
   const reply=page.locator('[data-prts-summary-reply]:not([data-prts-reply-detail]):visible')
   await expect(reply).toContainText('当前进度正常')
+  await expect(previewStyle).toHaveAttribute('media','all')
   const listBox=await page.locator('[data-prts-summary-list]:visible').boundingBox()
   const replyBox=await reply.boundingBox()
   expect(replyBox.x).toBeGreaterThan(listBox.x+listBox.width)
@@ -54,12 +58,15 @@ test('summary hover scrolls long titles and streams replies without opening the 
   await page.screenshot({path:'/tmp/prts-summary-preview-fixture.png'})
   await page.mouse.move(1000,800)
   await expect(reply).toBeHidden()
+  await expect(previewStyle).toHaveAttribute('media','not all')
   expect(await page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.previewReferences.size)).toBe(1)
   await page.locator('[data-prts-session-summary-trigger="ongoing"]').focus()
   await item.focus()
   await expect(reply).toContainText('已经完成')
+  await expect(previewStyle).toHaveAttribute('media','all')
   await item.click()
   await expect.poll(()=>page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.openedSessionIds)).toEqual(['fixture-session'])
+  await expect(previewStyle).toHaveAttribute('media','not all')
   expect(errors).toEqual([])
 })
 
@@ -100,7 +107,7 @@ for (const multiSelect of [false,true]) {
     const dialog=page.locator('[data-prts-preview-editing]')
     const bounds=await dialog.boundingBox()
     await page.mouse.move(bounds.x-5,bounds.y+12)
-    await page.waitForTimeout(100)
+    await page.waitForTimeout(450)
     await dialog.hover()
     await page.waitForTimeout(450)
     await expect(dialog).toBeVisible()
@@ -899,7 +906,7 @@ test('collapsed workspace begins rendering before another conversation navigatio
           window.__selectionBeforeNavigation = {
             weight: getComputedStyle(row.querySelector('[data-prts-row-title]')).fontWeight,
             spine: getComputedStyle(row.querySelector('[data-prts-facility-spine]')).getPropertyValue('--prts-facility-surface').trim(),
-            yellow: getComputedStyle(row).getPropertyValue('--prts-yellow').trim(),
+            selectedColor: getComputedStyle(row).getPropertyValue('--prts-current-session-spine-color').trim(),
             native: row.getAttribute('aria-selected'),
           }
         })
@@ -914,7 +921,7 @@ test('collapsed workspace begins rendering before another conversation navigatio
   expect(await page.evaluate(()=>window.__flowBeforeNavigation)).toBe('true')
   const selection = await page.evaluate(()=>window.__selectionBeforeNavigation)
   expect(selection.weight).toBe('700')
-  expect(selection.spine).toBe(selection.yellow)
+  expect(selection.spine).toBe(selection.selectedColor)
   expect(selection.native).toBe('false')
   const target=page.locator('[data-session-id="fixture-session"]')
   await target.evaluate(el=>el.setAttribute('aria-selected','true'))

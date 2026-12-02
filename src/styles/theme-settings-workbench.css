@@ -486,7 +486,6 @@ flex: 1;
 }
 html[data-dsh-prts] [data-prts-setting-range] { accent-color: var(--prts-cyan); }
 html[data-dsh-prts] [data-prts-card-height-output] { min-width: 4ch; color: var(--prts-muted); font: 400 12px/1.5 var(--prts-body); text-align: right; }
-html[data-dsh-prts] [hidden] { display: none !important; }
 /* Readable settings typography: information never drops below 12px. */
 html[data-dsh-prts] :is(
 [data-prts-theme-settings-header] small,
@@ -1053,8 +1052,6 @@ html[data-dsh-prts] :is([data-prts-corner-presets],[data-prts-spine-presets]) [d
 
 
 /* Resolve palette in CSS so app scheme changes never require pointer work. */
-html[data-dsh-prts] { --prts-corner-color: var(--prts-corner-color-dark, #f0c800); }
-html[data-dsh-prts][data-prts-scheme="light"] { --prts-corner-color: var(--prts-corner-color-light, #f0c800); }
 :is([data-prts-corner-heading],[data-prts-spine-heading]) { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 :is([data-prts-corner-modes],[data-prts-spine-modes]) { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--prts-line-strong); border-radius: 6px; }
 :is([data-prts-corner-modes],[data-prts-spine-modes]) button { padding: 4px 7px; border: 0; border-radius: 3px; background: transparent; color: inherit; font-size: 11px; opacity: .6; cursor: pointer; }
@@ -1220,8 +1217,6 @@ html[data-dsh-prts] .prts-page-tooltip {
   pointer-events: none;
 }
 
-html[data-dsh-prts] { --prts-workspace-spine-color: var(--prts-workspace-spine-color-dark, #33ccff); --prts-session-spine-color: var(--prts-session-spine-color-dark, #5e6a70); --prts-current-session-spine-color: var(--prts-current-session-spine-color-dark, #ffcc00); }
-html[data-dsh-prts][data-prts-scheme="light"] { --prts-workspace-spine-color: var(--prts-workspace-spine-color-light, #33ccff); --prts-session-spine-color: var(--prts-session-spine-color-light, #65727a); --prts-current-session-spine-color: var(--prts-current-session-spine-color-light, #ffcc00); }
 html[data-dsh-prts] [data-prts-spine-colors] { grid-column: 1 / -1; min-width: 0; padding: 16px 0 0; }
 html[data-dsh-prts] [data-prts-spine-colors] > small { display: block; margin-top: 4px; }
 html[data-dsh-prts] [data-prts-theme-settings] [data-prts-settings-common] [data-prts-spine-row] { grid-template-columns: minmax(150px, .85fr) minmax(0, 1.6fr); min-height: 64px; gap: 12px; padding: 12px 0; }

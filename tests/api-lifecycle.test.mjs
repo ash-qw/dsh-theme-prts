@@ -2,11 +2,75 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {registerAvatarApi,AVATAR_API} from '../src/server/avatars.js'
+import {registerBackgroundApi,BACKGROUND_API} from '../src/server/backgrounds.js'
 import {registerEmblemApi} from '../src/server/api.js'
 import {API} from '../src/server/emblems.js'
 import {apply} from '../src/index.js'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
+
+for (const [register, api] of [
+  [registerAvatarApi, AVATAR_API],
+  [registerBackgroundApi, BACKGROUND_API],
+  [registerEmblemApi, API],
+]) test(api + ' uses the authenticated WebServer peer on Alpha', async t => {
+  let route
+  const dispose = register({
+    connection: { admit() { throw new Error('WebServer already handled admission') } },
+    webServer: { register(value) { route = value; return () => {} } },
+  }, { snapshot: () => ({ revision: 0 }) })
+  assert.equal(route.auth, 'required')
+  const active = new AbortController()
+  const peer = { signal: active.signal }
+  const server = createServer((req, res) => void route.handler(req, res, peer))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => { dispose(); server.closeAllConnections(); server.close() })
+  const url = `http://127.0.0.1:${server.address().port}${api}/configuration`
+  assert.equal((await fetch(url)).status, 200)
+  active.abort()
+  assert.equal((await fetch(url)).status, 401)
+})
+
+for (const [register, api] of [[registerAvatarApi, AVATAR_API], [registerBackgroundApi, BACKGROUND_API], [registerEmblemApi, API]]) {
+  test(api + ' releases SSE subscriptions on disconnect, reconnect and disposal', { timeout: 10_000 }, async t => {
+    let route, revision = 0, closed
+    const listeners = new Set()
+    const dispose = register({ connection: {}, webServer: { register(value) { route = value; return () => {} } } }, {
+      snapshot: () => ({ revision }),
+      subscribe(listener) {
+        listeners.add(listener)
+        return () => { listeners.delete(listener); closed?.() }
+      },
+    })
+    const peer = { signal: new AbortController().signal }
+    const server = createServer((req, res) => void route.handler(req, res, peer))
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    t.after(() => { dispose(); server.closeAllConnections(); server.close() })
+    const url = `http://127.0.0.1:${server.address().port}${api}/events`
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const controller = new AbortController()
+      const response = await fetch(url, { signal: controller.signal })
+      assert.equal(response.status, 200)
+      const reader = response.body.getReader()
+      const decode = packet => new TextDecoder().decode(packet.value)
+      assert.match(decode(await reader.read()), new RegExp(`"revision":${revision}`))
+      assert.equal(listeners.size, 1)
+      revision++
+      for (const listener of listeners) listener(revision)
+      assert.equal(decode(await reader.read()), `data: {"revision":${revision}}\n\n`)
+      const unsubscribed = new Promise(resolve => { closed = resolve })
+      if (attempt < 2) {
+        controller.abort()
+        await reader.cancel().catch(() => {})
+      } else {
+        dispose()
+        assert.equal((await reader.read()).done, true)
+      }
+      await unsubscribed
+      assert.equal(listeners.size, 0)
+    }
+  })
+}
 
 for(const [register,api] of [[registerAvatarApi,AVATAR_API],[registerEmblemApi,API]])test(api+' captures admission and stops retired handlers',async t=>{
   let active=true,handler,removed=false,admissions=0

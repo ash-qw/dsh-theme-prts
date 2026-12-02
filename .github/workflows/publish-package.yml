@@ -35,7 +35,13 @@ jobs:
         run: npm ci
 
       - name: Publish package with npm Trusted Publishing
-        run: npm publish --access public --provenance
+        shell: bash
+        run: |
+          npm_tag=latest
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            npm_tag=next
+          fi
+          npm publish --access public --provenance --tag "$npm_tag"
 
   release:
     needs: publish
@@ -69,5 +75,6 @@ jobs:
             flags+=(--prerelease --latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --target "$GITHUB_SHA" \
             --title "$GITHUB_REF_NAME" \
             --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}"

@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- |
 | `rail.svg` | Saira Stencil One Regular | 6px | 字列总宽固定 51px | P.R.T.S. 侧轨 |
 | `header.svg` | Montserrat SemiBold | 6px | 0.5px | RHODES ISLAND 票头 |
-| `captions.svg` | Orbitron Bold | 7px | 0.7px | 七种语义分类 |
+| `captions.svg` | Orbitron Bold | 7px | 0.7px | 八种语义分类 |
 
 Saira Stencil One 来源为 [Google Fonts 官方字体仓库](https://github.com/google/fonts) 中的 `ofl/sairastencilone/SairaStencilOne-Regular.ttf`；Montserrat 来源为[字体作者仓库](https://github.com/JulietaUla/Montserrat) 中的 `fonts/ttf/Montserrat-SemiBold.ttf`（Version 9.000）；Orbitron 来源为 [The League of Moveable Type 的字体仓库](https://github.com/theleagueof/orbitron) 中的 `Orbitron Bold.ttf`，与选型预览 B 使用同一源文件，许可来自同仓库的 `Open Font License.markdown`。取用日期：2026-11-15。字体源文件 SHA256：
 
@@ -20,4 +20,4 @@ Saira Stencil One 来源为 [Google Fonts 官方字体仓库](https://github.com
 
 分类字形通过 SVGO 4.0.0 的 `convertPathData` 简化路径指令，保留两位小数精度、字面高度、字距和分类居中位置；不改变黄标或菜单尺寸。此优化仅在生成资产时运行，不引入运行时依赖。
 
-三份 SVG 合计约 9.6KiB，限制在 10KiB 内，不打包完整 TTF 或字体解析器。源字体的版权和 SIL OFL 1.1 全文分别保存在同目录三份 `*-OFL.txt` 中。
+三份 SVG 合计约 9.9KiB，限制在 10KiB 内，不打包完整 TTF 或字体解析器。源字体的版权和 SIL OFL 1.1 全文分别保存在同目录三份 `*-OFL.txt` 中。

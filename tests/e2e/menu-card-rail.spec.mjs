@@ -29,7 +29,7 @@ test('Orbitron categories retain the preview cap height and fit the unchanged ye
     const bounds = node.getBBox()
     return { caption: node.querySelector('title').textContent, left: bounds.x, right: bounds.x + bounds.width, center: bounds.x + bounds.width / 2, top: bounds.y, bottom: bounds.y + bounds.height }
   }))
-  expect(frames.map(frame => frame.caption)).toEqual(['PRTS', 'MODEL', 'MODE', 'ACCESS', 'ACTION', 'TEAM', 'SYSTEM'])
+  expect(frames.map(frame => frame.caption)).toEqual(['PRTS', 'MODEL', 'MODE', 'ACCESS', 'ACTION', 'TEAM', 'SYSTEM', 'SESSION'])
   for (const [index, frame] of frames.entries()) {
     expect(frame.left).toBeGreaterThanOrEqual(8)
     expect(frame.right).toBeLessThanOrEqual(63)
@@ -51,6 +51,56 @@ async function mountMenu(page, scheme, zoom = 1, category = '') {
   </style></head><body><div data-menu-material data-prts-floating-glass="menu" data-prts-glass-menu="${category}" ${category === 'team' ? 'data-subagent-panel' : ''}><div aria-hidden="true" class="_material_probe"></div><button>Standard mode</button></div></body></html>`)
   await page.addStyleTag({ content: css })
   return page.locator('[data-menu-material]')
+}
+
+for (const [scheme, width, presentation] of [['dark', 1440, 'docked'], ['light', 390, 'overlay']]) {
+  test(`the in-chat Session panel uses the credential material and keeps its scrollport (${presentation})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 600 })
+    await page.setContent(`<html data-dsh-prts data-prts-scheme="${scheme}"><head><style>
+      html { --prts-ink: #eef2f4; --prts-line: #68747a; --prts-yellow: #f0c800; --prts-yellow-ink: #161300; }
+      [data-session-panel] { position: absolute; top: 12px; right: 8px; box-sizing: border-box;
+        width: 320px; max-height: 200px; overflow-y: auto; scrollbar-gutter: stable; padding: 6px 8px;
+        border-radius: 12px; background: #11161a; }
+      [data-session-panel="overlay"] { width: min(280px, calc(100% - 16px)); }
+      [role="treeitem"], [data-session-panel-row] { min-height: 28px; }
+      [data-subagents-section] { min-height: 160px; }
+      [data-job-state] { background: rgb(34, 175, 91); }
+    </style></head><body><main data-slot="main.conversation"><div data-slot="conversation.chat.aside">
+      <aside data-session-panel="${presentation}" aria-label="会话面板">
+        <section data-session-panel-section="environment"><h2>环境</h2></section>
+        <section data-session-panel-section="subagents"><h2>子智能体</h2><div data-subagents-section>
+          <div role="tree"><div role="treeitem" tabindex="0" aria-current="true">子智能体</div></div>
+        </div></section>
+        <section data-session-panel-section="background-jobs"><h2>后台任务</h2>
+          <button data-session-panel-row data-job-state>查看输出</button>
+        </section>
+      </aside>
+    </div></main></body></html>`)
+    await page.addStyleTag({ content: css })
+    const panel = page.getByRole('complementary', { name: '会话面板' })
+    await expect(panel).toHaveCSS('width', presentation === 'docked' ? '320px' : '280px')
+    await expect(panel).toHaveCSS('border-radius', '2px')
+    await expect(panel).toHaveCSS('overflow-y', 'auto')
+    await expect(panel).toHaveCSS('scrollbar-gutter', 'stable')
+    await expect(panel).toHaveCSS('backdrop-filter', 'blur(20px) saturate(1.45)')
+    expect(await panel.evaluate(node => getComputedStyle(node, '::before').clipPath)).toBe('polygon(7px 0px, 100% 0px, 100% 100%, 0px 100%)')
+    expect(await panel.evaluate(node => getComputedStyle(node, '::after').maskImage)).toContain('data:image/svg+xml')
+    expect(await panel.evaluate(node => getComputedStyle(node, '::after').maskPosition)).toContain('-168px')
+
+    const row = panel.getByRole('treeitem')
+    await page.keyboard.press('Tab')
+    await expect(row).toBeFocused()
+    await expect(row).toHaveCSS('outline-color', 'rgb(240, 200, 0)')
+    await expect(row).toHaveCSS('box-shadow', 'rgb(240, 200, 0) 2px 0px 0px 0px inset')
+
+    const job = panel.getByRole('button', { name: '查看输出' })
+    await job.click()
+    expect(await panel.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+    await expect(job).toHaveCSS('background-color', 'rgb(34, 175, 91)')
+    await page.locator('html').evaluate(node => node.removeAttribute('data-dsh-prts'))
+    await expect(panel).toHaveCSS('border-radius', '12px')
+    await expect(panel).toHaveCSS('backdrop-filter', 'none')
+  })
 }
 
 for (const scheme of ['dark', 'light']) for (const density of [1, 2]) {

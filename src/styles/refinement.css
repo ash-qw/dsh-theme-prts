@@ -842,7 +842,7 @@ html[data-dsh-prts] [data-prts-settings-shell][data-shortcut-modal="settings"][r
       }
     }
   }
-  & > :has(> [data-slot="settings.section"]) {
+  & > :has([data-slot="settings.section"]) {
     grid-area: content;
     z-index: var(--prts-settings-front-z);
     min-width: 0;
@@ -874,7 +874,7 @@ html[data-dsh-prts][data-prts-scheme="light"] [data-prts-settings-shell][data-sh
     --prts-settings-gap: 0px;
     grid-template-rows: 64px minmax(0, 1fr);
     & > :has([data-slot="settings.close"]) { padding: 14px 24px 12px 32px; gap: 10px; }
-    & > :has(> [data-slot="settings.section"]) { padding: 8px calc(24px - var(--prts-settings-scroll-inset)) 32px 36px; }
+    & > :has([data-slot="settings.section"]) { padding: 8px calc(24px - var(--prts-settings-scroll-inset)) 32px 36px; }
   }
 }
 
@@ -917,7 +917,7 @@ html[data-dsh-prts][data-prts-scheme="light"] [data-prts-settings-shell][data-sh
     }
     & > :has([data-slot="settings.close"]) { min-height: 64px; padding: 16px 24px 12px; gap: 12px; align-items: center; }
     & > :has([data-slot="settings.close"]) > :has([data-slot="settings.action"]) { flex: 0 1 auto; min-width: 0; }
-    & > :has(> [data-slot="settings.section"]) { padding: 8px calc(24px - var(--prts-settings-scroll-inset)) 28px 24px; }
+    & > :has([data-slot="settings.section"]) { padding: 8px calc(24px - var(--prts-settings-scroll-inset)) 28px 24px; }
   }
 }
 

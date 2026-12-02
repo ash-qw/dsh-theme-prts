@@ -25,6 +25,7 @@ AI 提问后形成的已回答记录使用统一的档案卡：索引页签、�
 
 ## 兼容性
 
+- **预览包 `4.5.0-next.1` 仅声明支持 DSH `0.2.3-alpha.3`，实测范围为 Web。** 从「设置 → P.R.T.S.」或「插件 → P.R.T.S. → 组件配置」打开基础设置；兼容性、功能验证与待补样式见 [Alpha.3 适配记录](docs/compatibility-audit-2026-12-02-alpha3.md)。
 - **主题 `4.4.0` 声明支持 DeepSeek Harness `0.2.2-rc.2`、`0.2.2-rc.3` 和 `0.2.2-rc.5`。** `engines.dsh` 精确枚举这三个版本，不包含 `rc.4`、其他候选版或正式版；升级主题前请先核对宿主版本。`rc.5` 的核对范围和本地验证见[增量适配记录](docs/compatibility-audit-2026-11-19.md)。
 - 验证以本地 Web 端为准，`rc.2` 范围见[原兼容性审计记录](docs/compatibility-audit-2026-11-12.md)，`rc.3` 范围见[增量适配记录](docs/compatibility-audit-2026-11-13.md)，不等于对全部功能完成验收。同版本官方桌面客户端使用同一个主题包，但尚未完成实机验收，不沿用旧版桌面测试作为新版保证。
 - DSH `0.2.2-rc.1` 请固定已发布的 `@ash-qw/dsh-theme-prts@3.2.1`；升级到 `0.2.2-rc.2`、`0.2.2-rc.3` 或 `0.2.2-rc.5` 后可使用主题 `4.4.0`。此前的主题 `4.2.0` 仅声明支持 `rc.2`／`rc.3`，`4.0.0` 仅声明支持 `rc.2`，不要用旧包或永久兼容豁免代替适配。
@@ -39,13 +40,21 @@ AI 提问后形成的已回答记录使用统一的档案卡：索引页签、�
 
 Web 端与官方桌面客户端使用同一个主题包 `@ash-qw/dsh-theme-prts`，无需单独的桌面版主题。
 
-以下为 Web 端的命令行安装方式，在已经可以正常运行 DSH Web 的环境中执行：
+DSH `0.2.3-alpha.3` 使用预览渠道，在已经可以正常运行 DSH Web 的环境中执行：
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web add @ash-qw/dsh-theme-prts@next
+```
+
+也可指定 `@ash-qw/dsh-theme-prts@4.5.0-next.1`。插件管理器的版本列表需勾选“显示预发布版本”才显示此版本；安装预览包不代表后续自动跟随 `next`。
+
+DSH `0.2.2-rc.2`／`rc.3`／`rc.5` 继续使用 `latest`（主题 `4.4.0`）：
 
 ```bash
 npx @deepseek-ai/dsh plugin --profile web add @ash-qw/dsh-theme-prts
 ```
 
-安装或更新后建议重新启动所使用的 DSH Web 服务或官方桌面客户端，以确保主题被完整加载。然后进入“Settings → 插件 → P.R.T.S.”启用主题；完整外观设置位于主界面左上角的罗德岛徽记。
+安装或更新后建议重新启动所使用的 DSH Web 服务或官方桌面客户端，以确保主题被完整加载。Alpha.3 从“设置 → P.R.T.S.”启用主题，RC 从“Settings → 插件 → P.R.T.S.”进入；完整外观设置位于主界面左上角的罗德岛徽记。
 
 主题包已公开发布到 npm，无需 GitHub 登录或访问令牌。重新执行安装命令即可更新到 `latest`；如需锁定版本，可使用 `@ash-qw/dsh-theme-prts@<版本号>`。若命令提示 `pnpm not found`，请先安装 pnpm。
 

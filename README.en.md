@@ -25,6 +25,7 @@ The to-do dock uses a rounded thick-glass panel with distinct day/night palettes
 
 ## Compatibility
 
+- **Preview build `4.5.0-next.1` declares support only for DSH `0.2.3-alpha.3`, verified on Web.** Open basic settings under “Settings → P.R.T.S.” or “Plugins → P.R.T.S. → component configuration”. See the [Alpha.3 audit](docs/compatibility-audit-2026-12-02-alpha3.md) for functional verification and deferred styling.
 - **Theme `4.4.0` declares support for DeepSeek Harness `0.2.2-rc.2`, `0.2.2-rc.3`, and `0.2.2-rc.5`.** `engines.dsh` enumerates these three exact versions, excluding `rc.4`, other candidates, and the final release. Check your host version before upgrading. See the [incremental adaptation record](docs/compatibility-audit-2026-11-19.md) for `rc.5` scope and local verification.
 - Verification targets local Web deployments; see the [original compatibility audit](docs/compatibility-audit-2026-11-12.md) for `rc.2` and the [incremental adaptation record](docs/compatibility-audit-2026-11-13.md) for `rc.3`. These are not exhaustive acceptance tests. The official desktop client uses the same theme package, but that version has not received real-device desktop verification; older desktop results are not a guarantee for the new version.
 - For DSH `0.2.2-rc.1`, pin the published `@ash-qw/dsh-theme-prts@3.2.1`. After upgrading DSH to `0.2.2-rc.2`, `0.2.2-rc.3`, or `0.2.2-rc.5`, use theme `4.4.0`. The earlier theme `4.2.0` declares support only for `rc.2` / `rc.3`, and `4.0.0` only for `rc.2`. An old package or permanent compatibility exemption is not a substitute for adaptation.
@@ -37,13 +38,21 @@ The to-do dock uses a rounded thick-glass panel with distinct day/night palettes
 
 Web and the official desktop client use the same theme package, `@ash-qw/dsh-theme-prts`; no separate desktop edition is needed.
 
-For Web command-line installation, run the following in an environment where DSH Web already runs normally:
+For DSH `0.2.3-alpha.3`, install from the preview channel in an environment where DSH Web already runs normally:
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web add @ash-qw/dsh-theme-prts@next
+```
+
+You can also pin `@ash-qw/dsh-theme-prts@4.5.0-next.1`. Enable “Show prerelease versions” in the plugin manager's version list to see this release. Installing a preview does not make the manager automatically follow `next`.
+
+For DSH `0.2.2-rc.2` / `rc.3` / `rc.5`, continue using `latest` (theme `4.4.0`):
 
 ```bash
 npx @deepseek-ai/dsh plugin --profile web add @ash-qw/dsh-theme-prts
 ```
 
-Restarting your DSH Web service or official desktop client after installation or update is recommended to ensure the theme is fully loaded. Then enable it under “Settings → Plugins → P.R.T.S.” The Rhodes Island emblem at the upper left of the main interface opens the complete appearance controls.
+Restarting your DSH Web service or official desktop client after installation or update is recommended to ensure the theme is fully loaded. Enable it under “Settings → P.R.T.S.” on Alpha.3 or “Settings → Plugins → P.R.T.S.” on RC. The Rhodes Island emblem at the upper left of the main interface opens the complete appearance controls.
 
 The theme is published publicly on npm and requires no GitHub login or access token. Run the install command again to update to `latest`; to pin a release, use `@ash-qw/dsh-theme-prts@<version>`. If the command reports `pnpm not found`, install pnpm first.
 

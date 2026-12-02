@@ -77,15 +77,20 @@ function resolveScheme(value) {
   return identity.includes('dark') || identity.includes('night') ? 'dark' : 'light'
 }
 
-export function createThemeController({ document, window, cssText, service, cursorAssets, onTransitionStateChange = () => {}, onSchemeChange = () => {} }) {
+export function createThemeController({ document, window, cssText = '', workbenchCssRange, sessionPreviewCss, service, cursorAssets, onTransitionStateChange = () => {}, onSchemeChange = () => {} }) {
   if (!document || !window) {
     const gesture = { update() {}, finish() {}, cancel() {} }
-    return { apply() {}, sync() {}, refresh() {}, setTheme() {}, beginThemeTransition() { return gesture }, toggle() {}, dispose() {} }
+    return { apply() {}, sync() {}, refresh() {}, setTheme() {}, beginThemeTransition() { return gesture }, toggle() {}, setWorkbenchOpen() {}, setSessionPreviewOpen() {}, dispose() {} }
   }
 
   const cursor = createCursorAdapter({ document, window, assets: cursorAssets })
   const root = document.documentElement
+  const [workbenchStart, workbenchEnd] = workbenchCssRange ?? [cssText.length, cssText.length]
+  const firstCss = cssText.slice(0, workbenchStart)
   let style
+  let workbenchStyle
+  let componentsStyle
+  let sessionPreviewStyle
   let disposed = false
   let refreshRevision = 0
   let setRevision = 0
@@ -120,6 +125,8 @@ export function createThemeController({ document, window, cssText, service, curs
   }
 
   function clearThemeState() {
+    setWorkbenchOpen(false)
+    setSessionPreviewOpen(false)
     root.removeAttribute('data-prts-baker-loading')
     root.style.removeProperty('--prts-background-shade')
     for (const name of ['sidebar', 'rail', 'baker']) root.style.removeProperty(`--prts-${name}-opacity`)
@@ -142,18 +149,52 @@ export function createThemeController({ document, window, cssText, service, curs
     clearThemeState()
     root.removeAttribute('data-dsh-prts-settings')
     style?.remove()
-    style = undefined
+    workbenchStyle?.remove()
+    componentsStyle?.remove()
+    sessionPreviewStyle?.remove()
+    style = workbenchStyle = componentsStyle = sessionPreviewStyle = undefined
+  }
+
+  function createStyle(file, content) {
+    const element = document.createElement('style')
+    element.dataset.plugin = 'dsh-theme-prts'
+    element.dataset.pluginCss = `dsh-theme-prts/${file}.css`
+    element.textContent = content
+    return element
   }
 
   function ensureStyle() {
     if (!style?.isConnected) {
-      style = document.createElement('style')
-      style.dataset.plugin = 'dsh-theme-prts'
-      style.dataset.pluginCss = 'dsh-theme-prts/prts.css'
-      document.head.appendChild(style)
+      style = createStyle('prts', firstCss)
+      document.head.append(style)
+      if (workbenchCssRange) {
+        workbenchStyle?.remove()
+        componentsStyle?.remove()
+        // Preserve stylesheet order and leave the settings rules inactive
+        // while conversation and sidebar styles are being recalculated.
+        workbenchStyle = createStyle('theme-settings-workbench', cssText.slice(workbenchStart, workbenchEnd))
+        workbenchStyle.media = 'not all'
+        componentsStyle = createStyle('components', cssText.slice(workbenchEnd))
+        document.head.append(workbenchStyle, componentsStyle)
+      }
     }
-    if (style.textContent !== cssText) style.textContent = cssText
+    if (sessionPreviewCss && !sessionPreviewStyle?.isConnected) {
+      sessionPreviewStyle = createStyle('session-preview', sessionPreviewCss)
+      sessionPreviewStyle.media = 'not all'
+      document.head.append(sessionPreviewStyle)
+    }
+    if (style.textContent !== firstCss) style.textContent = firstCss
     root.setAttribute('data-dsh-prts-settings', '')
+  }
+
+  function setWorkbenchOpen(open) {
+    const media = open ? 'all' : 'not all'
+    if (workbenchStyle && workbenchStyle.media !== media) workbenchStyle.media = media
+  }
+
+  function setSessionPreviewOpen(open) {
+    const media = open ? 'all' : 'not all'
+    if (sessionPreviewStyle && sessionPreviewStyle.media !== media) sessionPreviewStyle.media = media
   }
 
   function applyScheme(value) {
@@ -752,6 +793,8 @@ export function createThemeController({ document, window, cssText, service, curs
   }
 
   return {
+    setWorkbenchOpen,
+    setSessionPreviewOpen,
     apply(value) {
       disposed = false
       const preferences = normalizePreferences(value)

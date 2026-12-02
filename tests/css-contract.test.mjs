@@ -8,6 +8,7 @@ const css = (await Promise.all([
   readFile(new URL('../src/styles/refinement.css', import.meta.url), 'utf8'),
   readFile(new URL('../src/styles/theme-settings-workbench.css', import.meta.url), 'utf8'),
   readFile(new URL('../src/styles/facility-vector.css', import.meta.url), 'utf8'),
+  readFile(new URL('../src/styles/session-preview.css', import.meta.url), 'utf8'),
   readFile(new URL('../src/styles/startup-sequence.css', import.meta.url), 'utf8'),
 ])).join('\n')
 const addedCss = (await Promise.all([
@@ -355,7 +356,7 @@ test('supports fixed host-owned themes, tactical takeover, and accessibility fal
 })
 
 test('floating popups remove the duplicate host material without flattening dialogs', () => {
-  assert.match(css, /html\[data-dsh-prts\] :is\(\[data-prts-floating-glass\]:not\(\[data-prts-floating-glass="dialog"\]\), \[data-prts-glass-menu\]\) > \[aria-hidden="true"\]\[class\*="_material_"\]\s*\{\s*background:\s*transparent !important;\s*backdrop-filter:\s*none !important;\s*-webkit-backdrop-filter:\s*none !important;/s)
+  assert.match(css, /html\[data-dsh-prts\] \[data-menu-material\]:is\(\[data-prts-floating-glass\]:not\(\[data-prts-floating-glass="dialog"\]\), \[data-prts-glass-menu\]\) > div:first-child\[aria-hidden="true"\]:empty\s*\{\s*background:\s*transparent !important;\s*backdrop-filter:\s*none !important;\s*-webkit-backdrop-filter:\s*none !important;/s)
 })
 
 test('retains scoped floating surfaces and a readable responsive settings workbench', () => {

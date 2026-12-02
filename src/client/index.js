@@ -1,3 +1,4 @@
+import { createEmbeddedConversationAdapter } from './embedded-conversation-adapter.js'
 import { applySpineColors, SPINE_COLOR_KEYS } from './spine-colors.js'
 import { applyCardHeights, CARD_HEIGHT_SETTINGS } from './card-heights.js'
 import { createThemeTransfer } from './theme-transfer.js'
@@ -47,11 +48,14 @@ export function applyPrtsPlugin(ctx, environment) {
     React,
     defineStore,
     cssText = '',
+    workbenchCssRange,
+    sessionPreviewCss,
     assets = {},
     version = 'development',
     startupTimings,
   } = environment
-  const composerSurface = createComposerGlassSurface({document, window, React, mount: environment.mountComposerGlassSurface})
+  const alphaHost = window?.__DSH_BOOT__?.release?.version === '0.2.3-alpha.3'
+  const composerSurface = createComposerGlassSurface({ document, window })
   const safeMode = isSafeMode(window?.location?.search ?? '')
   const stopEmblemPreview = safeMode ? null : registerEmblemToolPreview(ctx, React)
   const storage = window?.localStorage
@@ -93,6 +97,8 @@ export function applyPrtsPlugin(ctx, environment) {
     document,
     window,
     cssText,
+    workbenchCssRange,
+    sessionPreviewCss,
     service: themeService,
     cursorAssets: assets.cursor,
     onSchemeChange() { particleField.repaintScheme() },
@@ -103,16 +109,20 @@ export function applyPrtsPlugin(ctx, environment) {
   const toBottom = createToBottomAdapter({ document, window })
   const conversationControls = createConversationControlAdapter({ document, window })
   const missionDispatch = createMissionDispatchAdapter({ document, window, emblemImage: assets.settingsEmblem })
+  const embeddedConversations = createEmbeddedConversationAdapter({ document, window, emblemImage: assets.settingsEmblem })
   const layoutDiagnostics = createLayoutStabilityDiagnostics({ document, window })
   const sidebarControls = createSidebarControlAdapter({
     document,
     window,
     getContextMenus: () => contextService(ctx, 'contextMenus'),
-    getSessionStatus: () => contextService(ctx, 'uiSession')?.sessionStatus,
+    getSessionStatus: () => alphaHost
+      ? contextService(ctx, 'uiSession.sessionStatus')
+      : contextService(ctx, 'uiSession')?.sessionStatus,
     getUiWorkspace: () => contextService(ctx, 'uiWorkspace'),
     getSessions: () => contextService(ctx, 'sessions'),
     getWorkspaces: () => contextService(ctx, 'workspaces'),
     getUiConversation: () => contextService(ctx, 'uiConversation'),
+    onPreviewVisibilityChange: theme.setSessionPreviewOpen,
   })
   const floatingGlass = createFloatingGlassAdapter({ document, window, emblemImage: assets.settingsEmblem })
   const adapter = createRc7Adapter({ document })
@@ -193,6 +203,7 @@ export function applyPrtsPlugin(ctx, environment) {
     disposeOperations()
     composerGlass.dispose()
     assistantGlass.dispose()
+    embeddedConversations.dispose()
     toBottom.dispose()
     conversationControls.dispose()
     missionDispatch.dispose()
@@ -212,6 +223,7 @@ export function applyPrtsPlugin(ctx, environment) {
     if (!themeAlreadyApplied) theme.apply(preferences)
     operations ||= createOperationsShell({
       document, window, assets, adapter, hostGeometry, customEmblemStore, avatarStore, backgroundStore,
+      onWorkbenchVisibilityChange: theme.setWorkbenchOpen,
       themeTransfer: themeTransfer ||= createThemeTransfer({ window, getPreferences: () => nativePreferences.value,
         savePreferences: (value, revision) => nativePreferences.replace(value, revision),
         onAvatarConfiguration: value => avatarStore.applySnapshot(value),
@@ -292,6 +304,7 @@ export function applyPrtsPlugin(ctx, environment) {
     toBottom.start()
     conversationControls.start()
     missionDispatch.start()
+    embeddedConversations.start(preferences)
     layoutDiagnostics.start()
     sidebarControls.start(preferences)
     if (preferences.composerGlass || preferences.backgroundMode !== 'off') composerSurface.start()
@@ -398,6 +411,7 @@ export function applyPrtsPlugin(ctx, environment) {
     disposeOperations()
     composerGlass.dispose()
     assistantGlass.dispose()
+    embeddedConversations.dispose()
     toBottom.dispose()
     conversationControls.dispose()
     missionDispatch.dispose()
@@ -436,8 +450,9 @@ export function applyPrtsPlugin(ctx, environment) {
     }
   }
 
-  ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
-    name: 'settings.plugins.tab',
+  const settingsSlot = alphaHost ? 'settings.section' : 'settings.plugins.tab'
+  ctx.slots.inject(settingsSlot, () => ctx.slots.register({
+    name: settingsSlot,
     id: 'prts-appearance',
     order: 20,
     label: () => 'P.R.T.S.',
@@ -454,27 +469,9 @@ export function apply(ctx) {
     window,
     React,
     defineStore,
-    mountComposerGlassSurface(container, props) {
-      const { createRoot } = require('react-dom/client')
-      const materialStyle = { backdropFilter: 'blur(5px) saturate(1)', WebkitBackdropFilter: 'blur(5px) saturate(1)' }
-      const placeholder = document.createElement('div')
-      placeholder.className = 'glass-surface glass-surface--fallback'
-      Object.assign(placeholder.style, { width: '100%', height: '100%', ...materialStyle })
-      container.append(placeholder)
-      const root = createRoot(container)
-      const update = props => root.render(React.createElement(PrtsGlassSurface.default, {
-        width: '100%', height: '100%',
-        refraction: false,
-        style: materialStyle,
-        opacity: 1, backgroundOpacity: 0.5,
-        ...props,
-      }))
-      update(props)
-      const dispose = () => root.unmount()
-      dispose.update = update
-      return dispose
-    },
     cssText: PRTS_CSS,
+    workbenchCssRange: PRTS_WORKBENCH_CSS_RANGE,
+    sessionPreviewCss: PRTS_SESSION_PREVIEW_CSS,
     assets: PRTS_ASSETS,
     version: PRTS_VERSION,
   })

@@ -26,7 +26,8 @@ function classify(button, operation) {
   if (button.hasAttribute('data-turn-process')) return null
   // Schedule cards use an absolute transparent button as the whole-card hit area.
   if (button.parentElement?.matches('[data-tool="schedule_create"]') && hasClassSuffix(button, '_cardOpen')) return null
-  if (button.querySelector('[data-compaction-disclosure]')) return null
+  // New compaction rows open a sidebar tab. Older builds disclose inline.
+  if (button.hasAttribute('data-compaction-seq') || button.querySelector('[data-compaction-disclosure]')) return null
   // Notification headers belong to the card surface, not standalone buttons.
   if (button.parentElement?.matches('[data-turn-trigger]')) return null
   // Changed-file cards own one outer surface; their header and rows stay native.
@@ -58,7 +59,7 @@ function classify(button, operation) {
   return null
 }
 
-export function createConversationControlAdapter({ document, window }) {
+export function createConversationControlAdapter({ document, window, root }) {
   let observer
   let disposeFrame
   let operation
@@ -121,13 +122,14 @@ export function createConversationControlAdapter({ document, window }) {
   return {
     start() {
       if (!document) return
-      const nextOperation = document.querySelector('[data-prts-region="operation"]')
+      const nextOperation = root ?? document.querySelector('[data-prts-region="operation"]')
       if(operation && operation!==nextOperation){
         disposeFrame?.();disposeFrame=undefined;observer?.disconnect();observer=undefined;clear()
       }
       operation = nextOperation
       if (!operation) return
-      disposeFrame ||= mountBodyTargetFrame(document, window, operation)
+      // The primary adapter owns the shared document-level pointer frame.
+      if (!root) disposeFrame ||= mountBodyTargetFrame(document, window, operation)
       collectButtons(operation)
       scan()
       if (observer || !window?.MutationObserver) return
@@ -136,7 +138,7 @@ export function createConversationControlAdapter({ document, window }) {
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ['class', 'data-approval-key', 'data-turn-process', 'data-submission-echo', 'data-pending-steering', 'data-chat-flow-kind', 'data-message-role'],
+        attributeFilter: ['class', 'data-approval-key', 'data-turn-process', 'data-compaction-seq', 'data-submission-echo', 'data-pending-steering', 'data-chat-flow-kind', 'data-message-role'],
       })
     },
     dispose() {

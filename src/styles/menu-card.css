@@ -8,6 +8,8 @@ html[data-dsh-prts] {
   --prts-menu-card-selected: rgba(232, 237, 232, .86);
   --prts-menu-card-selected-ink: #1f2a30;
   --prts-menu-card-rail: rgba(5, 11, 15, .5);
+  --prts-menu-card-rail-image: url("data:image/svg+xml,__PRTS_MENU_RAIL__");
+  --prts-menu-card-stamp-edge: polygon(7px 0, 100% 0, 100% 100%, 0 100%);
   --prts-menu-card-caption-mask: url("data:image/svg+xml,__PRTS_MENU_CAPTIONS__");
   --prts-menu-card-header-mask: url("data:image/svg+xml,__PRTS_MENU_HEADER__");
 }
@@ -37,7 +39,7 @@ html[data-dsh-prts][data-prts-glass="off"] {
   --prts-menu-card-filter: none;
 }
 
-html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass="menu"], [data-prts-glass-menu]):not([role="dialog"]:not([data-subagent-panel]), [aria-modal="true"], [role="listbox"], [data-prts-floating-preserved], [data-prts-preserve-popup-style]):has(> [aria-hidden="true"][class*="_material_"]) {
+html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass="menu"], [data-prts-glass-menu]):not([role="dialog"]:not([data-subagent-panel]), [aria-modal="true"], [role="listbox"], [data-prts-floating-nested], [data-prts-floating-preserved], [data-prts-preserve-popup-style]):has(> div:first-child[aria-hidden="true"]:empty) {
   --prts-menu-card-caption: "PRTS";
   --prts-menu-card-caption-y: 0px;
   --prts-muted: var(--prts-menu-card-muted);
@@ -53,7 +55,7 @@ html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass="menu"], [
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 
-  & > [aria-hidden="true"][class*="_material_"] {
+  & > div:first-child[aria-hidden="true"]:empty {
     background:
       linear-gradient(color-mix(in srgb, var(--prts-line) 55%, transparent), color-mix(in srgb, var(--prts-line) 55%, transparent)) 24px 23px / calc(100% - 24px) 1px no-repeat,
       var(--prts-menu-card-surface) !important;
@@ -120,13 +122,13 @@ html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass="menu"], [
     /* The 112px SVG has 42px of spare space below the lettering and its bottom margin. */
     /* Move the lettering up on short cards; only grow the barcode into spare space. */
     background:
-      url("data:image/svg+xml,__PRTS_MENU_RAIL__") left clamp(0px, calc(100% + 42px), 30px) / 24px 112px no-repeat,
+      var(--prts-menu-card-rail-image) left clamp(0px, calc(100% + 42px), 30px) / 24px 112px no-repeat,
       repeating-linear-gradient(0deg, rgba(194, 208, 208, .5) 0 1px, transparent 1px 3px, rgba(194, 208, 208, .5) 3px 5px, transparent 5px 8px) 7px calc(100% - 8px) / 10px clamp(0px, calc(100% - 104px), 24px) no-repeat,
       var(--prts-menu-card-rail);
     pointer-events: none;
   }
 
-  & > [aria-hidden="true"][class*="_material_"]::before {
+  & > div:first-child[aria-hidden="true"]:empty::before {
     content: "RHODES ISLAND";
     position: absolute;
     top: 0;
@@ -141,7 +143,7 @@ html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass="menu"], [
     pointer-events: none;
   }
 
-  & > [aria-hidden="true"][class*="_material_"]::after {
+  & > div:first-child[aria-hidden="true"]:empty::after {
     content: "";
     position: absolute;
     top: 0;
@@ -149,7 +151,7 @@ html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass="menu"], [
     width: 65px;
     height: 24px;
     background: color-mix(in srgb, var(--prts-yellow) 86%, transparent);
-    clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%);
+    clip-path: var(--prts-menu-card-stamp-edge);
     pointer-events: none;
   }
 
@@ -162,8 +164,8 @@ html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass="menu"], [
     height: 24px;
     box-sizing: border-box;
     background: var(--prts-yellow-ink);
-    -webkit-mask: var(--prts-menu-card-caption-mask) 0 var(--prts-menu-card-caption-y) / 65px 168px no-repeat;
-    mask: var(--prts-menu-card-caption-mask) 0 var(--prts-menu-card-caption-y) / 65px 168px no-repeat;
+    -webkit-mask: var(--prts-menu-card-caption-mask) 0 var(--prts-menu-card-caption-y) / 65px 192px no-repeat;
+    mask: var(--prts-menu-card-caption-mask) 0 var(--prts-menu-card-caption-y) / 65px 192px no-repeat;
     font-size: 0;
     pointer-events: none;
   }
@@ -216,5 +218,68 @@ html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass="menu"], [
   & [class$="_cellValue"] {
     color: var(--prts-ink);
     font-weight: 500;
+  }
+}
+
+/* The Session panel lives inside Chat's aside, with its own bounds and scrollport. */
+html[data-dsh-prts] [data-session-panel] {
+  --prts-menu-card-caption: "SESSION";
+  --prts-menu-card-caption-y: -168px;
+  --dsw-alias-label-primary: var(--prts-ink);
+  --dsw-alias-label-secondary: var(--prts-menu-card-muted);
+  --dsw-alias-label-tertiary: var(--prts-menu-card-muted);
+  --dsw-alias-interactive-bg-hover: color-mix(in srgb, var(--prts-menu-card-selected) 12%, transparent);
+  --dsw-focus-ring-color: var(--prts-yellow);
+  --prts-session-panel-elevation: var(--dsw-elevation-panel);
+  padding-top: 28px;
+  padding-left: 30px;
+  border-radius: 2px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--prts-line) 55%, transparent), color-mix(in srgb, var(--prts-line) 55%, transparent)) 24px 23px / calc(100% - 24px) 1px no-repeat local,
+    var(--prts-menu-card-rail-image) left 24px / 24px 112px no-repeat,
+    linear-gradient(var(--prts-menu-card-rail), var(--prts-menu-card-rail)) left / 24px 100% no-repeat,
+    var(--prts-menu-card-surface);
+  box-shadow: inset 0 0 0 1px var(--prts-glass-border), var(--prts-session-panel-elevation);
+  backdrop-filter: var(--prts-menu-card-filter);
+  -webkit-backdrop-filter: var(--prts-menu-card-filter);
+
+  &[data-session-panel="overlay"] {
+    --prts-session-panel-elevation: var(--prts-shadow-glass-overlay);
+  }
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    height: 24px;
+    pointer-events: none;
+  }
+
+  &::before {
+    right: 0;
+    width: 65px;
+    background: color-mix(in srgb, var(--prts-yellow) 86%, transparent);
+    clip-path: var(--prts-menu-card-stamp-edge);
+  }
+
+  &::after {
+    left: 24px;
+    right: 0;
+    background:
+      linear-gradient(var(--prts-menu-card-muted), var(--prts-menu-card-muted)) left top / 90px 24px no-repeat,
+      var(--prts-yellow-ink);
+    mask:
+      var(--prts-menu-card-header-mask) left top / 90px 24px no-repeat,
+      var(--prts-menu-card-caption-mask) right var(--prts-menu-card-caption-y) / 65px 192px no-repeat;
+  }
+
+  & [data-subagents-section] [role="treeitem"][aria-current="true"] {
+    box-shadow: inset 2px 0 var(--prts-yellow);
+  }
+
+  & [data-subagents-section] [role="treeitem"]:focus-visible:not([aria-disabled="true"]) {
+    outline: 1px solid var(--prts-yellow);
+    outline-offset: -2px;
   }
 }

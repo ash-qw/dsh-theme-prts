@@ -1094,6 +1094,26 @@ test('keeps the composer reachable on phone and at 200 percent zoom', async ({ p
   expect(zoomLayout.composer, JSON.stringify(zoomLayout)).toBeGreaterThanOrEqual(180)
 })
 
+test('workbench rules apply before the settings dialog opens and are inactive when it closes', async ({ page }) => {
+  await setPreferences(page)
+  const stylesheet = page.locator('style[data-plugin-css="dsh-theme-prts/theme-settings-workbench.css"]')
+  const settings = page.locator('[data-prts-theme-settings]')
+  await expect(stylesheet).toHaveAttribute('media', 'not all')
+  await expect(settings).toBeHidden()
+  const firstOpen = await page.evaluate(() => {
+    document.querySelector('[data-prts-rail-brand]').click()
+    const dialog = document.querySelector('[data-prts-theme-settings]')
+    return { open: dialog.open, position: getComputedStyle(dialog).position }
+  })
+  expect(firstOpen).toEqual({ open: true, position: 'fixed' })
+  await expect(stylesheet).toHaveAttribute('media', 'all')
+  await page.locator('[data-prts-theme-settings-close]').click()
+  await expect(stylesheet).toHaveAttribute('media', 'not all')
+  await expect(settings).toBeHidden()
+  await page.locator('[data-prts-rail-brand]').click()
+  await expect(settings).toHaveCSS('position', 'fixed')
+})
+
 test('fully cleans up when disabled and safe mode blocks all visuals', async ({ page }) => {
   await setPreferences(page)
   await page.getByRole('button', { name: '退出 P.R.T.S.，返回 Harness 原生界面' }).click()

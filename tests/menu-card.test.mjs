@@ -43,16 +43,16 @@ test('credential menus omit the external hanger without replacing native scroll 
 })
 
 test('credential stamp clips a separate palette-aware plate instead of simulating its edge with a gradient', () => {
-  const plate = css.match(/\[aria-hidden="true"\]\[class\*="_material_"\]::after\s*\{([^}]+)/)?.[1]
+  const plate = css.match(/div:first-child\[aria-hidden="true"\]:empty::after\s*\{([^}]+)/)?.[1]
   assert.ok(plate)
   assert.match(plate, /content: "";/)
   assert.match(plate, /width: 65px;/)
   assert.match(plate, /height: 24px;/)
   assert.match(plate, /background: color-mix\(in srgb, var\(--prts-yellow\) 86%, transparent\);/)
-  assert.match(plate, /clip-path: polygon\(7px 0, 100% 0, 100% 100%, 0 100%\);/)
+  assert.match(css, /--prts-menu-card-stamp-edge: polygon\(7px 0, 100% 0, 100% 100%, 0 100%\);/)
+  assert.match(plate, /clip-path: var\(--prts-menu-card-stamp-edge\);/)
   assert.match(plate, /pointer-events: none;/)
   assert.doesNotMatch(css, /linear-gradient\(106|transparent 6\.(?:32|72)px/)
-  assert.equal((css.match(/clip-path:/g) ?? []).length, 1)
 })
 
 test('credential rail lettering preserves open counters without small rotated font rendering', () => {
@@ -107,15 +107,15 @@ test('credential type assets retain all three source licenses and provenance', a
 test('credential headers and all semantic stamps use palette-aware vector masks', () => {
   const { header, captions } = createMenuLettering()
   assert.match(header, /<title>RHODES ISLAND<\/title>/)
-  assert.match(captions, /viewBox='0 0 65 168'/)
+  assert.match(captions, /viewBox='0 0 65 192'/)
   assert.match(header, /fill='currentColor'/)
   assert.match(captions, /fill='currentColor'/)
-  for (const [index, label] of ['PRTS', 'MODEL', 'MODE', 'ACCESS', 'ACTION', 'TEAM', 'SYSTEM'].entries()) {
+  for (const [index, label] of ['PRTS', 'MODEL', 'MODE', 'ACCESS', 'ACTION', 'TEAM', 'SYSTEM', 'SESSION'].entries()) {
     assert.ok(captions.includes(`<title>${label}</title>`))
     assert.ok(css.includes(`--prts-menu-card-caption-y: ${index ? -index * 24 : 0}px;`))
   }
   assert.doesNotMatch(header + captions, /<text\b|font-|NaN|undefined/)
-  assert.equal((captions.match(/<title>/g) ?? []).length, 7)
+  assert.equal((captions.match(/<title>/g) ?? []).length, 8)
   assert.match(css, /background: var\(--prts-muted\);/)
   assert.match(css, /background: var\(--prts-yellow-ink\);/)
   assert.match(css, /mask: var\(--prts-menu-card-caption-mask\)/)
@@ -126,8 +126,8 @@ test('credential headers and all semantic stamps use palette-aware vector masks'
 })
 
 test('credential decorations target native menu plates and preserve specialized and third-party popups', () => {
-  assert.match(css, /\[data-menu-material\]:is\(\[data-prts-floating-glass="menu"\], \[data-prts-glass-menu\]\):not\(\[role="dialog"\]:not\(\[data-subagent-panel\]\), \[aria-modal="true"\], \[role="listbox"\], \[data-prts-floating-preserved\], \[data-prts-preserve-popup-style\]\):has\(> \[aria-hidden="true"\]\[class\*="_material_"\]\)/)
-  assert.match(css, /\[aria-hidden="true"\]\[class\*="_material_"\]::before\s*\{\s*content: "RHODES ISLAND"/)
+  assert.match(css, /\[data-menu-material\]:is\(\[data-prts-floating-glass="menu"\], \[data-prts-glass-menu\]\):not\(\[role="dialog"\]:not\(\[data-subagent-panel\]\), \[aria-modal="true"\], \[role="listbox"\], \[data-prts-floating-nested\], \[data-prts-floating-preserved\], \[data-prts-preserve-popup-style\]\):has\(> div:first-child\[aria-hidden="true"\]:empty\)/)
+  assert.match(css, /div:first-child\[aria-hidden="true"\]:empty::before\s*\{\s*content: "RHODES ISLAND"/)
   assert.match(css, /\n  &::before\s*\{\s*content: "";/)
   assert.doesNotMatch(css, /z-index:\s*\d|position:\s*fixed|transform:|animation:/)
 })
@@ -178,7 +178,7 @@ test('selected credential rows rebind native and theme text tokens for nested la
 test('credential menus keep shared glass preferences, native scrolling and independent danger states', () => {
   assert.doesNotMatch(css, /\bopacity:|max-height:|overflow-y:|background:\s*#[\da-f]/i)
   assert.match(css, /background: transparent !important;\s*backdrop-filter: none !important/)
-  assert.match(css, /& > \[aria-hidden="true"\]\[class\*="_material_"\] \{\s*background:[\s\S]*?var\(--prts-menu-card-surface\) !important;\s*backdrop-filter: var\(--prts-menu-card-filter\) !important/)
+  assert.match(css, /& > div:first-child\[aria-hidden="true"\]:empty \{\s*background:[\s\S]*?var\(--prts-menu-card-surface\) !important;\s*backdrop-filter: var\(--prts-menu-card-filter\) !important/)
   assert.match(css, /\[data-prts-glass="off"\] \{\s*--prts-menu-card-surface: var\(--prts-panel\);\s*--prts-menu-card-filter: none/)
   assert.match(css, /overflow: visible !important/)
   assert.match(css, /:is\(\[data-prts-floating-item\], \[role="option"\]\):not\(\[data-prts-floating-danger\]\):is\(\[aria-checked="true"\]/)

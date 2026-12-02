@@ -9,15 +9,19 @@ export async function body(req) {
   try{return JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{throw fault(400,'请求数据无效')}
 }
 export function json(res,status,value){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(value))}
+export function isThemeRequestAdmitted(connection, request, peer) {
+  // Alpha WebServer authenticates required routes before passing their peer to the handler.
+  return peer === undefined ? !('rejection' in connection.admit(request)) : !peer.signal.aborted
+}
+
 export function registerEmblemApi(ctx,service) {
   const connection=ctx.connection
   let disposed=false
   const streams=new Set()
-  const dispose=ctx.webServer.register({kind:'prefix',path:API,handler:async(req,res)=>{
+  const dispose=ctx.webServer.register({kind:'prefix',path:API,auth:'required',handler:async(req,res,peer)=>{
     try {
       if(disposed){json(res,503,{error:'主题服务正在重新加载，请稍后重试'});return}
-      const admission=connection.admit(req)
-      if('rejection' in admission){json(res,401,{error:'请先登录 DSH'});return}
+      if(!isThemeRequestAdmitted(connection,req,peer)){json(res,401,{error:'请先登录 DSH'});return}
       const path=new URL(req.url,'http://localhost').pathname.slice(API.length)
       if(req.method==='GET'&&path==='/events') {
         res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','x-accel-buffering':'no'})

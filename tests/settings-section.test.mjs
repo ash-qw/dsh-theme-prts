@@ -132,6 +132,28 @@ test('plugin settings tab exposes only theme and startup switches', async () => 
   assert.equal(safeButtons.find(button => button.props['aria-label'] === '播放启动动画').props.disabled, false)
 })
 
+test('registers an Alpha settings section without the retired plugin tab', async t => {
+  const { applyPrtsPlugin } = await import('../src/client/index.js')
+  const dom = new JSDOM(fixture, { url: 'http://localhost/?prts-safe=1' })
+  const calls = { cleanups: [], injected: [], registrations: [] }
+  t.after(() => {
+    calls.cleanups.splice(0).reverse().forEach(cleanup => cleanup())
+    dom.window.close()
+  })
+  dom.window.__DSH_BOOT__ = { release: { version: '0.2.3-alpha.3' } }
+  applyPrtsPlugin(createCtx(calls), {
+    document: dom.window.document,
+    window: dom.window,
+    React: { createElement() {} },
+    defineStore: spec => spec,
+  })
+  assert.deepEqual(calls.injected, ['settings.section'])
+  const [[options]] = calls.registrations
+  assert.equal(options.name, 'settings.section')
+  assert.equal(options.id, 'prts-appearance')
+  assert.equal(options.label(), 'P.R.T.S.')
+})
+
 test('registers a Settings → Plugins tab and applies updates immediately', async t => {
   const api = await load('../src/client/index.js')
   assert.ok(api, 'client assembly module should exist')

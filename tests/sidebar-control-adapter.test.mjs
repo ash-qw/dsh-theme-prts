@@ -23,6 +23,46 @@ function createStore(snapshot) {
   }
 }
 
+test('new sidebar cards use pre-paint observer sizes without reading layout', async t => {
+  const dom = new JSDOM(`<!doctype html><aside data-prts-region="sessions">
+    <div data-slot="sidebar.workspaces"><div role="tree"></div></div>
+  </aside>`, { pretendToBeVisual: true })
+  const { window } = dom
+  const { document } = window
+  const observed = new Set()
+  let reportSizes
+  window.ResizeObserver = class {
+    constructor(callback) { reportSizes = callback }
+    observe(node) { observed.add(node) }
+    unobserve(node) { observed.delete(node) }
+    disconnect() { observed.clear() }
+  }
+  let layoutReads = 0
+  window.HTMLElement.prototype.getBoundingClientRect = () => {
+    layoutReads += 1
+    return { width: 240, height: 42 }
+  }
+  const adapter = createSidebarControlAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+
+  const row = document.createElement('div')
+  row.setAttribute('role', 'treeitem')
+  row.setAttribute('aria-selected', 'false')
+  row.innerHTML = '<span></span><span>Session</span>'
+  document.querySelector('[role="tree"]').append(row)
+  await Promise.resolve()
+  const face = row.querySelector('[data-prts-facility-face="session"]')
+  const graphic = face.querySelector('svg')
+  assert.ok(observed.has(face))
+  assert.equal(graphic.getAttribute('viewBox'), null)
+  assert.equal(layoutReads, 0)
+
+  reportSizes([{ target: face, contentRect: { width: 240.5, height: 42 } }])
+  assert.equal(graphic.getAttribute('viewBox'), '0 0 240.5 42')
+  assert.equal(layoutReads, 0)
+})
+
 test('marks workspace and session hierarchy from stable role structure', async () => {
   const dom = new JSDOM(`<!doctype html><html><body>
     <aside data-prts-region="sessions"><div data-slot="sidebar.workspaces">
@@ -295,6 +335,39 @@ test('shows pending questions before running and completion states', async () =>
   adapter.dispose()
 })
 
+test('summarizes unread failures alongside pending and subagent activity', async () => {
+  const dom = new JSDOM('<body><aside data-prts-region="sessions"><div data-slot="sidebar.workspaces"><div><span>工作区</span><button>搜索</button></div><div role="tree"></div></div></aside></body>', { pretendToBeVisual: true })
+  const { document } = dom.window
+  const statuses = createStore(new Map([
+    ['failed', { completionUnread: true, completionFailed: true }],
+    ['parent', { completionUnread: true, completionFailed: true, pendingInteraction: { kind: 'approval' } }],
+    ['child', { running: true }],
+  ]))
+  const adapter = createSidebarControlAdapter({
+    document, window: dom.window, getSessionStatus: () => statuses,
+    sessions: { list: createStore({
+      ids: ['failed', 'parent', 'child'],
+      byId: { failed: { displayTitle: '失败会话' }, parent: { displayTitle: '等待审批' }, child: { origin: 'subagent' } },
+      projectionsBySession: { parent: { values: { subagentCatalog: [{ id: 'child' }] } } },
+    }) },
+  })
+  try {
+    adapter.start()
+    const error = document.querySelector('[data-prts-session-summary-trigger="error"]')
+    assert.equal(error.getAttribute('aria-label'), '失败未查看 1')
+    assert.equal(document.querySelector('[data-prts-session-summary-trigger="done"]'), null)
+    assert.equal(document.querySelector('[data-prts-session-summary-item="parent"]').getAttribute('aria-label'),
+      '等待审批，待授权 · 子智能体运行中 · 失败未查看')
+    statuses.update(new Map([['failed', { completionUnread: false, completionFailed: false }]]))
+    await flush(dom.window)
+    assert.equal(document.querySelector('[data-prts-session-summary-trigger="error"]'), null)
+    assert.equal(document.querySelector('[data-prts-session-summary-item="failed"]'), null)
+  } finally {
+    adapter.dispose()
+    dom.window.close()
+  }
+})
+
 test('keeps native running status for a session with active subagents', () => {
   const dom = new JSDOM(`<!doctype html><html><body>
     <aside data-prts-region="sessions"><div data-slot="sidebar.workspaces">
@@ -553,7 +626,7 @@ test('a second preview navigation cancels the first pending destination', async 
   } finally {adapter.dispose();dom.window.close()}
 })
 
-test('adapts direct context menu triggers without confusing workspace creation or session quick actions', async () => {
+test('adapts direct and Factory context menu triggers without confusing other row actions', async () => {
   const dom = new JSDOM(`<!doctype html><html><body>
     <aside data-prts-region="sessions"><div data-slot="sidebar.workspaces"><div role="tree">
       <div role="treeitem" aria-expanded="true" data-workspace>
@@ -566,8 +639,8 @@ test('adapts direct context menu triggers without confusing workspace creation o
       <div role="treeitem" aria-selected="false" data-session>
         <span>status</span><span class="title">Session</span><span class="rowResting">time</span>
         <span data-actions>
-          <button type="button" data-context-menu-trigger="" data-menu>…</button>
-          <span data-quick><div data-slot="sidebar.workspaces.session.row.action"><button type="button">Archive</button><button type="button">Pin</button></div></span>
+          <div data-slot-factory="contextMenu.button" style="display:contents"><span><button type="button" data-context-menu-trigger="" data-menu>…</button></span></div>
+          <span data-quick><div data-slot="sidebar.workspaces.session.row.action"><div data-slot-item><button type="button">Archive</button></div><div data-slot-item><button type="button">Pin</button></div></div></span>
         </span>
       </div>
     </div></div></aside></body></html>`, { pretendToBeVisual: true })
@@ -580,7 +653,7 @@ test('adapts direct context menu triggers without confusing workspace creation o
       const menu = row.querySelector('[data-menu]')
       assert.equal(row.querySelector(`[data-prts-${kind}-actions]`), row.querySelector('[data-actions]'))
       assert.equal(row.querySelector(`[data-prts-${kind}-menu]`), menu)
-      assert.equal(row.querySelector(`[data-prts-${kind}-menu-anchor]`), menu)
+      assert.equal(row.querySelector(`[data-prts-${kind}-menu-anchor]`), menu.closest('[data-slot-factory]') ?? menu)
       assert.ok(menu.querySelector('[data-prts-facility-svg]'))
     }
     const workspace = document.querySelector('[data-workspace]')

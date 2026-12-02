@@ -38,6 +38,12 @@ const OWNED_ATTRIBUTES = [
 ]
 
 const SESSION_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
+const SUMMARY_LABELS = Object.freeze({
+  warning: '等待处理的会话',
+  ongoing: '运行中的会话',
+  error: '失败未查看',
+  done: '完成未查看',
+})
 const PENDING_LABELS = Object.freeze({
   approval: '待授权',
   'plan-review': '待审阅',
@@ -86,17 +92,18 @@ function visibleSessionSummaries(sessions, workspaces, sessionStatus) {
     const summary = list.byId[id]
     if (!summary || summary.blank || summary.origin === 'subagent' || archived.has(id)) return []
     const status = statuses?.get?.(id)
+    const title = summary.displayTitle || id
     const pendingLabel = PENDING_LABELS[status?.pendingInteraction?.kind]
-    if (pendingLabel) return [{ id, title: summary.displayTitle || id, state: 'warning', statusLabel: pendingLabel }]
     const runningSubagent = list.projectionsBySession?.[id]?.values?.subagentCatalog?.some(child =>
       (statuses?.get?.(child.id)?.running ?? list.byId[child.id]?.running) === true)
-    if ((status?.running ?? summary.running) || runningSubagent) {
-      return [{ id, title: summary.displayTitle || id, state: 'ongoing' }]
+    const running = status?.running ?? summary.running
+    const unread = status ? status.completionUnread === true : summary.completed === true
+    const unreadState = status?.completionFailed === true ? 'error' : 'done'
+    if (pendingLabel || running || runningSubagent) {
+      const labels = [pendingLabel, runningSubagent ? '子智能体运行中' : undefined, unread ? SUMMARY_LABELS[unreadState] : undefined]
+      return [{ id, title, state: pendingLabel ? 'warning' : 'ongoing', statusLabel: labels.filter(Boolean).join(' · ') || undefined }]
     }
-    if (status ? status.completionUnread === true : summary.completed === true) {
-      return [{ id, title: summary.displayTitle || id, state: 'done' }]
-    }
-    return []
+    return unread ? [{ id, title, state: unreadState, statusLabel: unreadState === 'error' ? SUMMARY_LABELS.error : undefined }] : []
   })
 }
 
@@ -111,9 +118,11 @@ function markSidebarNode(node, attribute, next) {
 }
 
 function resolveRowControls(row, kind) {
-  const menu = row.querySelector(':scope > span > button[type="button"]:is([data-context-menu-trigger], [aria-haspopup="menu"])')
+  const factory = row.querySelector(':scope > span > [data-slot-factory="contextMenu.button"]')
+  const factoryMenu = factory?.querySelector('button[data-context-menu-trigger]')
+  const menu = factoryMenu ?? row.querySelector(':scope > span > button[type="button"]:is([data-context-menu-trigger], [aria-haspopup="menu"])')
     ?? row.querySelector(':scope > span > span > button[type="button"]')
-  const anchor = menu?.parentElement?.parentElement === row ? menu : menu?.parentElement
+  const anchor = factoryMenu ? factory : menu?.parentElement?.parentElement === row ? menu : menu?.parentElement
   // Ungrouped workspaces have a create button but no management menu.
   const actions = anchor?.parentElement ?? (kind === 'workspace'
     ? Array.from(row.children).find(node => node.matches('span') && node.querySelector(':scope > button[type="button"]'))
@@ -227,7 +236,7 @@ function ensureFacilitySpine(document, row, kind, next) {
 }
 
 
-export function createSidebarControlAdapter({ document, window, sessions, workspaces, getSessionStatus, getUiWorkspace, getUiConversation, getSessions, getWorkspaces, getContextMenus }) {
+export function createSidebarControlAdapter({ document, window, sessions, workspaces, getSessionStatus, getUiWorkspace, getUiConversation, getSessions, getWorkspaces, getContextMenus, onPreviewVisibilityChange }) {
   let previewPreferences = {}
   let adapterActive = false, sourceRetryTimer
   let contextMenuSource, activeMenuKey
@@ -337,7 +346,13 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     if (heldPreviewState && heldPreviewState !== state) { heldPreviewState = undefined; queueScan() }
     preview.enterState(state)
   }
-  const preview = createSessionSummaryPreview({ document, window, sessions, getUiConversation, getSessions, getSessionStatus, openSession, getPreviewPreferences: () => previewPreferences, onPreviewClosed: () => { if (statusSourcesStarted) queueScan() }, onAnswerSubmitted: state => { heldPreviewState = state; queueScan() } })
+  const preview = createSessionSummaryPreview({
+    document, window, sessions, getUiConversation, getSessions, getSessionStatus, openSession,
+    getPreviewPreferences: () => previewPreferences,
+    onVisibilityChange: onPreviewVisibilityChange,
+    onPreviewClosed: () => { if (statusSourcesStarted) queueScan() },
+    onAnswerSubmitted: state => { heldPreviewState = state; queueScan() },
+  })
   const stopTitles = new Map()
   const summaryGroups = new Map()
   function clearSummaryEffects() { clearSummaryHover(); preview.stop(false); for (const entry of summaryGroups.values()) entry.dispose(); for (const stop of stopTitles.values()) stop(); stopTitles.clear(); summaryGroups.clear() }
@@ -721,7 +736,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       stopTitles.set(button, scrollSummaryTitle(button, title, text, window))
       const showReply = () => {
         if (summaryDismissed) return
-        const key = {ongoing:'previewOngoing',warning:'previewWarning',done:'previewDone'}[state]
+        const key = {ongoing:'previewOngoing',warning:'previewWarning',error:'previewDone',done:'previewDone'}[state]
         if (previewPreferences[key] === false) { preview.stop(); return }
         preview.show(item.id, reply, item.title, button)
       }
@@ -779,20 +794,20 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     const fromService = visibleSessionSummaries(sessions, workspaces, sessionStatus)
     const nativeRows = Array.from(root.querySelectorAll('[data-prts-session-row]')).flatMap(row => {
       const state = row.getAttribute('data-prts-session-state')
-      if (state !== 'warning' && state !== 'ongoing' && state !== 'done') return []
+      if (!SESSION_STATES.includes(state)) return []
       const title = row.querySelector('[data-prts-row-title]')?.textContent.trim()
       const rowKey = row.getAttribute('data-row-key')
       const id = row.getAttribute('data-session-id') || (rowKey?.startsWith('session:') ? rowKey.slice(8) : title)
-      return title ? [{ id, title, state }] : []
+      return title ? [{ id, title, state, statusLabel: state === 'error' ? SUMMARY_LABELS.error : undefined }] : []
     })
     const rows = [...fromService]
-    const statePriority = { done: 1, ongoing: 2, warning: 3 }
+    const statePriority = { done: 1, error: 2, ongoing: 3, warning: 4 }
     for (const nativeRow of nativeRows) {
       const index = rows.findIndex(item => item.id === nativeRow.id || item.title === nativeRow.title)
       if (index === -1) {
         rows.push(nativeRow)
       } else if (statePriority[nativeRow.state] > statePriority[rows[index].state]) {
-        rows[index] = { ...rows[index], state: nativeRow.state }
+        rows[index] = { ...rows[index], state: nativeRow.state, statusLabel: nativeRow.statusLabel ?? rows[index].statusLabel }
       }
     }
     // Do not move the row/menu to another status behind a frozen preview.
@@ -814,15 +829,11 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       }
       return [...stable, ...remaining.values()]
     }
-    const warning = orderedState('warning')
-    const ongoing = orderedState('ongoing')
-    const done = orderedState('done')
+    const groups = SESSION_STATES.map(state => [state, orderedState(state)])
     if (heldPreviewState && !rows.some(item => item.state === heldPreviewState)) heldPreviewState = undefined
     const signature = JSON.stringify({
       heldPreviewState,
-      warning: warning.map(item => [item.id, item.title, item.statusLabel]),
-      ongoing: ongoing.map(item => [item.id, item.title]),
-      done: done.map(item => [item.id, item.title]),
+      groups: groups.map(([state, items]) => [state, items.map(item => [item.id, item.title, item.statusLabel])]),
     })
     if (!summaryRoot) {
       summaryRoot = document.createElement('span')
@@ -837,17 +848,17 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     const labelHidden = Array.from(label.classList).some(name => /hidden/i.test(name))
     summaryRoot.toggleAttribute('data-prts-summary-search-hidden', labelHidden)
     summaryRoot.toggleAttribute('data-prts-summary-dismissed', summaryDismissed)
-    summaryRoot.hidden = warning.length === 0 && ongoing.length === 0 && done.length === 0
+    summaryRoot.hidden = rows.length === 0
     if (signature === summarySignature) return
     summarySignature = signature
-    for (const [state, title, items] of [['warning','等待处理的会话',warning],['ongoing','运行中的会话',ongoing],['done','完成未查看',done]]) {
+    for (const [state, items] of groups) {
       const existing = summaryGroups.get(state)
       if (!items.length) { existing?.dispose(); summaryGroups.delete(state); continue }
       if (existing) existing.update(items)
-      else summaryRoot.append(buildSummaryGroup(state, title, items))
+      else summaryRoot.append(buildSummaryGroup(state, SUMMARY_LABELS[state], items))
     }
     let position = 0
-    for (const state of ['warning','ongoing','done']) {
+    for (const state of SESSION_STATES) {
       const group = summaryGroups.get(state)?.group
       if (group && summaryRoot.children[position++] !== group) summaryRoot.insertBefore(group, summaryRoot.children[position - 1] ?? null)
       group?.removeAttribute('data-prts-preview-open')
@@ -857,7 +868,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   }
 
   function scheduleVectors() {
-    if (resizeFrame !== undefined) return
+    if (resizeFrame !== undefined || !dirtyVectors.size) return
     const requestFrame = window?.requestAnimationFrame?.bind(window) ?? (callback => window?.setTimeout?.(callback, 0))
     resizeFrame = requestFrame?.(flushVectors)
   }
@@ -890,16 +901,21 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
 
   function registerVector(owner, options, next, nextVectorOwners) {
     if (!owner) return
-    const previousSessionNotch = owner.querySelector?.(':scope > svg[data-prts-facility-svg]')
-      ?.hasAttribute('data-prts-session-notch') ?? false
+    const previousGraphic = owner.querySelector?.(':scope > svg[data-prts-facility-svg]')
+    const previousSessionNotch = previousGraphic?.hasAttribute('data-prts-session-notch')
     const graphic = ensureFacilityGraphic(document, owner, options)
     if (!graphic) return
     next.add(graphic)
     nextVectorOwners.add(owner)
-    if (!vectorOwners.has(owner)) resizeObserver?.observe(owner)
-    if (previousSessionNotch !== Boolean(options.sessionNotch)) vectorSizes.delete(owner)
-    if (!vectorSizes.has(owner)) {
-      dirtyVectors.set(owner, undefined)
+    if (!vectorOwners.has(owner)) {
+      // The initial observation supplies the size before paint without forcing
+      // layout while the host is switching conversations.
+      if (resizeObserver) resizeObserver.observe(owner)
+      else dirtyVectors.set(owner, undefined)
+    } else if (previousGraphic !== graphic || previousSessionNotch !== Boolean(options.sessionNotch)) {
+      const size = vectorSizes.get(owner)
+      vectorSizes.delete(owner)
+      if (size || !resizeObserver) dirtyVectors.set(owner, size)
     }
   }
 
@@ -908,6 +924,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       if (next.has(owner)) continue
       resizeObserver?.unobserve?.(owner)
       dirtyVectors.delete(owner)
+      vectorSizes.delete(owner)
     }
     vectorOwners = next
     scheduleVectors()
@@ -1081,6 +1098,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     for (const attribute of OWNED_ATTRIBUTES) {
       for (const node of document?.querySelectorAll?.(`[${attribute}]`) ?? []) node.removeAttribute(attribute)
     }
+    for (const owner of vectorOwners) vectorSizes.delete(owner)
     vectorOwners.clear()
     dirtyVectors.clear()
     owned.clear()
@@ -1103,7 +1121,9 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         resizeObserver = new ResizeObserver(entries => {
           for (const entry of entries) {
             const rect = entry.contentRect
-            dirtyVectors.set(entry.target, rect ? { width: rect.width, height: rect.height } : undefined)
+            if (rect && vectorOwners.has(entry.target)) {
+              dirtyVectors.set(entry.target, { width: rect.width, height: rect.height })
+            }
           }
           // ResizeObserver runs before paint. Update only the SVG geometry here so
           // the previous viewBox is never stretched across the new card width.
