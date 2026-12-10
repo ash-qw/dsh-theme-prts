@@ -401,12 +401,13 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   assert.equal(document.querySelectorAll('[data-prts-setting-key="glass"]').length, 0)
   assert.equal(document.querySelectorAll('[data-prts-setting-switch="motion"]').length, 1)
   assert.equal(document.querySelectorAll('[data-prts-setting-switch="railDefaultHidden"]').length, 1)
-  assert.equal(document.querySelector('[data-prts-setting-switch="sessionFlow"]').getAttribute('role'), 'switch')
-  assert.equal(document.querySelector('[data-prts-setting-row="sessionFlow"] [data-prts-setting-note]').textContent,
-    '仅控制当前会话卡片的三色流线')
+  assert.deepEqual(
+    [...document.querySelector('select[data-prts-session-effect]').options].map(option => [option.value, option.textContent]),
+    [['off', '关闭'], ['flow', '会话流线'], ['electric', '蓝紫电流']],
+  )
   assert.equal(document.querySelector('[data-prts-setting-switch="sessionGlow"]').getAttribute('role'), 'switch')
   assert.equal(document.querySelector('[data-prts-setting-row="sessionGlow"] [data-prts-setting-note]').textContent,
-    '为流线添加柔和的同色辉光')
+    '为动效添加柔和辉光')
   assert.deepEqual(
     [...document.querySelectorAll('[data-prts-setting-key="sessionFlowPalette"]')]
       .map(node => [node.dataset.prtsSettingValue, node.textContent]),
@@ -656,10 +657,11 @@ test('workbench uses inline reset confirmation and exposes persistence recovery'
   railHiddenOn.click()
   assert.deepEqual(calls.updates, [['motion', 'reduced'], ['railDefaultHidden', true]])
   assert.equal(panel.hasAttribute('open'), true)
-  const sessionFlowOn = document.querySelector('[data-prts-setting-switch="sessionFlow"]')
-  assert.equal(sessionFlowOn.getAttribute('aria-checked'), 'false')
-  sessionFlowOn.click()
-  assert.deepEqual(calls.updates.at(-1), ['sessionFlow', true])
+  const sessionEffect = document.querySelector('[data-prts-session-effect]')
+  assert.equal(sessionEffect.value, 'off')
+  sessionEffect.value = 'electric'
+  sessionEffect.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  assert.deepEqual(calls.updates.at(-1), ['sessionEffect', 'electric'])
   const sessionGlowOn = document.querySelector('[data-prts-setting-switch="sessionGlow"]')
   assert.equal(sessionGlowOn.getAttribute('aria-checked'), 'false')
   sessionGlowOn.click()

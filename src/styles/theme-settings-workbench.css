@@ -232,6 +232,7 @@ border-bottom: 1px solid var(--prts-line);
 }
 html[data-dsh-prts] [data-prts-settings-common] [data-prts-setting-row]:nth-child(2n) { border-right: 0; }
 html[data-dsh-prts] [data-prts-settings-common] :is(
+[data-prts-setting-row="sessionEffect"],
 [data-prts-setting-row="sessionGlow"],
 [data-prts-setting-row="sessionFlowPalette"],
 [data-prts-setting-row="sessionFlowColors"],
@@ -1108,7 +1109,11 @@ html[data-dsh-prts] [data-prts-theme-settings] [data-prts-settings-common] [data
 html[data-dsh-prts] [data-prts-theme-settings] [data-prts-setting-row="cursor"] > span { display:contents; }
 html[data-dsh-prts] [data-prts-setting-row="cursor"] strong { grid-column:1;grid-row:1; }
 html[data-dsh-prts] [data-prts-cursor-description] { grid-column:1 / -1;grid-row:2;max-width:58ch; }
-html[data-dsh-prts] [data-prts-cursor-mode] {
+html[data-dsh-prts] [data-prts-theme-settings] [data-prts-settings-common] [data-prts-setting-row="sessionEffect"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 166px);
+  gap: 16px;
+}
+html[data-dsh-prts] :is([data-prts-cursor-mode], [data-prts-session-effect]) {
   grid-column:2;grid-row:1;appearance:none;box-sizing:border-box;
   width:166px;max-width:100%;height:30px;margin:0;padding:0 28px 0 10px;
   border:1px solid color-mix(in srgb,var(--prts-line) 65%,transparent);border-radius:4px;
@@ -1118,12 +1123,12 @@ html[data-dsh-prts] [data-prts-cursor-mode] {
   color:var(--prts-ink);font-family:var(--prts-body)!important;font-size:12px!important;font-weight:400;line-height:1.4;
   transition:border-color .15s,background-color .15s;
 }
-html[data-dsh-prts] [data-prts-cursor-mode]:hover {
+html[data-dsh-prts] :is([data-prts-cursor-mode], [data-prts-session-effect]):hover {
   border-color:color-mix(in srgb,var(--prts-ink) 35%,var(--prts-line));
   background-color:color-mix(in srgb,var(--prts-ink) 6%,var(--prts-panel));
 }
-html[data-dsh-prts] [data-prts-cursor-mode]:focus-visible { outline:1px solid var(--prts-ink);outline-offset:2px; }
-html[data-dsh-prts] [data-prts-cursor-mode] option { background:var(--prts-panel);color:var(--prts-ink); }
+html[data-dsh-prts] :is([data-prts-cursor-mode], [data-prts-session-effect]):focus-visible { outline:1px solid var(--prts-ink);outline-offset:2px; }
+html[data-dsh-prts] :is([data-prts-cursor-mode], [data-prts-session-effect]) option { background:var(--prts-panel);color:var(--prts-ink); }
 
 /* Page-rendered form popups keep the experimental cursor inside the document. */
 html[data-dsh-prts] [data-prts-native-model] { display: none !important; }

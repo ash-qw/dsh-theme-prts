@@ -1,3 +1,5 @@
+import { createSessionElectricity, positionSessionElectricity } from './session-electricity.js'
+
 const HOVER_SETTLE = 180
 const STATIC_TIME = 2.4
 const POINT_COUNT = 9
@@ -99,6 +101,7 @@ export function configureSessionLifeline(lifeline, { start, end, baseline, lift 
   lifeline.setAttribute('data-prts-lifeline-end', String(number(end)))
   lifeline.setAttribute('data-prts-lifeline-baseline', String(number(baseline)))
   lifeline.setAttribute('data-prts-lifeline-lift', String(number(lift)))
+  positionSessionElectricity(lifeline, geometry)
   filamentNodes(lifeline).forEach((filament, index, filaments) => {
     const strand = filaments.length === 1 ? 0 : index - (filaments.length - 1) / 2
     setFilamentPath(filament, createSessionLifelinePath(geometry, STATIC_TIME, 1, strand))
@@ -124,6 +127,9 @@ export function createSessionLifelineAnimator({ document, window }) {
   let filaments = []
   let hovered = false
   let motionObserver
+  let visibilityObserver
+  let rowVisible = true
+  let electricity
 
   function render() {
     const geometry = readGeometry(lifeline)
@@ -197,6 +203,17 @@ export function createSessionLifelineAnimator({ document, window }) {
   }
 
   function syncMotion() {
+    if (lifeline && document?.documentElement?.dataset?.prtsSessionFlowStyle === 'electric') {
+      cancel()
+      electricity ??= createSessionElectricity(lifeline, readGeometry(lifeline))
+      electricity.sync({ running: rowVisible && !hovered && canAnimate(), reduced: motionReduced(), speed: currentFlowSpeed() })
+      return
+    }
+    if (electricity) {
+      electricity.dispose()
+      electricity = undefined
+      render()
+    }
     if (canAnimate()) {
       schedule()
       return
@@ -221,18 +238,31 @@ export function createSessionLifelineAnimator({ document, window }) {
   }
 
   function detachRow() {
+    if (row) visibilityObserver?.unobserve(row)
     row?.removeEventListener?.('pointerenter', onPointerEnter)
     row?.removeEventListener?.('pointerleave', onPointerLeave)
+    electricity?.dispose()
+    electricity = undefined
   }
 
   function attachObservers() {
     document?.addEventListener?.('visibilitychange', syncMotion)
     reducedMotion?.addEventListener?.('change', syncMotion)
+    touchPointer?.addEventListener?.('change', syncMotion)
+    if (!visibilityObserver && typeof window?.IntersectionObserver === 'function') {
+      visibilityObserver = new window.IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (entry.target === row) rowVisible = entry.isIntersecting
+        }
+        if (electricity) syncMotion()
+      })
+      if (row) visibilityObserver.observe(row)
+    }
     if (!motionObserver && typeof MotionObserver === 'function' && document?.documentElement) {
       motionObserver = new MotionObserver(syncMotion)
       motionObserver.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['data-prts-motion', 'data-prts-session-flow', 'data-prts-session-flow-speed'],
+        attributeFilter: ['data-prts-motion', 'data-prts-session-flow', 'data-prts-session-flow-style', 'data-prts-session-flow-speed'],
       })
     }
   }
@@ -253,6 +283,8 @@ export function createSessionLifelineAnimator({ document, window }) {
       row = nextRow
       lifeline = nextLifeline
       filaments = filamentNodes(lifeline)
+      rowVisible = !visibilityObserver
+      if (row) visibilityObserver?.observe(row)
       hovered = !touchPointer?.matches && !row?.hasAttribute('data-prts-session-touch') && Boolean(row?.matches?.(':hover'))
       flowTime = STATIC_TIME
       strength = hovered ? 0 : 1
@@ -267,10 +299,13 @@ export function createSessionLifelineAnimator({ document, window }) {
       row = undefined
       lifeline = undefined
       filaments = []
+      visibilityObserver?.disconnect()
+      visibilityObserver = undefined
       motionObserver?.disconnect()
       motionObserver = undefined
       document?.removeEventListener?.('visibilitychange', syncMotion)
       reducedMotion?.removeEventListener?.('change', syncMotion)
+      touchPointer?.removeEventListener?.('change', syncMotion)
     },
   }
 }

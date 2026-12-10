@@ -113,6 +113,7 @@ test('loads and migrates a complete version-one payload without losing independe
     particlePattern: 'orthogonal',
     railDefaultHidden: false,
     sessionFlow: true,
+    sessionFlowStyle: 'flow',
     sessionGlow: true,
     sessionFlowPalette: 'triad',
     sessionFlowColorBack: '#f7ddeb',
@@ -153,8 +154,10 @@ test('keeps the current-session glow switch independent from flow and visual pre
   assert.equal(api.normalizePreferences({ version: 12, sessionGlow: 'off' }).sessionGlow, true)
 })
 
-test('normalizes and resets the session-flow palette and speed independently', () => {
-  const customized = api.normalizePreferences({ version: 12, sessionFlowPalette: 'amber', sessionFlowSpeed: 1.63 })
+test('normalizes and resets the session effect style, palette, and speed independently', () => {
+  const customized = api.normalizePreferences({ version: 12, sessionFlowStyle: 'electric', sessionFlowPalette: 'amber', sessionFlowSpeed: 1.63 })
+  assert.equal(customized.sessionFlowStyle, 'electric')
+  assert.equal(api.normalizePreferences({ sessionFlowStyle: 'unknown' }).sessionFlowStyle, 'flow')
   assert.equal(customized.sessionFlowPalette, 'amber')
   assert.equal(customized.sessionFlowSpeed, 1.75)
   assert.equal(customized.sessionFlowColorCore, '#f0c800')
@@ -173,6 +176,7 @@ test('normalizes and resets the session-flow palette and speed independently', (
     ['#b9edf4', '#5ccddb', '#5a9ee6'],
   )
   const reset = api.resetPreferenceGroup(customized, 'conversation')
+  assert.equal(reset.sessionFlowStyle, 'flow')
   assert.equal(reset.sessionFlowPalette, 'triad')
   assert.deepEqual(
     [reset.sessionFlowColorBack, reset.sessionFlowColorCore, reset.sessionFlowColorFront],

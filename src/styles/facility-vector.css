@@ -569,6 +569,37 @@ html[data-dsh-prts][data-prts-session-flow="off"] [data-prts-session-row] [data-
   opacity: 0;
 }
 
+html[data-dsh-prts][data-prts-session-flow-style="electric"] [data-prts-session-lifeline-filament] {
+  display: none;
+}
+
+html[data-dsh-prts] [data-prts-session-electricity] {
+  --prts-electricity-back: #8754ff;
+  --prts-electricity-core: #658dff;
+  --prts-electricity-front: #dcefff;
+}
+
+html[data-dsh-prts][data-prts-scheme="light"] [data-prts-session-electricity] {
+  --prts-electricity-back: #833acb;
+  --prts-electricity-core: #6041d8;
+  --prts-electricity-front: #586fce;
+}
+
+html[data-dsh-prts] [data-prts-electricity-strand] {
+  fill: none;
+  stroke-width: .75;
+  stroke-miterlimit: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+html[data-dsh-prts] [data-prts-electricity-strand="-1"] { stroke: var(--prts-electricity-back); opacity: .6; }
+html[data-dsh-prts] [data-prts-electricity-strand="0"] { stroke-width: 1.2; }
+html[data-dsh-prts] [data-prts-electricity-strand="1"] { stroke: var(--prts-electricity-front); opacity: .78; }
+
+html[data-dsh-prts][data-prts-session-glow="on"] [data-prts-electricity-strand="0"] {
+  filter: drop-shadow(0 0 1.7px var(--prts-electricity-back));
+}
+
 @media (prefers-reduced-motion: reduce) {
   html[data-dsh-prts] [data-prts-session-lifeline],
   html[data-dsh-prts] [data-prts-session-lifeline-layer] {

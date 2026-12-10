@@ -313,7 +313,7 @@ test('cursor modes persist through host saves and reloads', async ({ page }) => 
   await expect(page.locator('.prts-cursor-follower')).toHaveCount(0)
 })
 
-test('boolean settings use switches and flow details appear only when relevant', async ({ page }) => {
+test('the effect dropdown retains flow details for the selected mode', async ({ page }) => {
   await page.goto('/tests/fixtures/rc7-harness.html')
   await page.evaluate(() => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({ version: 12, enabled: true, bootAnimation: false, sessionFlow: false, sessionFlowPalette: 'amber', sessionFlowSpeed: 1.5 })))
   await page.reload()
@@ -321,22 +321,30 @@ test('boolean settings use switches and flow details appear only when relevant',
   await page.locator('[data-prts-settings-jump="interaction"]').click()
   await expect(page.getByRole('switch', { name: '默认隐藏导航栏', exact: true })).toBeVisible()
   await page.locator('[data-prts-settings-jump="flow"]').click()
-  const flow = page.getByRole('switch', { name: '当前会话流线', exact: true })
-  await expect(flow).toHaveAttribute('aria-checked', 'false')
+  const flow = page.getByRole('combobox', { name: '动效样式', exact: true })
+  const selectEffect = async name => {
+    await flow.click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  await expect(flow).toHaveText('关闭')
   for (const key of ['sessionGlow', 'sessionFlowPalette', 'sessionFlowColors', 'sessionFlowSpeed']) {
     await expect(page.locator(`[data-prts-setting-row="${key}"]`)).toBeHidden()
   }
-  await flow.click()
-  await expect(page.getByRole('switch', { name: '流线光效', exact: true })).toBeVisible()
+  await flow.press('ArrowDown')
+  await expect(page.getByRole('listbox', { name: '动效样式' }).getByRole('option')).toHaveText(['关闭', '会话流线', '蓝紫电流'])
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(flow).toHaveText('会话流线')
+  await expect(page.getByRole('switch', { name: '动效辉光', exact: true })).toBeVisible()
   await expect(page.locator('[data-prts-setting-row="sessionFlowSpeed"]')).toBeVisible()
   await expect(page.locator('[data-prts-setting-key="sessionFlowSpeed"]')).toHaveValue('1.5')
   await expect(page.locator('[data-prts-setting-key="sessionFlowPalette"][data-prts-setting-value="amber"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('[data-prts-setting-row="sessionFlowColors"]')).toBeHidden()
   await page.locator('[data-prts-setting-key="sessionFlowPalette"][data-prts-setting-value="custom"]').click()
   await expect(page.locator('[data-prts-setting-row="sessionFlowColors"]')).toBeVisible()
-  await flow.click()
+  await selectEffect('蓝紫电流')
   await expect(page.locator('[data-prts-setting-row="sessionFlowColors"]')).toBeHidden()
-  await flow.click()
+  await selectEffect('会话流线')
   await expect(page.locator('[data-prts-setting-row="sessionFlowColors"]')).toBeVisible()
   await expect(page.locator('[data-prts-setting-key="sessionFlowSpeed"]')).toHaveValue('1.5')
 })

@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { readElectricityPoses } from '../src/assets/session-electricity-motion.js'
 import { createRippleRefractionMap } from './ripple-refraction.mjs'
 import { indexCssSelectors } from './css-selector-index.mjs'
 import { applyMenuLettering } from './menu-lettering.mjs'
@@ -175,6 +176,7 @@ const clientModulePaths = [
   'src/client/mission-dispatch-adapter.js',
   'src/client/layout-stability-diagnostics.js',
   'src/client/facility-geometry.js',
+  'src/client/session-electricity.js',
   'src/client/session-lifeline.js',
   'src/client/facility-vector.js',
   'src/client/preview-markdown.js',
@@ -237,6 +239,13 @@ const glassVendor = await buildVendor({
 })
 const glassLicense = await readFile(resolve(root, 'src/vendor/react-bits/LICENSE.md'), 'utf8')
 const glassBundle = '/* React Bits GlassSurface\n' + glassLicense + '\n*/\n' + glassVendor.outputFiles[0].text
+// Store each sampled coordinate in one byte, retaining signed heights in the source table.
+const electricityPoseRows = readElectricityPoses().map(row => {
+  if (!row.every(value => Number.isInteger(value) && value >= -4 && value <= 251)) {
+    throw new RangeError('Electricity pose coordinate does not fit in one byte')
+  }
+  return Buffer.from(row.map(value => value + 4)).toString('base64')
+})
 const bundledSource = moduleSources.map(bundleModule).join('\n')
 
 const host = `export { PACKAGE_ID, THEME_PLUGIN_ID, Config, inject, apply } from '../src/index.js'\n`
@@ -259,6 +268,9 @@ const client = `window.__ModuleLoader__.load({
     ${cursorBundle}
     ${glassBundle}
     ${markdownBundle}
+    function readElectricityPoses() {
+      return ${JSON.stringify(electricityPoseRows.join('.'))}.split('.').map(row => Array.from(atob(row), ch => ch.charCodeAt(0) - 4));
+    }
     ${bundledSource}
     exports.cssText = PRTS_CSS;
     exports.assets = PRTS_ASSETS;

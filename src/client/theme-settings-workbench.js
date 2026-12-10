@@ -7,7 +7,7 @@ import { themeTransferMarkup, mountThemeTransfer } from './theme-transfer-panel.
 import { backgroundMarkup, mountBackgroundSettings } from './custom-background.js'
 import { avatarMarkup, mountAvatarSettings } from './custom-avatar.js'
 import { customEmblemMarkup, mountCustomEmblemEditor } from './custom-emblem.js'
-import { PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
+import { DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
 
 const SETTINGS_FOCUSABLE = [
   'button:not([disabled])',
@@ -27,8 +27,7 @@ const COMMON_CONTROLS = [
   ['cursor', '光标模式', [['system', '系统光标'], ['prts', 'PRTS 原生光标']]],
   ['railDefaultHidden', '默认隐藏导航栏', [['false', '关闭'], ['true', '开启']]],
   ['motion', '动态效果', []],
-  ['sessionFlow', '当前会话流线', [['false', '关闭'], ['true', '开启']]],
-  ['sessionGlow', '流线光效', [['false', '关闭'], ['true', '开启']]],
+  ['sessionGlow', '动效辉光', [['false', '关闭'], ['true', '开启']]],
   ['sessionFlowPalette', '流线色调', [['triad', '三色'], ['rhodes', '青蓝'], ['amber', '金黄'], ['alert', '赤红'], ['custom', '自定义']]],
 ]
 
@@ -61,18 +60,16 @@ function settingButtons(key, label, options) {
         ? '<small data-prts-setting-note>在任意窗口宽度下默认收起 P.R.T.S. 导航，可从左侧按钮临时展开</small>'
       : key === 'conversationStyle'
         ? '<small data-prts-setting-note>立即切换会话背景、头像与消息气泡</small>'
-      : key === 'sessionFlow'
-        ? '<small data-prts-setting-note>仅控制当前会话卡片的三色流线</small>'
       : key === 'conversationEmblem'
         ? '<small data-prts-setting-note>控制经典主题正文中的粒子徽记，不影响新会话徽记</small>'
       : key === 'bakerGroupAvatars'
         ? '<small data-prts-setting-note>每轮仅首条可见正文显示头像，折叠后跟随可见正文；关闭后每条回复均显示</small>'
       : key === 'sessionGlow'
-        ? '<small data-prts-setting-note>为流线添加柔和的同色辉光</small>'
+        ? '<small data-prts-setting-note>为动效添加柔和辉光</small>'
       : key === 'sessionFlowPalette'
         ? '<small data-prts-setting-note>同时适配日间与夜间模式</small>'
       : ''
-  if (['heroContrast', 'composerGlass', 'bakerLoading', 'motion', 'railDefaultHidden', 'sessionFlow', 'sessionGlow', 'bakerGroupAvatars', 'conversationEmblem', 'sessionPreview', 'aiToolsEnabled', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning'].includes(key)) return `<div data-prts-setting-row="${key}">
+  if (['heroContrast', 'composerGlass', 'bakerLoading', 'motion', 'railDefaultHidden', 'sessionGlow', 'bakerGroupAvatars', 'conversationEmblem', 'sessionPreview', 'aiToolsEnabled', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning'].includes(key)) return `<div data-prts-setting-row="${key}">
     <span><strong>${label}</strong>${note}</span>
     <button type="button" role="switch" aria-label="${label}" aria-checked="false" data-prts-setting-switch="${key}" ${key === 'cursor' ? 'data-prts-cursor-switch' : ''}><span aria-hidden="true"></span></button>
   </div>`
@@ -286,12 +283,19 @@ export function themeSettingsMarkup() {
           <section data-prts-settings-common data-prts-settings-section="flow" role="tabpanel" id="prts-page-flow" aria-labelledby="prts-tab-flow" tabindex="0" hidden>
             ${cardHeightMarkup()}
             ${spineColorMarkup()}
-            <div data-prts-settings-common-grid data-prts-settings-group><h3 data-prts-settings-group-title>会话流线</h3>
-              ${COMMON_CONTROLS.filter(([key]) => ['sessionFlow', 'sessionGlow', 'sessionFlowPalette'].includes(key)).map(([key, label, options]) => settingButtons(key, label, options)).join('')}
+            <div data-prts-settings-common-grid data-prts-settings-group><h3 data-prts-settings-group-title>当前会话动效</h3>
+              <label data-prts-setting-row="sessionEffect">
+                <span><strong>动效样式</strong></span>
+                <select data-prts-session-effect aria-label="动效样式">
+                  <option value="off">关闭</option>
+                  ${Object.entries(SESSION_EFFECT_STYLES).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
+                </select>
+              </label>
+              ${COMMON_CONTROLS.filter(([key]) => ['sessionGlow', 'sessionFlowPalette'].includes(key)).map(([key, label, options]) => settingButtons(key, label, options)).join('')}
               ${sessionFlowColorMarkup()}
               <label data-prts-setting-row="sessionFlowSpeed" data-prts-setting-range-row data-prts-session-flow-speed>
-                <span><strong>流线速度</strong><small data-prts-setting-note>控制当前会话流线的形变速度</small></span>
-                <div><input type="range" min="0.25" max="2" step="0.25" value="1" data-prts-setting-range data-prts-setting-key="sessionFlowSpeed" aria-label="当前会话流线速度"><output data-prts-session-flow-speed-output>1× · 标准</output></div>
+                <span><strong>动效速度</strong></span>
+                <div><input type="range" min="0.25" max="2" step="0.25" value="1" data-prts-setting-range data-prts-setting-key="sessionFlowSpeed" aria-label="当前会话动效速度"><output data-prts-session-flow-speed-output>1× · 标准</output></div>
               </label>
 
             </div>
@@ -643,10 +647,14 @@ export function createThemeSettingsOverlay({
     for (const details of panel.querySelectorAll('[data-prts-preview-details]')) details.hidden = currentPreferences[details.dataset.prtsPreviewDetails] === false
     const previewOptions = panel.querySelector('[data-prts-preview-options]')
     if (previewOptions) previewOptions.hidden = currentPreferences.sessionPreview === false
+    const sessionEffect = currentPreferences.sessionFlow === false ? 'off' : currentPreferences.sessionFlowStyle ?? DEFAULT_PREFERENCES.sessionFlowStyle
+    const sessionEffectSelect = panel.querySelector('[data-prts-session-effect]')
+    if (sessionEffectSelect) sessionEffectSelect.value = sessionEffect
     for (const key of ['sessionGlow', 'sessionFlowPalette', 'sessionFlowColors', 'sessionFlowSpeed']) {
       const row = panel.querySelector(`[data-prts-setting-row="${key}"]`)
-      if (row) row.hidden = currentPreferences.sessionFlow === false
-        || (key === 'sessionFlowColors' && activeSessionFlowPalette() !== 'custom')
+      if (row) row.hidden = sessionEffect === 'off'
+        || (key === 'sessionFlowPalette' && sessionEffect !== 'flow')
+        || (key === 'sessionFlowColors' && (sessionEffect !== 'flow' || activeSessionFlowPalette() !== 'custom'))
     }
     const particleDetail = resolveParticleDetail(currentPreferences)
     const detailSummary = panel.querySelector('[data-prts-advanced-summary]')
@@ -657,8 +665,6 @@ export function createThemeSettingsOverlay({
         ? particleDetail
         : key === 'sessionFlowPalette'
           ? activeSessionFlowPalette()
-        : key === 'sessionFlow' || key === 'sessionGlow'
-          ? currentPreferences[key] !== false
           : currentPreferences[key]
       const selected = String(actual) === button.dataset.prtsSettingValue
       button.classList.toggle('is-selected', selected)
@@ -865,6 +871,7 @@ export function createThemeSettingsOverlay({
   const commitFromControl = event => {
     const target = event.target
     if (target?.matches?.('[data-prts-cursor-mode]')) { if (event.type === 'change') onPreferenceChange('cursor', target.value); return }
+    if (target?.matches?.('[data-prts-session-effect]')) { if (event.type === 'change') onPreferenceChange('sessionEffect', target.value); return }
     if (target?.matches?.('[data-prts-corner-color]')) { if (event.type === 'change') onPreferenceChange(cornerCustomKey(), target.value); return }
     if (target?.matches?.('[data-prts-spine-color]')) {
       if (event.type === 'change') onPreferenceChange(spineCustomColorKey(target.dataset.prtsSettingKey), target.value)

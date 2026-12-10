@@ -60,6 +60,29 @@ test('writes only changed fields and syncs remote updates',async()=>{
   x.remote({cursor:'system'});assert.equal(x.store.value.cursor,'system')
   assert.equal(x.changes.at(-1).status.phase,'saved')
 })
+test('a single effect selection saves its enabled state and renderer in one host mutation', async () => {
+  const x = setup({ sessionFlow: false, sessionFlowPalette: 'amber', sessionGlow: false, sessionFlowSpeed: 1.5 })
+  x.store.bind(x.form)
+  x.store.update(updatePreferenceValue(x.store.value, 'sessionEffect', 'electric'))
+  await tick()
+  assert.equal(x.writes.length, 1)
+  assert.deepEqual(x.writes[0].ops, [
+    { op: 'set', path: ['sessionFlow'], value: true },
+    { op: 'set', path: ['sessionFlowStyle'], value: 'electric' },
+    { op: 'set', path: ['preferencesInitialized'], value: true },
+  ])
+  x.store.update(updatePreferenceValue(x.store.value, 'sessionEffect', 'off'))
+  await tick()
+  assert.equal(x.form.getSnapshot().value.sessionFlow, false)
+  assert.equal(x.form.getSnapshot().value.sessionFlowStyle, 'electric')
+  x.store.update(updatePreferenceValue(x.store.value, 'sessionEffect', 'flow'))
+  await tick()
+  assert.equal(x.form.getSnapshot().value.sessionFlow, true)
+  assert.equal(x.form.getSnapshot().value.sessionFlowStyle, 'flow')
+  assert.equal(x.store.value.sessionFlowPalette, 'amber')
+  assert.equal(x.store.value.sessionGlow, false)
+  assert.equal(x.store.value.sessionFlowSpeed, 1.5)
+})
 test('failed mutation never automatically replays stale settings',async()=>{
   const x=setup();x.store.bind(x.form);x.reject()
   x.store.update({...x.store.value,enabled:true});await tick()

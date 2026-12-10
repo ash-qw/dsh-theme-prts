@@ -12,21 +12,48 @@ async function mount(page, scheme, motion, sessionFlow = true) {
   await expect(page.locator('html')).toHaveAttribute('data-prts-scheme', scheme)
   await page.mouse.move(900, 800)
 }
-async function toggle(page) {
+async function openEffectSettings(page) {
   await page.locator('[data-prts-rail-brand]').click()
   await page.locator('#prts-tab-flow').click()
-  await page.getByRole('switch', {name:'当前会话流线', exact:true}).click()
+}
+async function chooseEffect(page, name) {
+  await page.getByRole('combobox', {name:'动效样式', exact:true}).click()
+  await page.getByRole('option', {name, exact:true}).click()
+}
+async function setEffect(page, name) {
+  await openEffectSettings(page)
+  await chooseEffect(page, name)
   await page.keyboard.press('Escape')
   await page.mouse.move(900, 800)
 }
 const paths = page => page.locator('[data-prts-session-lifeline-layer]').evaluateAll(nodes => nodes.map(node => node.getAttribute('d')))
+
+for (const width of [1440, 390]) {
+  test(`the current-session effect popup aligns with its trigger at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height:800})
+    await mount(page, 'dark', 'reduced')
+    await openEffectSettings(page)
+    await expect(page.getByRole('heading', {name:'当前会话动效', exact:true})).toBeVisible()
+    const trigger = page.getByRole('combobox', {name:'动效样式', exact:true})
+    await trigger.click()
+    const [labelBox, triggerBox, popupBox] = await Promise.all([
+      page.locator('[data-prts-setting-row="sessionEffect"] strong').boundingBox(),
+      trigger.boundingBox(),
+      page.getByRole('listbox', {name:'动效样式', exact:true}).boundingBox(),
+    ])
+    expect(labelBox.x + labelBox.width).toBeLessThan(triggerBox.x)
+    expect(labelBox.y + labelBox.height / 2).toBeCloseTo(triggerBox.y + triggerBox.height / 2, 0)
+    expect(popupBox.x).toBeCloseTo(triggerBox.x, 0)
+    expect(popupBox.width).toBeCloseTo(triggerBox.width, 0)
+  })
+}
 
 for (const scheme of ['dark', 'light']) for (const motion of ['full', 'reduced']) {
   test('disabling flow hides selected and reselected cards without suppressing hover feedback (' + scheme + ', ' + motion + ')', async ({page}) => {
     await mount(page, scheme, motion)
     const row = page.locator('[data-prts-session-row]'), line = row.locator('[data-prts-session-lifeline]')
     await expect(line).toHaveCSS('opacity', '0.98')
-    await toggle(page)
+    await setEffect(page, '关闭')
     await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow', 'off')
     await expect(line).toHaveCSS('opacity', '0')
     for (const selection of ['native', 'optimistic', 'deselected']) {
@@ -53,7 +80,7 @@ for (const scheme of ['dark', 'light']) for (const motion of ['full', 'reduced']
     await page.mouse.move(900, 800)
     await expect(line).toHaveCSS('opacity', '0')
     if (!await page.locator('[data-prts-rail-brand]').isVisible()) await page.locator('[data-prts-rail-launcher]').click()
-    await toggle(page)
+    await setEffect(page, '会话流线')
     await expect(line).toHaveCSS('opacity', '0.98')
     if (motion === 'full') {
       const before = await paths(page)
@@ -68,4 +95,118 @@ for (const scheme of ['dark', 'light']) test('saved off preference hides the ini
   const initial = await paths(page)
   await page.waitForTimeout(250)
   expect(await paths(page)).toEqual(initial)
+})
+
+test('plays the saved electric style without rewriting SVG paths and pauses when the card is obscured', async ({page}) => {
+  await mount(page, 'dark', 'system', false)
+  await openEffectSettings(page)
+  await chooseEffect(page, '蓝紫电流')
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('data-prts-session-flow', 'on')
+  await expect(html).toHaveAttribute('data-prts-session-flow-style', 'electric')
+  await expect(page.locator('[data-prts-setting-row="sessionFlowPalette"]')).toBeHidden()
+  await expect(page.locator('#prts-page-flow').getByRole('button', {name:/音源|音频/})).toHaveCount(0)
+  const speed = page.getByLabel('当前会话动效速度')
+  await speed.fill('1.5')
+  await speed.dispatchEvent('change')
+  await page.keyboard.press('Escape')
+  await page.mouse.move(900, 800)
+
+  const row = page.locator('[data-prts-session-row]')
+  const strand = row.locator('[data-prts-electricity-strand="0"]')
+  const playState = () => strand.evaluate(node => node.getAnimations()[0]?.playState)
+  await expect.poll(playState).toBe('running')
+  await expect.poll(() => strand.evaluate(node => node.getAnimations()[0].playbackRate)).toBe(1.5)
+  const observed = await strand.evaluate(async node => {
+    let pathWrites = 0
+    const countWrites = new MutationObserver(records => { pathWrites += records.length })
+    countWrites.observe(node, {attributes:true, attributeFilter:['d']})
+    const initial = getComputedStyle(node).d
+    await new Promise(resolve => setTimeout(resolve, 200))
+    const final = getComputedStyle(node).d
+    countWrites.disconnect()
+    return {pathWrites, animated:initial !== final}
+  })
+  expect(observed).toEqual({pathWrites:0, animated:true})
+
+  await row.hover()
+  await expect.poll(playState).toBe('paused')
+  await page.mouse.move(900, 800)
+  await expect.poll(playState).toBe('running')
+  await row.evaluate(node => { node.style.display = 'none' })
+  await expect.poll(playState).toBe('paused')
+  await row.evaluate(node => { node.style.removeProperty('display') })
+  await expect.poll(playState).toBe('running')
+
+  await page.reload()
+  await expect(html).toHaveAttribute('data-prts-session-flow-style', 'electric')
+  await expect.poll(playState).toBe('running')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect.poll(() => strand.evaluate(node => node.getAnimations().length)).toBe(0)
+  await expect(strand).toHaveAttribute('d', /^M .* L /)
+  await openEffectSettings(page)
+  await expect(page.getByRole('combobox', {name:'动效样式', exact:true})).toHaveText('蓝紫电流')
+  await chooseEffect(page, '会话流线')
+  await expect(html).toHaveAttribute('data-prts-session-flow-style', 'flow')
+  await expect(page.locator('[data-prts-setting-row="sessionFlowPalette"]')).toBeVisible()
+})
+
+for (const [width, scheme] of [[1440, 'dark'], [390, 'light']]) {
+  test(`electric arc preserves the reference peak and quiet passages at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height:800})
+    await mount(page, scheme, 'full')
+    await setEffect(page, '蓝紫电流')
+    const arc = page.locator('[data-prts-electricity-strand="0"]')
+    await expect.poll(() => arc.evaluate(node => node.getAnimations().length)).toBe(1)
+
+    const sample = await arc.evaluate(node => {
+      const animation = node.getAnimations()[0]
+      animation.pause()
+      const count = animation.effect.getKeyframes().length - 1
+      const duration = animation.effect.getTiming().duration
+      const transform = node.parentNode.transform.baseVal.consolidate().matrix
+      const heights = []
+      let top = Infinity
+      for (let i = 0; i < count; i++) {
+        animation.currentTime = duration * i / count
+        const bounds = node.getBBox()
+        const rise = -bounds.y * transform.d
+        heights.push(rise / (bounds.width * transform.a))
+        top = Math.min(top, transform.f - rise)
+      }
+      heights.sort((a, b) => a - b)
+      return {duration, peak:heights.at(-1), quiet:heights[Math.floor(count / 10)], top}
+    })
+    expect(sample.duration).toBeGreaterThan(7500)
+    // The tallest spike rises 52 pixels over the reference's 704-pixel span.
+    expect(sample.peak).toBeCloseTo(52 / 704, 2)
+    expect(sample.quiet).toBeLessThan(.02)
+    expect(sample.top).toBeGreaterThanOrEqual(1)
+  })
+}
+
+test('electric strands interpolate through shape changes and the loop seam', async ({page}) => {
+  await mount(page, 'dark', 'full')
+  await setEffect(page, '蓝紫电流')
+  const strands = page.locator('[data-prts-electricity-strand]')
+  await expect.poll(() => strands.first().evaluate(node => node.getAnimations().length)).toBe(1)
+  const interpolated = await strands.evaluateAll(nodes => nodes.map(node => {
+    const animation = node.getAnimations()[0]
+    animation.pause()
+    const count = animation.effect.getKeyframes().length - 1
+    const interval = animation.effect.getTiming().duration / count
+    function shapeAt(pose) {
+      animation.currentTime = pose * interval
+      return getComputedStyle(node).d
+    }
+    return [0, count - 1].every(i => {
+      const start = shapeAt(i)
+      const end = shapeAt(i + 1)
+      return [i + .25, i + .75].every(time => {
+        const intermediate = shapeAt(time)
+        return intermediate !== start && intermediate !== end
+      })
+    })
+  }))
+  expect(interpolated).toEqual([true, true, true])
 })

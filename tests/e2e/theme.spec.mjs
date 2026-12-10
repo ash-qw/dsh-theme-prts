@@ -369,14 +369,17 @@ test('renders user and assistant as directional chat bubbles with speaker avatar
   await glassControls.getByRole('button', { name: '关闭' }).click()
   expect(await captureAssistantPresentation(page)).toEqual(themedAssistant)
 
-  const sessionFlowControls = appearance.locator('[data-prts-setting-row="sessionFlow"]')
+  await appearance.locator('[data-prts-settings-jump="flow"]').click()
+  const sessionEffect = appearance.getByRole('combobox', { name: '动效样式', exact: true })
   const activeLifeline = page.locator('[data-prts-session-row][aria-selected="true"] [data-prts-session-lifeline]')
   await expect(root).toHaveAttribute('data-prts-session-flow', 'on')
   await expect(activeLifeline).toHaveCSS('opacity', '0.98')
-  await sessionFlowControls.getByRole('switch').click()
+  await sessionEffect.click()
+  await page.getByRole('option', { name: '关闭', exact: true }).click()
   await expect(root).toHaveAttribute('data-prts-session-flow', 'off')
   await expect(activeLifeline).toHaveCSS('opacity', '0')
-  await sessionFlowControls.getByRole('switch').click()
+  await sessionEffect.click()
+  await page.getByRole('option', { name: '会话流线', exact: true }).click()
   await expect(root).toHaveAttribute('data-prts-session-flow', 'on')
   await expect(activeLifeline).toHaveCSS('opacity', '0.98')
 
@@ -430,6 +433,7 @@ test('renders user and assistant as directional chat bubbles with speaker avatar
   await expect(appearance.locator('[data-prts-session-flow-speed-output]')).toHaveText('1.75× · 高速')
   await sessionSpeed.evaluate(node => node.dispatchEvent(new Event('change', { bubbles: true })))
 
+  await appearance.locator('[data-prts-settings-jump="appearance"]').click()
   const conversationThemeControls = appearance.locator('[data-prts-setting-row="conversationStyle"]')
   await conversationThemeControls.getByRole('button', { name: '原有' }).click()
   await expect(root).toHaveAttribute('data-prts-conversation-style', 'native')

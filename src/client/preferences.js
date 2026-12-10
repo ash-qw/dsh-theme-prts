@@ -12,6 +12,11 @@ export const SESSION_FLOW_SPEED_MAX = 2
 export const SESSION_FLOW_SPEED_STEP = 0.25
 export const SESSION_FLOW_SPEED_DEFAULT = 1
 
+export const SESSION_EFFECT_STYLES = Object.freeze({
+  flow: '会话流线',
+  electric: '蓝紫电流',
+})
+
 export const SESSION_FLOW_PALETTES = Object.freeze({
   triad: Object.freeze({ back: '#f7ddeb', core: '#65ddb0', front: '#6eb7f3' }),
   rhodes: Object.freeze({ back: '#b9edf4', core: '#5ccddb', front: '#5a9ee6' }),
@@ -67,6 +72,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   previewReplyLimit: 5,
 
   sessionFlow: true,
+  sessionFlowStyle: 'flow',
   sessionGlow: true,
   sessionFlowPalette: 'triad',
   sessionFlowColorBack: SESSION_FLOW_PALETTES.triad.back,
@@ -122,7 +128,7 @@ export const PREFERENCE_GROUPS = Object.freeze({
   accessibility: Object.freeze(['motion', 'bootAnimation', 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
   aiTools: Object.freeze(['aiToolsEnabled']),
   navigation: Object.freeze(['railDefaultHidden', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
-  conversation: Object.freeze(['sessionFlow', 'sessionGlow', 'sessionFlowPalette', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
+  conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionGlow', 'sessionFlowPalette', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
 })
 
 const TEXTURES = new Set(['off', 'restrained', 'full'])
@@ -131,6 +137,7 @@ const MOTIONS = new Set(['system', 'reduced'])
 const PARTICLE_DENSITIES = new Set(['sparse', 'light', 'standard', 'dense', 'ultra'])
 const PRESETS = new Set([...Object.keys(VISUAL_PRESETS), 'custom'])
 const CONVERSATION_STYLES = new Set(['native', 'deck-chat'])
+const SESSION_EFFECT_STYLE_IDS = new Set(Object.keys(SESSION_EFFECT_STYLES))
 const SESSION_FLOW_PALETTE_IDS = new Set([...Object.keys(SESSION_FLOW_PALETTES), 'custom'])
 const SESSION_FLOW_COLOR_KEYS = new Set(['sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront'])
 export const CUSTOM_COLOR_MEMORY_KEYS = Object.freeze([...SPINE_CUSTOM_COLOR_KEYS, ...[...SESSION_FLOW_COLOR_KEYS].map(key => key.replace('sessionFlowColor', 'sessionFlowCustomColor'))])
@@ -271,6 +278,7 @@ export function normalizePreferences(value) {
     particlePattern: 'orthogonal',
     railDefaultHidden: booleanOr(input.railDefaultHidden, DEFAULT_PREFERENCES.railDefaultHidden),
     sessionFlow: booleanOr(input.sessionFlow, DEFAULT_PREFERENCES.sessionFlow),
+    sessionFlowStyle: enumOr(input.sessionFlowStyle, SESSION_EFFECT_STYLE_IDS, DEFAULT_PREFERENCES.sessionFlowStyle),
     sessionGlow: booleanOr(input.sessionGlow, DEFAULT_PREFERENCES.sessionGlow),
     sessionFlowPalette,
     ...rememberedFlowColors,
@@ -346,6 +354,11 @@ export function updatePreferenceValue(value, key, nextValue) {
     const custom = key.startsWith('cornerCustom')
     const colorKey = custom ? key.replace('cornerCustomColor', 'cornerColor') : key
     return normalizePreferences({ ...current, [colorKey]: color, ...(custom ? { [key]: color } : {}) })
+  }
+  if (key === 'sessionEffect') {
+    if (nextValue === 'off') return { ...current, sessionFlow: false }
+    if (SESSION_EFFECT_STYLE_IDS.has(nextValue)) return { ...current, sessionFlow: true, sessionFlowStyle: nextValue }
+    return current
   }
   if (key === 'sessionFlowPalette') {
     const palette = enumOr(nextValue, SESSION_FLOW_PALETTE_IDS, current.sessionFlowPalette)
