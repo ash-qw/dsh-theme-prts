@@ -210,7 +210,8 @@ export function createSessionLifelineAnimator({ document, window }) {
   }
 
   function syncMotion() {
-    const factory = SESSION_PATH_EFFECTS.get(document?.documentElement?.dataset?.prtsSessionFlowStyle)
+    const settings = document?.documentElement?.dataset
+    const factory = settings?.prtsSessionFlow === 'off' ? undefined : SESSION_PATH_EFFECTS.get(settings?.prtsSessionFlowStyle)
     if (factory !== effectFactory) {
       pathEffect?.dispose()
       pathEffect = undefined

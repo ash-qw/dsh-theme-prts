@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('shared flow color editor and buttons fit their row across responsive boundaries', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 1, value: { enabled: true, bootAnimation: false, motion: 'reduced', sessionFlow: true, sessionFlowPalette: 'custom' } })))
+  await page.addInitScript(() => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 1, value: { enabled: true, bootAnimation: false, motion: 'reduced', sessionFlow: true, sessionFlowStyle: 'flow', sessionFlowPalette: 'custom' } })))
   await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
   await page.locator('[data-prts-rail-brand]').click()
   await page.locator('#prts-tab-flow').click()

@@ -5,7 +5,7 @@ for (const fixture of ['rc2', 'rc7']) for (const scheme of ['dark', 'light']) fo
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     await page.addInitScript(scheme => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
-      version: 12, enabled: true, bootAnimation: false, scheme, motion: 'full',
+      version: 12, enabled: true, bootAnimation: false, sessionFlowStyle: 'flow', scheme, motion: 'full',
     })), scheme)
     await page.goto(`/tests/fixtures/${fixture}-harness.html`)
     await expect(page.locator('html')).toHaveAttribute('data-dsh-prts', '')

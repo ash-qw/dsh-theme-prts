@@ -5,18 +5,24 @@ const sessionEffectGroups = new WeakMap()
 export function positionSessionPathEffect(lifeline, { start, end, baseline, lift }) {
   const group = sessionEffectGroups.get(lifeline)
   if (!group) return
-  const sand = group.hasAttribute('data-prts-session-resonance')
-  const base = baseline + (sand ? Math.min(lift, baseline * .58) : lift * .65)
+  if (group.hasAttribute('data-prts-session-resonance')) {
+    const base = baseline + Math.min(lift, baseline * .58)
+    group.style.left = start + 'px'
+    group.style.top = '2px'
+    group.style.width = (end - start) + 'px'
+    group.style.height = (base - 2) + 'px'
+    group.hidden = false
+    return
+  }
+  const base = baseline + lift * .65
   const scaleX = (end - start) / SESSION_EFFECT_WIDTH
-  // Sand uses the vertical space in the card. The arc follows the reference video's aspect ratio.
-  const availableScaleY = (base - 2) / 26
-  const scaleY = sand ? availableScaleY : Math.min(scaleX / 2, availableScaleY)
+  const scaleY = Math.min(scaleX / 2, (base - 2) / 26)
   group.setAttribute('transform', `translate(${start} ${base}) scale(${scaleX} ${scaleY})`)
   group.removeAttribute('display')
 }
 
-export function mountSessionPathEffect(lifeline, geometry, group, paths, frames, duration) {
-  lifeline.append(group)
+export function mountSessionPathEffect(lifeline, geometry, group, paths, frames, duration, parent = lifeline) {
+  parent.append(group)
   sessionEffectGroups.set(lifeline, group)
   if (geometry) positionSessionPathEffect(lifeline, geometry)
 

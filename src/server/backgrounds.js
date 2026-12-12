@@ -92,6 +92,12 @@ export function registerBackgroundApi(ctx, service) {
         res.on('close', () => { clearInterval(timer); unsubscribe(); streams.delete(res) })
         return
       }
+      if (req.method === 'GET' && path === '/session-sand.png') {
+        const bytes = await readFile(new URL('../../lib/session-sand.png', import.meta.url))
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=3600' })
+        res.end(bytes)
+        return
+      }
       if (req.method === 'GET' && /^\/image\/[a-f0-9-]{36}$/.test(path)) {
         const bytes = await service.image(path.slice(7))
         res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' }); res.end(bytes); return

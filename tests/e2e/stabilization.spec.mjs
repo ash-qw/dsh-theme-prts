@@ -10,9 +10,9 @@ const enabled = {
   particlePattern: 'orthogonal',
 }
 
-async function enable(page) {
+async function enable(page, preferences = enabled) {
   await page.goto(fixturePath)
-  await page.evaluate(value => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify(value)), enabled)
+  await page.evaluate(value => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify(value)), preferences)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-dsh-prts', '')
 }
@@ -315,7 +315,7 @@ test("@refinement active composer preserves native geometry under the P.R.T.S. s
 
 test("@refinement native sidebar controls and facility geometry remain host-compatible", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await enable(page)
+  await enable(page, { ...enabled, sessionFlowStyle: 'flow' })
 
   const nativeSettings = page.locator("[data-slot=\"sidebar.settings\"] > button")
   await expect(nativeSettings).toBeVisible()

@@ -1,10 +1,12 @@
 import { build as buildVendor } from 'esbuild'
 import sharp from 'sharp'
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { readElectricityPoses } from '../src/assets/session-electricity-motion.js'
+import { buildSandSheet } from './session-sand-sheet.mjs'
 import { createRippleRefractionMap } from './ripple-refraction.mjs'
 import { compileThemeCss } from './compile-css.mjs'
 import { applyMenuLettering } from './menu-lettering.mjs'
@@ -114,7 +116,8 @@ const glassSurfaceCss = await readFile(resolve(root, 'src/vendor/react-bits/Glas
 const cssBeforeWorkbench = await compileThemeCss(`${rawCssText}\n${stabilizationCss}\n${refinementCss}`)
 const workbenchCss = await compileThemeCss(themeSettingsWorkbenchCss)
 const sessionPreviewCss = await compileThemeCss(await readFile(resolve(root, 'src/styles/session-preview.css'), 'utf8'))
-const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const sandSheet = await buildSandSheet()
+const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss.replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
 const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
 const workbenchCssStart = cssBeforeWorkbench.length + 1
 const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]
@@ -294,5 +297,6 @@ async function atomicWrite(path, content) {
 }
 
 await mkdir(lib, { recursive: true })
+await atomicWrite(resolve(lib, 'session-sand.png'), sandSheet)
 await atomicWrite(resolve(lib, 'index.js'), host)
 await atomicWrite(resolve(lib, 'client.js'), client)

@@ -726,7 +726,7 @@ test("fills an ultrawide operation surface with ambient and particle layers", as
 
 test('keeps daylight appearance controls distinct and readable', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await setPreferences(page, { ...enabled, scheme: 'light' })
+  await setPreferences(page, { ...enabled, scheme: 'light', sessionFlowStyle: 'flow' })
   await page.getByRole('button', { name: 'P.R.T.S. 终端设置' }).click()
   const settings = page.locator('[data-prts-theme-settings]')
   await expect(settings.locator('[data-prts-settings-diagnostic]')).toHaveCount(0)

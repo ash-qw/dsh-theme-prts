@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test'
+import sharp from 'sharp'
 
 async function mount(page, scheme, motion, sessionFlow = true) {
   await page.emulateMedia({colorScheme:scheme, reducedMotion:'no-preference'})
@@ -51,6 +52,7 @@ for (const width of [1440, 390]) {
 for (const scheme of ['dark', 'light']) for (const motion of ['full', 'reduced']) {
   test('disabling flow hides selected and reselected cards without suppressing hover feedback (' + scheme + ', ' + motion + ')', async ({page}) => {
     await mount(page, scheme, motion)
+    await setEffect(page, '会话流线')
     const row = page.locator('[data-prts-session-row]'), line = row.locator('[data-prts-session-lifeline]')
     await expect(line).toHaveCSS('opacity', '0.98')
     await setEffect(page, '关闭')
@@ -88,8 +90,21 @@ for (const scheme of ['dark', 'light']) for (const motion of ['full', 'reduced']
     }
   })
 }
+test('upgrading an enabled flow-only profile shows sand until another effect is saved', async ({page}) => {
+  await mount(page, 'dark', 'system')
+  await expect(page.locator('[data-prts-session-resonance]')).toBeVisible()
+  await openEffectSettings(page)
+  const selector = page.getByRole('combobox', {name:'动效样式', exact:true})
+  await expect(selector).toHaveText('声振粒子')
+  await chooseEffect(page, '会话流线')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow-style', 'flow')
+  await expect(page.locator('[data-prts-session-resonance]')).toHaveCount(0)
+})
+
 for (const scheme of ['dark', 'light']) test('saved off preference hides the initial current card (' + scheme + ')', async ({page}) => {
   await mount(page, scheme, 'full', false)
+  await expect(page.locator('[data-prts-session-resonance]')).toHaveCount(0)
   await expect(page.locator('[data-prts-session-lifeline]')).toHaveCSS('opacity', '0')
   await page.mouse.move(900, 800)
   const initial = await paths(page)
@@ -100,12 +115,13 @@ for (const scheme of ['dark', 'light']) test('saved off preference hides the ini
 test('plays the saved electric style without rewriting SVG paths and pauses when the card is obscured', async ({page}) => {
   await mount(page, 'dark', 'system', false)
   await openEffectSettings(page)
-  await chooseEffect(page, '蓝紫电流')
+  await chooseEffect(page, '电弧脉冲')
   const html = page.locator('html')
   await expect(html).toHaveAttribute('data-prts-session-flow', 'on')
   await expect(html).toHaveAttribute('data-prts-session-flow-style', 'electric')
   await expect(page.locator('[data-prts-setting-row="sessionFlowPalette"]')).toBeHidden()
   await expect(page.locator('#prts-page-flow').getByRole('button', {name:/音源|音频/})).toHaveCount(0)
+  await expect(page.locator('[data-prts-setting-row="sessionGlow"]')).toBeHidden()
   const speed = page.getByLabel('当前会话动效速度')
   await speed.fill('1.5')
   await speed.dispatchEvent('change')
@@ -145,7 +161,7 @@ test('plays the saved electric style without rewriting SVG paths and pauses when
   await expect.poll(() => strand.evaluate(node => node.getAnimations().length)).toBe(0)
   await expect(strand).toHaveAttribute('d', /^M .* L /)
   await openEffectSettings(page)
-  await expect(page.getByRole('combobox', {name:'动效样式', exact:true})).toHaveText('蓝紫电流')
+  await expect(page.getByRole('combobox', {name:'动效样式', exact:true})).toHaveText('电弧脉冲')
   await chooseEffect(page, '会话流线')
   await expect(html).toHaveAttribute('data-prts-session-flow-style', 'flow')
   await expect(page.locator('[data-prts-setting-row="sessionFlowPalette"]')).toBeVisible()
@@ -155,7 +171,7 @@ for (const [width, scheme] of [[1440, 'dark'], [390, 'light']]) {
   test(`electric arc preserves the reference peak and quiet passages at ${width}px`, async ({page}) => {
     await page.setViewportSize({width, height:800})
     await mount(page, scheme, 'full')
-    await setEffect(page, '蓝紫电流')
+    await setEffect(page, '电弧脉冲')
     const arc = page.locator('[data-prts-electricity-strand="0"]')
     await expect.poll(() => arc.evaluate(node => node.getAnimations().length)).toBe(1)
 
@@ -185,9 +201,39 @@ for (const [width, scheme] of [[1440, 'dark'], [390, 'light']]) {
   })
 }
 
+test('electric highlights stay visible at the crest and fade through a continuous loop', async ({page}) => {
+  await mount(page, 'dark', 'full')
+  await setEffect(page, '电弧脉冲')
+  const row = page.locator('[data-prts-session-row]')
+  const arc = row.locator('[data-prts-electricity-strand="1"]')
+  await expect.poll(() => arc.evaluate(node => node.getAnimations().length)).toBe(1)
+  const levels = await arc.evaluate(node => {
+    const animation = node.getAnimations()[0]
+    const frames = animation.effect.getKeyframes()
+    const peak = frames.reduce((best, frame) => +frame.opacity > +best.opacity ? frame : best)
+    for (const strand of node.parentNode.getAnimations({subtree:true})) {
+      strand.pause()
+      strand.currentTime = peak.computedOffset * animation.effect.getTiming().duration
+    }
+    return frames.map(frame => Number(frame.opacity))
+  })
+  expect(Math.min(...levels)).toBeLessThan(.1)
+  expect(Math.max(...levels)).toBeGreaterThan(.55)
+  expect(levels.at(-1)).toBe(levels[0])
+  for (let i = 1; i < levels.length; i++) expect(Math.abs(levels[i] - levels[i - 1])).toBeLessThan(.18)
+
+  // Compare the actual SVG paint at card size with and without the masked highlight.
+  const clip = await row.locator('[data-prts-session-lifeline]').boundingBox()
+  const pixels = async () => sharp(await page.screenshot({clip})).removeAlpha().raw().toBuffer()
+  const lit = await pixels()
+  await arc.evaluate(node => { node.style.visibility = 'hidden' })
+  const unlit = await pixels()
+  expect(lit.filter((value, i) => value - unlit[i] > 8).length).toBeGreaterThan(10)
+})
+
 test('electric strands interpolate through shape changes and the loop seam', async ({page}) => {
   await mount(page, 'dark', 'full')
-  await setEffect(page, '蓝紫电流')
+  await setEffect(page, '电弧脉冲')
   const strands = page.locator('[data-prts-electricity-strand]')
   await expect.poll(() => strands.first().evaluate(node => node.getAnimations().length)).toBe(1)
   const interpolated = await strands.evaluateAll(nodes => nodes.map(node => {
@@ -213,118 +259,222 @@ test('electric strands interpolate through shape changes and the loop seam', asy
 
 test('drum strikes raise a different crest over a moving sand bed and settle back into a fine line', async ({page}) => {
   await mount(page, 'light', 'system')
-  await setEffect(page, '蓝紫电流')
+  await setEffect(page, '电弧脉冲')
   await setEffect(page, '声振粒子')
   await expect(page.locator('[data-prts-session-electricity]')).toHaveCount(0)
   const sand = page.locator('[data-prts-session-resonance]')
-  const flights = sand.locator('[data-prts-sand-flight]')
-  const flightState = () => flights.first().evaluate(node => node.getAnimations()[0]?.playState)
-  await expect.poll(flightState).toBe('running')
+  const grains = sand.locator('[data-prts-sand-frames]')
+  const state = () => grains.evaluate(node => node.getAnimations()[0]?.playState)
+  await expect.poll(state).toBe('running')
   const row = sand.locator('xpath=ancestor::*[@data-prts-session-row][1]')
   await row.hover()
-  await expect(row.locator('[data-prts-session-lifeline]')).toHaveCSS('opacity', '0.98')
   await expect(row.locator('[data-prts-session-pickup]')).toBeHidden()
-  await expect.poll(flightState).toBe('running')
+  await expect.poll(state).toBe('running')
   await page.mouse.move(900, 800)
-  const sample = await sand.evaluate(node => {
-    const bed = node.querySelector('[data-prts-grain-bed]')
-    const flights = [...node.querySelectorAll('[data-prts-sand-flight]')]
-    const timelines = flights.map(flight => flight.getAnimations()[0])
-    for (const animation of timelines) animation.pause()
-    function profile(time) {
-      for (const animation of timelines) animation.currentTime = time
-      const bands = Array.from({length:8}, () => [])
-      for (const flight of flights) {
-        if (getComputedStyle(flight).visibility === 'hidden') continue
-        const matrix = bed.getScreenCTM().inverse().multiply(flight.getScreenCTM())
-        for (const path of flight.children) {
-          for (const [, x, y] of path.getAttribute('d').matchAll(/M([\d.]+) (-[\d.]+)h/g)) {
-            const point = new DOMPoint(+x, +y).matrixTransform(matrix)
-            if (point.y < 0) bands[Math.floor(point.x / 22)].push(-point.y)
-          }
-        }
+  await row.evaluate(node => { node.style.display = 'none' })
+  await expect.poll(state).toBe('paused')
+  await row.evaluate(node => { node.style.removeProperty('display') })
+  await expect.poll(state).toBe('running')
+  await expect.poll(() => sand.evaluate(node => node.getAnimations({subtree:true}).length)).toBe(1)
+
+  // Inspect the rendered card at native size. Hide unrelated artwork for pixel sampling.
+  const contrast = await page.addStyleTag({content:`
+    body * { visibility: hidden !important }
+    [data-prts-session-resonance], [data-prts-session-resonance] * { visibility: visible !important }
+    [data-prts-session-resonance] { background: black !important; color: white !important; opacity: 1 !important }
+  `})
+  async function profile(time) {
+    await grains.evaluate((node, t) => {
+      const animation = node.getAnimations()[0]
+      animation.playbackRate = 0
+      animation.currentTime = t
+    }, time)
+    const {data, info} = await sharp(await sand.screenshot()).removeAlpha().raw().toBuffer({resolveWithObject:true})
+    const peaks = Array(8).fill(0)
+    // Ignore the one-pixel bed, its glow, and the fractional clip edges.
+    for (let y = 1; y < info.height - 2; y++) {
+      for (let x = 1; x < info.width - 1; x++) {
+        if (data[(y * info.width + x) * info.channels] < 25) continue
+        const band = Math.floor(x * 8 / info.width)
+        peaks[band] = Math.max(peaks[band], info.height - y)
       }
-      return bands.map(band => {
-        band.sort((a, b) => a - b)
-        return { upperQuartile: band[Math.floor(band.length * .75)] ?? 0, top: band.at(-1) ?? 0 }
-      })
     }
-    return {
-      silence: profile(4970), rest: profile(0), end: profile(timelines[0].effect.getTiming().duration - 1),
-      scaleY: bed.getScreenCTM().d,
-      rowHeight: node.closest('[data-prts-session-row]').getBoundingClientRect().height,
-      left: profile(440), middle: profile(1600), right: profile(7900), falling: profile(2110),
-    }
-  })
-  expect(sample.end).toEqual(sample.rest)
-  expect(sample.silence).toEqual(sample.rest)
-  for (const band of sample.rest) expect(band.top).toBe(0)
-  for (const [strike, impact] of [[sample.left, 1], [sample.middle, 4], [sample.right, 6]]) {
-    const crest = strike[impact].top
-    expect(crest).toBeGreaterThan(12)
-    expect(crest).toBeLessThan(27)
-    for (const [i, band] of strike.entries()) {
-      expect(band.upperQuartile).toBeGreaterThan(1.2)
-      if (Math.abs(i - impact) >= 3) expect(band.top).toBeLessThan(crest * .6)
+    return peaks
+  }
+  const rowHeight = (await row.boundingBox()).height
+  for (const [time, hit] of [[440, 1], [1600, 4], [7900, 6]]) {
+    const peaks = await profile(time)
+    expect(peaks[hit]).toBeGreaterThan(rowHeight * .47)
+    expect(Math.min(...peaks)).toBeGreaterThan(2)
+    for (const [i, height] of peaks.entries()) {
+      if (Math.abs(i - hit) >= 3) expect(height).toBeLessThan(peaks[hit] * .65)
     }
   }
-  expect(sample.middle[4].top * sample.scaleY).toBeGreaterThan(sample.rowHeight * .47)
-  expect(sample.falling[4].top).toBeLessThan(sample.middle[4].top)
+  const fill = await profile(8800)
+  expect(Math.min(fill[1], fill[6])).toBeGreaterThan(6)
+  for (const t of [0, 4970, 14999]) expect(Math.max(...await profile(t))).toBe(0)
+  await contrast.evaluate(node => node.remove())
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow-style', 'resonance')
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect.poll(() => sand.evaluate(node => node.getAnimations({subtree:true}).length)).toBe(0)
-  await expect(flights.first()).toBeHidden()
-  const bed = sand.locator('[data-prts-grain-bed]')
-  await expect(bed).toBeVisible()
-  expect(await bed.evaluate(node => node.getBBox().height)).toBeLessThan(1)
-  await setEffect(page, '会话流线')
+  await expect(sand.locator('[data-prts-grain-bed]')).toBeVisible()
+  await setEffect(page, '关闭')
+  await expect(sand).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow', 'off')
   await expect(sand).toHaveCount(0)
 })
 
-test('drum strikes overlap without changing an airborne grain’s trajectory', async ({page}) => {
-  await mount(page, 'dark', 'full')
+test('sand suspends in the background and releases its animation when the selected card changes', async ({page}) => {
+  await mount(page, 'dark', 'system')
   await setEffect(page, '声振粒子')
-  const flights = page.locator('[data-prts-sand-flight]')
-  await expect.poll(() => flights.first().evaluate(node => node.getAnimations().length)).toBe(1)
-  const sample = await flights.evaluateAll(nodes => {
-    const bed = nodes[0].closest('[data-prts-session-resonance]').querySelector('[data-prts-grain-bed]')
-    const tracks = nodes.map(node => {
-      const animation = node.getAnimations()[0]
-      animation.pause()
-      const start = animation.effect.getKeyframes().find(frame => frame.visibility === 'visible')
-      const onset = start.offset * animation.effect.getTiming().duration
-      const grains = new Map()
-      for (const path of node.children) {
-        for (const [, x, y] of path.getAttribute('d').matchAll(/M([\d.]+) (-[\d.]+)h/g)) grains.set(x, -Number(y))
-      }
-      return { node, animation, onset, grains }
-    })
-    const first = tracks.find(track => Math.abs(track.onset - 13.48 * 625) < 1)
-    const second = tracks.find(track => Math.abs(track.onset - 13.80 * 625) < 1)
-    const [x, speed] = [...first.grains].sort((a, b) => b[1] - a[1])[0]
-    const elapsedAtNextHit = (second.onset - first.onset) / 1000
-    const flightSeconds = 2 * speed / 200
-    // Sample either side of the next hit, then follow the same grain down to the drumhead.
-    const heights = [elapsedAtNextHit - .02, elapsedAtNextHit + .02, flightSeconds * .7, flightSeconds - .01].map(t => {
-      for (const track of tracks) track.animation.currentTime = first.onset + t * 1000
-      const matrix = bed.getScreenCTM().inverse().multiply(first.node.getScreenCTM())
-      const actual = -new DOMPoint(Number(x), -speed).matrixTransform(matrix).y
-      return { actual, expected:speed * t - 100 * t * t, visible:getComputedStyle(first.node).visibility === 'visible' }
-    })
-    second.animation.currentTime = second.onset + 20
-    return {
-      heights, airborneAtNextHit:flightSeconds > elapsedAtNextHit,
-      doubleLaunched:second.grains.has(x), nextHitVisible:getComputedStyle(second.node).visibility === 'visible' && second.grains.size > 0,
-      relaunchedAfterLanding:tracks.some(track => track.onset > first.onset + flightSeconds * 1000 && track.grains.has(x)),
-    }
+  const grains = page.locator('[data-prts-sand-frames]')
+  const state = () => grains.evaluate(node => node.getAnimations()[0]?.playState)
+  await expect.poll(state).toBe('running')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable:true, value:'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
   })
-  expect(sample.airborneAtNextHit).toBe(true)
-  expect(sample.doubleLaunched).toBe(false)
-  expect(sample.nextHitVisible).toBe(true)
-  expect(sample.relaunchedAfterLanding).toBe(true)
-  for (const {actual, expected, visible} of sample.heights) {
-    expect(visible).toBe(true)
-    expect(Math.abs(actual - expected)).toBeLessThan(.05)
+  await expect.poll(state).toBe('paused')
+  await expect(grains).toBeHidden()
+  await page.evaluate(() => {
+    delete document.visibilityState
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect.poll(state).toBe('running')
+  const row = page.locator('[data-prts-session-row]').first()
+  for (let i = 0; i < 3; i++) {
+    const animation = await grains.evaluateHandle(node => node.getAnimations()[0])
+    await row.evaluate(node => { node.setAttribute('aria-selected', 'false') })
+    await expect(grains).toHaveCount(0)
+    expect(await animation.evaluate(value => value.playState)).toBe('idle')
+    await animation.dispose()
+    await row.evaluate(node => { node.setAttribute('aria-selected', 'true') })
+    await expect(grains).toHaveCount(1)
+    await expect.poll(state).toBe('running')
   }
+})
+
+test('sand remembers each scheme’s preset and custom color across reload', async ({page}) => {
+  await mount(page, 'dark', 'full')
+  await openEffectSettings(page)
+  await chooseEffect(page, '声振粒子')
+  const palette = page.getByRole('group', {name:'沙粒颜色', exact:true})
+  const swatch = name => palette.getByRole('button', {name, exact:true})
+  await expect(page.locator('[data-prts-setting-row="sessionFlowPalette"]')).toBeHidden()
+  await expect(page.locator('[data-prts-setting-row="sessionFlowColors"]')).toBeHidden()
+  const sand = page.locator('[data-prts-session-resonance]')
+  const marks = sand.locator('[data-prts-grain-bed], [data-prts-sand-frames]')
+  const inks = () => marks.evaluateAll(paths => [...new Set(paths.map(path => getComputedStyle(path).backgroundColor))])
+  await expect(marks).toHaveCount(2)
+  await expect(swatch('白色')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(inks).toEqual(['rgb(255, 255, 255)'])
+  await expect(swatch('自定义沙粒颜色')).toHaveCSS('--sample', '#ffffff')
+  const presets = [
+    ['白色', 'rgb(255, 255, 255)'], ['黑色', 'rgb(0, 0, 0)'],
+    ['蓝色', 'rgb(59, 130, 246)'], ['绿色', 'rgb(34, 197, 94)'],
+    ['黄色', 'rgb(250, 204, 21)'], ['红色', 'rgb(239, 68, 68)'],
+  ]
+  for (const [name, color] of presets) {
+    await expect(swatch(name).locator('i')).toHaveCSS('background-color', color)
+    await swatch(name).click()
+    await expect(swatch(name)).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(inks).toEqual([color])
+  }
+  const picker = page.getByRole('button', {name:'自定义沙粒颜色'})
+  const editor = page.getByRole('dialog', {name:'自定义沙粒颜色'})
+  await picker.click()
+  await editor.getByLabel('HEX 颜色').fill('#9351df')
+  await expect.poll(inks).toEqual(['rgb(147, 81, 223)'])
+  await editor.getByRole('button', {name:'应用颜色'}).click()
+  await picker.click()
+  await editor.getByLabel('HEX 颜色').fill('#445566')
+  await editor.getByRole('button', {name:'取消'}).click()
+  await expect.poll(inks).toEqual(['rgb(147, 81, 223)'])
+  await expect(picker).toHaveAttribute('aria-pressed', 'true')
+  await swatch('绿色').click()
+  await chooseEffect(page, '会话流线')
+  await expect(palette).toBeHidden()
+  const flow = page.locator('[data-prts-setting-row="sessionFlowPalette"]')
+  await expect(flow.getByRole('button', {name:'三色'})).toHaveAttribute('aria-pressed', 'true')
+  await flow.getByRole('button', {name:'金黄'}).click()
+  await chooseEffect(page, '声振粒子')
+  await page.reload()
+  if (!await page.locator('[data-prts-rail-brand]').isVisible()) await page.locator('[data-prts-rail-launcher]').click()
+  await page.locator('[data-prts-scheme-toggle]').click()
+  await openEffectSettings(page)
+  await expect(swatch('黑色')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(inks).toEqual(['rgb(0, 0, 0)'])
+  await expect(picker).toHaveCSS('--sample', '#000000')
+  await expect(page.locator('html')).toHaveAttribute('data-prts-scheme', 'light')
+  for (const [name, color] of presets) {
+    await expect(swatch(name).locator('i')).toHaveCSS('background-color', color)
+    await swatch(name).click()
+    await expect.poll(inks).toEqual([color])
+  }
+  const savedPreset = await inks()
+  await picker.click()
+  await editor.getByLabel('HEX 颜色').fill('#102030')
+  await expect.poll(inks).toEqual(['rgb(16, 32, 48)'])
+  await editor.getByRole('button', {name:'取消'}).click()
+  await expect.poll(inks).toEqual(savedPreset)
+  await picker.click()
+  await editor.getByRole('button', {name:'应用颜色'}).click()
+  await expect(picker).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(inks).toEqual(['rgb(0, 0, 0)'])
+  await page.locator('[data-prts-sand-mode="dark"]').click()
+  await expect(swatch('绿色')).toHaveAttribute('aria-pressed', 'true')
+  await expect(picker).toHaveCSS('--sample', '#9351df')
+  await expect.poll(inks).toEqual(['rgb(0, 0, 0)'])
+  await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow-palette', 'amber')
+})
+
+test('sand shares the edited scheme across reload and restores the other palette when unlinked', async ({page}) => {
+  await mount(page, 'dark', 'full')
+  await openEffectSettings(page)
+  await chooseEffect(page, '声振粒子')
+  const row = page.locator('[data-prts-setting-row="sessionSandPalette"]')
+  const sync = row.getByRole('switch', {name:'日夜共用'})
+  const lightMode = row.getByRole('button', {name:'☀ 日间'})
+  const ink = page.locator('[data-prts-grain-bed]')
+  await expect(sync).not.toBeChecked()
+  await row.getByRole('button', {name:'蓝色', exact:true}).click()
+  await lightMode.click()
+  await expect(ink).toHaveCSS('background-color', 'rgb(59, 130, 246)')
+  await sync.click()
+  await expect(lightMode).toBeHidden()
+  await expect(ink).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  await row.getByRole('button', {name:'绿色', exact:true}).click()
+  await page.reload()
+  await expect(ink).toHaveCSS('background-color', 'rgb(34, 197, 94)')
+  if (!await page.locator('[data-prts-rail-brand]').isVisible()) await page.locator('[data-prts-rail-launcher]').click()
+  await openEffectSettings(page)
+  await expect(sync).toBeChecked()
+  await sync.click()
+  await expect(lightMode).toHaveAttribute('aria-pressed', 'true')
+  await expect(row.getByRole('button', {name:'绿色', exact:true})).toHaveAttribute('aria-pressed', 'true')
+  await expect(ink).toHaveCSS('background-color', 'rgb(59, 130, 246)')
+})
+
+test('a saved electric effect uses its fixed palette in both schemes', async ({page}) => {
+  await mount(page, 'dark', 'full')
+  await page.evaluate(() => {
+    const config = JSON.parse(localStorage.getItem('prtsFixtureNativeConfig'))
+    Object.assign(config.value, {
+      sessionFlowStyle: 'electric', sessionElectricPalette: 'custom',
+      sessionElectricCustomColor: '#226644', sessionElectricColorLinked: true,
+    })
+    localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify(config))
+  })
+  await page.reload()
+  const arc = page.locator('[data-prts-session-electricity]')
+  const core = arc.locator('stop').nth(2)
+  await expect(core).toHaveCSS('stop-color', 'rgb(101, 141, 255)')
+  if (!await page.locator('[data-prts-rail-brand]').isVisible()) await page.locator('[data-prts-rail-launcher]').click()
+  await page.locator('[data-prts-scheme-toggle]').click()
+  await expect(core).toHaveCSS('stop-color', 'rgb(96, 65, 216)')
+  await openEffectSettings(page)
+  await expect(page.getByRole('combobox', {name:'动效样式', exact:true})).toHaveText('电弧脉冲')
+  await expect(page.getByRole('group', {name:'电流颜色', exact:true})).toHaveCount(0)
 })

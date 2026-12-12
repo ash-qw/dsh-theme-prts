@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test'
 test('pickup starts only after 100ms of continuous hover',async({page})=>{
- await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false})))
+ await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false,sessionFlowStyle:'flow'})))
  await page.goto('/tests/fixtures/rc2-harness.html')
  const row=page.locator('[data-prts-session-row]').first()
  await expect(row).toBeVisible()

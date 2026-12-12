@@ -28,21 +28,50 @@ function electricityPaths(pose) {
     return `M ${left} ${yAt(left)} Q ${center - radius * .5} ${peak} ${center} ${peak} T ${right} ${yAt(right)}`
   }
 
-  const [lc, lr, lh, rc, rr, rh, start, end] = pose
+  const [lc, lr, lh, rc, rr, rh] = pose
   // A fixed x grid keeps peaks anchored while the browser interpolates heights.
   const line = Array.from({length:SESSION_EFFECT_WIDTH + 1}, (_, x) => `${x} ${yAt(x)}`).join(' L ')
-  return [wing(lc, lr, lh) + ' ' + wing(rc, rr, rh), 'M ' + line,
-    `polygon(${start}px -32px, ${end}px -32px, ${end}px 8px, ${start}px 8px)`]
+  return [wing(lc, lr, lh) + ' ' + wing(rc, rr, rh), 'M ' + line]
+}
+
+function highlightFrames(poses) {
+  const samples = poses.map(pose => {
+    let rise = 0
+    for (let i = 9; i < pose.length; i += 2) rise = Math.max(rise, pose[i])
+    return { start: pose[6], width: pose[7] - pose[6], intensity: Math.min(1, rise / 22) }
+  })
+  // Blend neighbouring samples across the loop so a one-pose spike cannot flash or relocate the highlight.
+  const weights = [1, 2, 3, 4, 3, 2, 1]
+  return samples.map((_, index) => {
+    let start = 0, width = 0, intensity = 0
+    for (const [i, weight] of weights.entries()) {
+      const sample = samples[(index + i - 3 + samples.length) % samples.length]
+      start += sample.start * weight / 16
+      width += sample.width * weight / 16
+      intensity += sample.intensity * weight / 16
+    }
+    return {
+      maskPosition: `${start}px 50%`,
+      maskSize: `${width}px 64px`,
+      opacity: .7 * intensity * intensity,
+    }
+  })
 }
 
 function getElectricityMotion() {
   if (!electricityMotion) {
-    const paths = readElectricityPoses().map(electricityPaths)
-    const loop = [...paths.slice(15), ...paths.slice(0, 15), paths[15]]
-    const frames = ELECTRICITY_LINES.map((line, index) => loop.map(pose => ({
-      d: `path("${pose[line]}")`, easing: 'ease-in-out', ...(index === 2 && {clipPath:pose[2]}),
-    })))
-    electricityMotion = { frames, still: loop[0] }
+    const source = readElectricityPoses()
+    const loop = [...source.slice(15), ...source.slice(0, 15)]
+    const highlights = highlightFrames(loop)
+    const paths = loop.map(electricityPaths)
+    const frames = ELECTRICITY_LINES.map((line, index) => {
+      const sequence = paths.map((pose, i) => ({
+        d: `path("${pose[line]}")`, easing: 'ease-in-out',
+        ...(index === 2 && highlights[i]),
+      }))
+      return [...sequence, sequence[0]]
+    })
+    electricityMotion = { frames, still: paths[0], stillHighlight: highlights[0] }
   }
   return electricityMotion
 }
@@ -67,12 +96,12 @@ export function createSessionElectricity(lifeline, geometry) {
     gradient.append(stop)
   }
   group.append(gradient)
-  const { frames, still } = getElectricityMotion()
+  const { frames, still, stillHighlight } = getElectricityMotion()
   const paths = ELECTRICITY_LINES.map((line, index) => {
     const path = svg('path')
     path.setAttribute('data-prts-electricity-strand', String(index - 1))
     path.setAttribute('d', still[line])
-    if (index === 2) path.style.clipPath = still[2]
+    if (index === 2) Object.assign(path.style, stillHighlight)
     if (index === 1) path.setAttribute('stroke', `url(#${gradient.id})`)
     group.append(path)
     return path

@@ -8,6 +8,7 @@ function preferences(scheme = 'dark') {
     version: 2,
     enabled: true,
     scheme,
+    sessionFlowStyle: 'flow',
       texture: 'full',
     glass: 'standard',
     motion: 'reduced',

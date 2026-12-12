@@ -425,7 +425,7 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   assert.equal(document.querySelectorAll('[data-prts-setting-switch="railDefaultHidden"]').length, 1)
   assert.deepEqual(
     [...document.querySelector('select[data-prts-session-effect]').options].map(option => [option.value, option.textContent]),
-    [['off', '关闭'], ['flow', '会话流线'], ['electric', '蓝紫电流'], ['resonance', '声振粒子']],
+    [['off', '关闭'], ['flow', '会话流线'], ['electric', '电弧脉冲'], ['resonance', '声振粒子']],
   )
   assert.equal(document.querySelector('[data-prts-setting-switch="sessionGlow"]').getAttribute('role'), 'switch')
   assert.equal(document.querySelector('[data-prts-setting-row="sessionGlow"] [data-prts-setting-note]').textContent,

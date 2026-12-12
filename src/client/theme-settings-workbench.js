@@ -7,7 +7,7 @@ import { themeTransferMarkup, mountThemeTransfer } from './theme-transfer-panel.
 import { backgroundMarkup, mountBackgroundSettings } from './custom-background.js'
 import { avatarMarkup, mountAvatarSettings } from './custom-avatar.js'
 import { customEmblemMarkup, mountCustomEmblemEditor } from './custom-emblem.js'
-import { DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
+import { SAND_PALETTES, DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
 
 const SETTINGS_FOCUSABLE = [
   'button:not([disabled])',
@@ -293,6 +293,16 @@ export function themeSettingsMarkup() {
               </label>
               ${COMMON_CONTROLS.filter(([key]) => ['sessionGlow', 'sessionFlowPalette'].includes(key)).map(([key, label, options]) => settingButtons(key, label, options)).join('')}
               ${sessionFlowColorMarkup()}
+              <div data-prts-setting-row="sessionSandPalette" hidden>
+                <div data-prts-sand-heading><strong>沙粒颜色</strong>
+                  <span data-prts-sand-modes role="group" aria-label="沙粒编辑配色模式"><button type="button" data-prts-sand-mode="light" aria-pressed="false">☀ 日间</button><button type="button" data-prts-sand-mode="dark" aria-pressed="false">☾ 夜间</button></span>
+                  <button type="button" data-prts-sand-sync role="switch" aria-checked="false" title="日间和夜间共用当前选定的沙粒配色"><span>日夜共用</span><i aria-hidden="true"></i></button>
+                </div>
+                <div data-prts-sand-presets role="group" aria-label="沙粒颜色">
+                  ${Object.entries(SAND_PALETTES).map(([value, { label, color }]) => `<button type="button" data-prts-setting-key="sessionSandPalette" data-prts-setting-value="${value}" aria-label="${label}" title="${label}" style="--swatch:${color}"><i aria-hidden="true"></i></button>`).join('')}
+                  <span data-prts-sand-custom><input type="color" data-prts-setting-color data-prts-color-caption="自定义" data-prts-setting-key="sessionSandCustomColor" aria-label="自定义沙粒颜色"></span>
+                </div>
+              </div>
               <label data-prts-setting-row="sessionFlowSpeed" data-prts-setting-range-row data-prts-session-flow-speed>
                 <span><strong>动效速度</strong></span>
                 <div><input type="range" min="0.25" max="2" step="0.25" value="1" data-prts-setting-range data-prts-setting-key="sessionFlowSpeed" aria-label="当前会话动效速度"><output data-prts-session-flow-speed-output>1× · 标准</output></div>
@@ -359,6 +369,7 @@ export function createThemeSettingsOverlay({
   function renderColorDraft() {
     renderColorEditor(panel.querySelector('[data-prts-color-editor]'), colorDraft)
   }
+  let sandEditMode = 'dark'
   let spineEditMode = 'dark'
   let cornerEditMode = 'dark'
   const cornerMode = () => currentPreferences?.cornerColorLinked ? currentPreferences.cornerColorSource : cornerEditMode
@@ -436,6 +447,7 @@ export function createThemeSettingsOverlay({
       onVisibilityChange(true)
       cornerEditMode = document.documentElement.getAttribute('data-prts-scheme') === 'light' ? 'light' : 'dark'
       spineEditMode = cornerEditMode
+      sandEditMode = cornerEditMode
       renderState()
       previousFocus = document.activeElement
       onOpen()
@@ -651,11 +663,26 @@ export function createThemeSettingsOverlay({
     const previewOptions = panel.querySelector('[data-prts-preview-options]')
     if (previewOptions) previewOptions.hidden = currentPreferences.sessionPreview === false
     const sessionEffect = currentPreferences.sessionFlow === false ? 'off' : currentPreferences.sessionFlowStyle ?? DEFAULT_PREFERENCES.sessionFlowStyle
+    panel.querySelector('[data-prts-setting-row="sessionSandPalette"]').hidden = sessionEffect !== 'resonance'
+    const sandMode = currentPreferences.sessionSandColorLinked ? currentPreferences.sessionSandColorSource : sandEditMode
+    const sandSuffix = sandMode === 'light' ? 'Light' : ''
+    const paletteKey = 'sessionSandPalette' + sandSuffix
+    const customKey = 'sessionSandCustomColor' + sandSuffix
+    panel.querySelector('[data-prts-sand-modes]').hidden = currentPreferences.sessionSandColorLinked
+    panel.querySelector('[data-prts-sand-sync]').setAttribute('aria-checked', String(currentPreferences.sessionSandColorLinked))
+    for (const button of panel.querySelectorAll('[data-prts-sand-mode]')) button.setAttribute('aria-pressed', String(button.dataset.prtsSandMode === sandMode))
+    for (const button of panel.querySelectorAll('[data-prts-sand-presets] > button')) button.dataset.prtsSettingKey = paletteKey
+    const sandPicker = panel.querySelector('[data-prts-sand-custom]')
+    const sandInput = sandPicker.querySelector('input')
+    sandInput.dataset.prtsSettingKey = customKey
+    sandInput.value = currentPreferences[customKey] ?? DEFAULT_PREFERENCES[customKey]
+    sandPicker.querySelector('button')?.setAttribute('aria-pressed', String(currentPreferences[paletteKey] === 'custom'))
     const sessionEffectSelect = panel.querySelector('[data-prts-session-effect]')
     if (sessionEffectSelect) sessionEffectSelect.value = sessionEffect
     for (const key of ['sessionGlow', 'sessionFlowPalette', 'sessionFlowColors', 'sessionFlowSpeed']) {
       const row = panel.querySelector(`[data-prts-setting-row="${key}"]`)
       if (row) row.hidden = sessionEffect === 'off'
+        || (key === 'sessionGlow' && sessionEffect === 'electric')
         || (key === 'sessionFlowPalette' && sessionEffect !== 'flow')
         || (key === 'sessionFlowColors' && (sessionEffect !== 'flow' || activeSessionFlowPalette() !== 'custom'))
     }
@@ -734,6 +761,16 @@ export function createThemeSettingsOverlay({
     if (!event.target?.closest?.('[data-prts-corner-picker]')) closeColorEditor()
     const target = event.target?.closest?.('button')
     if (!target) return
+    if (target.hasAttribute('data-prts-sand-mode')) {
+      sandEditMode = target.dataset.prtsSandMode
+      renderState()
+      return
+    }
+    if (target.hasAttribute('data-prts-sand-sync')) {
+      if (currentPreferences.sessionSandColorLinked) sandEditMode = currentPreferences.sessionSandColorSource
+      onPreferenceChange('sessionSandColorLink', currentPreferences.sessionSandColorLinked ? false : sandEditMode)
+      return
+    }
     if (target.hasAttribute('data-prts-spine-swatch')) { onPreferenceChange(target.dataset.prtsSpineKey, target.dataset.prtsSettingValue); return }
     if (target.hasAttribute('data-prts-spine-mode')) { spineEditMode = target.dataset.prtsSpineMode; renderState(); return }
     if (target.hasAttribute('data-prts-spine-sync')) { if (currentPreferences.spineColorLinked) spineEditMode = currentPreferences.spineColorSource; onPreferenceChange('spineColorLink', currentPreferences.spineColorLinked ? false : spineEditMode); return }
@@ -812,6 +849,7 @@ export function createThemeSettingsOverlay({
     if (target?.matches?.('[data-prts-corner-color]')) { onPreferencePreview(cornerKey(), target.value); return }
     if (target?.matches?.('[data-prts-preview-reply-limit]')) { onPreferenceChange('previewReplyLimit', Number(target.value)); return }
     if (target?.matches?.('[data-prts-spine-color]')) { onPreferencePreview(target.dataset.prtsSettingKey, target.value); return }
+    if (target?.matches?.('[data-prts-sand-custom] input')) { onPreferencePreview(target.dataset.prtsSettingKey, target.value); return }
     if (target?.matches?.('input[data-prts-setting-color]')) {
       const key = target.dataset.prtsSettingKey
       const value = normalizeSessionFlowColor(target.value, currentSessionFlowColor(key))
@@ -874,6 +912,7 @@ export function createThemeSettingsOverlay({
   const commitFromControl = event => {
     const target = event.target
     if (target?.matches?.('[data-prts-cursor-mode]')) { if (event.type === 'change') onPreferenceChange('cursor', target.value); return }
+    if (target?.matches?.('[data-prts-sand-custom] input')) { if (event.type === 'change') onPreferenceChange(target.dataset.prtsSettingKey, target.value); return }
     if (target?.matches?.('[data-prts-session-effect]')) { if (event.type === 'change') onPreferenceChange('sessionEffect', target.value); return }
     if (target?.matches?.('[data-prts-corner-color]')) { if (event.type === 'change') onPreferenceChange(cornerCustomKey(), target.value); return }
     if (target?.matches?.('[data-prts-spine-color]')) {
@@ -891,6 +930,10 @@ export function createThemeSettingsOverlay({
 
   const pageControls = mountPageControls({ panel, window, onColorPreview(control, draft) {
     const key = control.dataset.prtsSettingKey
+    if (key === 'sessionSandCustomColor' || key === 'sessionSandCustomColorLight') {
+      onPreferencePreview(key, draft)
+      return
+    }
     const value = draft ?? currentPreferences?.[key]
     if (value === undefined) return
     onPreferencePreview(key, value)

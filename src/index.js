@@ -16,10 +16,10 @@ export const PACKAGE_ID = '@ash-qw/dsh-theme-prts'
 export const THEME_PLUGIN_ID = 'dsh-theme-prts'
 export const inject = ['tools', 'attachments', 'connection', 'webServer']
 
-// Leave new palette fields absent until normalization can inherit the legacy color.
+// Keep a missing style distinguishable from saved resonance settings when migrating legacy colors.
 export const Config = Schema.object(Object.fromEntries([
   ...Object.entries(DEFAULT_PREFERENCES).map(([key, value]) => [key,
-    (typeof value === 'boolean' ? Schema.boolean() : typeof value === 'number' ? Schema.number() : Schema.string()).default((['cornerColorLight', 'cornerCustomColorLight', 'cornerColorSource'].includes(key) || key.endsWith('SpineColorLight') || CUSTOM_COLOR_MEMORY_KEYS.includes(key)) ? undefined : value).volatile(),
+    (typeof value === 'boolean' ? Schema.boolean() : typeof value === 'number' ? Schema.number() : Schema.string()).default((['sessionFlowStyle', 'sessionSandPalette', 'cornerColorLight', 'cornerCustomColorLight', 'cornerColorSource'].includes(key) || key.endsWith('SpineColorLight') || CUSTOM_COLOR_MEMORY_KEYS.includes(key)) ? undefined : value).volatile(),
   ]),
   ['preferencesInitialized', Schema.boolean().default(false).volatile()],
 ]))

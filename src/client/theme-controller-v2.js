@@ -1,7 +1,7 @@
 import { applySpineColors } from './spine-colors.js'
 import { applyCardHeights } from './card-heights.js'
 import { createCursorAdapter } from './cursor-adapter.js'
-import { normalizePreferences } from './preferences.js'
+import { applySandColors, normalizePreferences } from './preferences.js'
 
 export const SCHEME_COMMIT_PROGRESS = .15
 
@@ -135,6 +135,7 @@ export function createThemeController({ document, window, cssText = '', workbenc
     for (const name of ['sidebar', 'rail', 'baker']) root.style.removeProperty(`--prts-${name}-blur`)
     root.style.removeProperty('--prts-classic-user-blur')
     for (const attribute of ROOT_ATTRIBUTES) root.removeAttribute(attribute)
+    applySandColors(root)
     for (const property of Object.keys(SESSION_FLOW_COLOR_PROPERTIES)) root.style.removeProperty(property)
     applySpineColors(root)
     applyCardHeights(root)
@@ -816,6 +817,7 @@ export function createThemeController({ document, window, cssText = '', workbenc
       root.dataset.prtsSessionFlowStyle = preferences.sessionFlowStyle
       root.dataset.prtsSessionGlow = preferences.sessionGlow ? 'on' : 'off'
       root.dataset.prtsSessionFlowPalette = preferences.sessionFlowPalette
+      applySandColors(root, preferences)
       root.dataset.prtsSessionFlowSpeed = String(preferences.sessionFlowSpeed)
       for (const [property, key] of Object.entries(SESSION_FLOW_COLOR_PROPERTIES)) root.style.setProperty(property, preferences.cornerColorLinked && (key === 'cornerColor' || key === 'cornerColorLight') ? preferences[preferences.cornerColorSource === 'light' ? 'cornerColorLight' : 'cornerColor'] : preferences[key])
       applySpineColors(root, preferences)

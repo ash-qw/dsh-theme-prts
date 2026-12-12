@@ -14,7 +14,7 @@ export const SESSION_FLOW_SPEED_DEFAULT = 1
 
 export const SESSION_EFFECT_STYLES = Object.freeze({
   flow: '会话流线',
-  electric: '蓝紫电流',
+  electric: '电弧脉冲',
   resonance: '声振粒子',
 })
 
@@ -24,6 +24,32 @@ export const SESSION_FLOW_PALETTES = Object.freeze({
   amber: Object.freeze({ back: '#ffe6a3', core: '#f0c800', front: '#ee8f42' }),
   alert: Object.freeze({ back: '#ffc0b8', core: '#ee625a', front: '#db5b8c' }),
 })
+
+// Keep the stored preset IDs compatible with existing profiles and theme exports.
+export const SAND_PALETTES = Object.freeze({
+  white: { label: '白色', color: '#ffffff' },
+  black: { label: '黑色', color: '#000000' },
+  violet: { label: '蓝色', color: '#3b82f6' },
+  rhodes: { label: '绿色', color: '#22c55e' },
+  amber: { label: '黄色', color: '#facc15' },
+  alert: { label: '红色', color: '#ef4444' },
+})
+const SAND_PALETTE_IDS = new Set([...Object.keys(SAND_PALETTES), 'custom'])
+
+export function applySandColors(root, preferences) {
+  for (const mode of ['dark', 'light']) {
+    const property = '--prts-sand-color-' + mode
+    if (!preferences) {
+      root.style.removeProperty(property)
+      continue
+    }
+    const source = preferences.sessionSandColorLinked ? preferences.sessionSandColorSource : mode
+    const suffix = source === 'light' ? 'Light' : ''
+    const palette = preferences['sessionSandPalette' + suffix]
+    const color = palette === 'custom' ? preferences['sessionSandCustomColor' + suffix] : SAND_PALETTES[palette].color
+    root.style.setProperty(property, color)
+  }
+}
 
 export const DEFAULT_PREFERENCES = Object.freeze({
   version: 12,
@@ -73,10 +99,16 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   previewReplyLimit: 5,
 
   sessionFlow: true,
-  sessionFlowStyle: 'flow',
+  sessionFlowStyle: 'resonance',
   sessionPinStyle: 'native',
   sessionGlow: true,
   sessionFlowPalette: 'triad',
+  sessionSandPalette: 'white',
+  sessionSandPaletteLight: 'black',
+  sessionSandCustomColorLight: '#000000',
+  sessionSandColorLinked: false,
+  sessionSandColorSource: 'dark',
+  sessionSandCustomColor: '#ffffff',
   sessionFlowColorBack: SESSION_FLOW_PALETTES.triad.back,
   sessionFlowColorCore: SESSION_FLOW_PALETTES.triad.core,
   sessionFlowColorFront: SESSION_FLOW_PALETTES.triad.front,
@@ -130,7 +162,7 @@ export const PREFERENCE_GROUPS = Object.freeze({
   accessibility: Object.freeze(['motion', 'bootAnimation', 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
   aiTools: Object.freeze(['aiToolsEnabled']),
   navigation: Object.freeze(['sessionPinStyle', 'railDefaultHidden', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
-  conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionGlow', 'sessionFlowPalette', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
+  conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionGlow', 'sessionFlowPalette', 'sessionSandPalette', 'sessionSandCustomColor', 'sessionSandPaletteLight', 'sessionSandCustomColorLight', 'sessionSandColorLinked', 'sessionSandColorSource', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
 })
 
 const TEXTURES = new Set(['off', 'restrained', 'full'])
@@ -144,7 +176,7 @@ const SESSION_PIN_STYLE_IDS = new Set(['native', 'shuriken', 'quarrel', 'harpoon
 const SESSION_EFFECT_STYLE_IDS = new Set(Object.keys(SESSION_EFFECT_STYLES))
 const SESSION_FLOW_PALETTE_IDS = new Set([...Object.keys(SESSION_FLOW_PALETTES), 'custom'])
 const SESSION_FLOW_COLOR_KEYS = new Set(['sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront'])
-export const CUSTOM_COLOR_MEMORY_KEYS = Object.freeze([...SPINE_CUSTOM_COLOR_KEYS, ...[...SESSION_FLOW_COLOR_KEYS].map(key => key.replace('sessionFlowColor', 'sessionFlowCustomColor'))])
+export const CUSTOM_COLOR_MEMORY_KEYS = Object.freeze(['sessionSandCustomColor', ...SPINE_CUSTOM_COLOR_KEYS, ...[...SESSION_FLOW_COLOR_KEYS].map(key => key.replace('sessionFlowColor', 'sessionFlowCustomColor'))])
 const PRESET_LINKED_KEYS = new Set(Object.keys(VISUAL_PRESETS['standard-tactical']))
 
 
@@ -237,6 +269,9 @@ export function normalizePreferences(value) {
     const customKey = key.replace('sessionFlowColor', 'sessionFlowCustomColor')
     return [customKey, sessionFlowPalette === 'custom' ? customColors[key.slice(16).toLowerCase()] : colorOr(input[customKey], customColors[key.slice(16).toLowerCase()])]
   }))
+  // Earlier particle settings shared the flow palette. Keep its central hue when splitting them.
+  const legacySand = input.sessionFlowStyle === 'resonance'
+  const legacySandPalette = legacySand && sessionFlowPalette !== 'triad' ? sessionFlowPalette : DEFAULT_PREFERENCES.sessionSandPalette
   const normalized = {
     version: 12,
     enabled: booleanOr(input.enabled, DEFAULT_PREFERENCES.enabled),
@@ -286,6 +321,12 @@ export function normalizePreferences(value) {
     sessionFlowStyle: enumOr(input.sessionFlowStyle, SESSION_EFFECT_STYLE_IDS, DEFAULT_PREFERENCES.sessionFlowStyle),
     sessionGlow: booleanOr(input.sessionGlow, DEFAULT_PREFERENCES.sessionGlow),
     sessionFlowPalette,
+    sessionSandPaletteLight: enumOr(input.sessionSandPaletteLight, SAND_PALETTE_IDS, DEFAULT_PREFERENCES.sessionSandPaletteLight),
+    sessionSandCustomColorLight: colorOr(input.sessionSandCustomColorLight, DEFAULT_PREFERENCES.sessionSandCustomColorLight),
+    sessionSandColorLinked: booleanOr(input.sessionSandColorLinked, false),
+    sessionSandColorSource: input.sessionSandColorSource === 'light' ? 'light' : 'dark',
+    sessionSandPalette: enumOr(input.sessionSandPalette, SAND_PALETTE_IDS, legacySandPalette),
+    sessionSandCustomColor: colorOr(input.sessionSandCustomColor, legacySand && input.sessionSandPalette == null && sessionFlowPalette === 'custom' ? customColors.core : DEFAULT_PREFERENCES.sessionSandCustomColor),
     ...rememberedFlowColors,
     sessionFlowColorBack: sessionFlowColors.back,
     sessionFlowColorCore: sessionFlowColors.core,
@@ -334,6 +375,14 @@ export function updatePreferenceValue(value, key, nextValue) {
   if (key === 'preset') return applyVisualPreset(value, nextValue)
   if (key === 'particleDetail') return applyParticleDetail(value, nextValue)
   const current = normalizePreferences(value)
+  if (key === 'sessionSandColorLink') {
+    const linked = nextValue === 'light' || nextValue === 'dark'
+    return normalizePreferences({ ...current, sessionSandColorLinked: linked,
+      sessionSandColorSource: linked ? nextValue : current.sessionSandColorSource })
+  }
+  if (key === 'sessionSandCustomColor' || key === 'sessionSandCustomColorLight') {
+    return normalizePreferences({ ...current, [key.replace('CustomColor', 'Palette')]: 'custom', [key]: colorOr(nextValue, current[key]) })
+  }
   if (key === 'spineColorsReset') return normalizePreferences({ ...current, ...SPINE_COLOR_DEFAULTS })
   if (key === 'spineColorLink') {
     const enabled = nextValue === 'light' || nextValue === 'dark'

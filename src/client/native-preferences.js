@@ -23,6 +23,11 @@ export function createNativePreferences({ storage, onChange }) {
     if (disposed) return
     const s = snapshot()
     if (s?.status !== 'ready') { emit(); return }
+    // A delayed Host mirror may catch up after a save was reported as unconfirmed.
+    for (const key of Object.keys(failed)) {
+      if (s.value?.[key] === failed[key]) delete failed[key]
+    }
+    if (phase === 'error' && !Object.keys(failed).length) phase = 'saved'
     const host = normalizePreferences(s.value)
     if (!s.value?.preferencesInitialized && legacy && !migrationAttempted && writable(s)) {
       migrationAttempted = true
@@ -35,7 +40,7 @@ export function createNativePreferences({ storage, onChange }) {
           if (s.value[key] !== host[key] && !Object.hasOwn(pending, key) && !Object.hasOwn(inFlight, key) && !Object.hasOwn(failed, key)) pending[key] = host[key]
         }
       }
-      for (const key of ['rightSidebarOpacity', 'rightSidebarBlur', 'cornerColorLight', 'cornerCustomColorLight', 'cornerColorSource', 'workspaceSpineColorLight', 'sessionSpineColorLight', 'currentSessionSpineColorLight', ...CUSTOM_COLOR_MEMORY_KEYS]) {
+      for (const key of ['sessionSandPalette', 'rightSidebarOpacity', 'rightSidebarBlur', 'cornerColorLight', 'cornerCustomColorLight', 'cornerColorSource', 'workspaceSpineColorLight', 'sessionSpineColorLight', 'currentSessionSpineColorLight', ...CUSTOM_COLOR_MEMORY_KEYS]) {
         if (s.value[key] == null && !Object.hasOwn(pending, key) && !Object.hasOwn(inFlight, key) && !Object.hasOwn(failed, key)) pending[key] = host[key]
       }
     }
@@ -65,7 +70,16 @@ export function createNativePreferences({ storage, onChange }) {
       const accepted = await form.mutate(ops, s.revision)
       if (disposed) return
       if (accepted !== true) throw Error('Host refused settings mutation')
-      for (const key of Object.keys(patch)) delete failed[key]
+      const latest = snapshot()
+      for (const key of Object.keys(patch)) {
+        // An older schema can acknowledge a migration without exposing its new field.
+        // Leave that value for explicit retry instead of scheduling another write in receive().
+        if (s.value?.[key] == null && latest?.status === 'ready' && latest.value?.[key] == null && !Object.hasOwn(pending, key)) {
+          failed[key] = patch[key]
+        } else {
+          delete failed[key]
+        }
+      }
       phase = Object.keys(failed).length ? 'error' : 'saved'
     } catch {
       if (disposed) return

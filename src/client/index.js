@@ -8,7 +8,7 @@ import { createComposerGlassSurface } from './composer-glass-surface.js'
 import { createAvatarStore } from './custom-avatar.js'
 import { registerEmblemToolPreview } from './emblem-tool-preview.js'
 import { createCustomEmblemStore } from './custom-emblem.js'
-import { DEFAULT_PREFERENCES, isSafeMode, loadPreferences, resetPreferenceGroup, updatePreferenceValue } from './preferences.js'
+import { DEFAULT_PREFERENCES, applySandColors, isSafeMode, loadPreferences, resetPreferenceGroup, updatePreferenceValue } from './preferences.js'
 import { createHostGeometryAdapter } from './host-geometry-adapter.js'
 import { createComposerGlassAdapter } from './composer-glass-adapter.js'
 import { createAssistantGlassAdapter } from './assistant-glass-adapter.js'
@@ -247,6 +247,10 @@ export function applyPrtsPlugin(ctx, environment) {
         }
         if (SPINE_COLOR_KEYS.has(key)) {
           applySpineColors(document.documentElement, { ...preferences, [key]: value })
+          return
+        }
+        if (key === 'sessionSandCustomColor' || key === 'sessionSandCustomColorLight') {
+          applySandColors(document.documentElement, value == null ? preferences : updatePreferenceValue(preferences, key, value))
           return
         }
         if (key === 'cornerColor' || key === 'cornerColorLight') {

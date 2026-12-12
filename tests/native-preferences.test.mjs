@@ -265,3 +265,22 @@ test('missing custom-color memories are materialized once before presets can rep
   assert.equal(fixture.writes.length, 4)
   fixture.store.dispose()
 })
+
+test('a stale Host mirror cannot continuously resubmit a missing palette field after an acknowledgement', async () => {
+  const x = setup()
+  const value = {...DEFAULT_PREFERENCES, preferencesInitialized:true}
+  delete value.sessionSandPalette
+  x.state({value})
+  let writes = 0
+  // Bound the reproduction even if a future regression keeps retrying.
+  x.form.mutate = async () => ++writes < 5
+  x.store.bind(x.form)
+  await tick()
+  assert.equal(writes, 1)
+  assert.equal(x.changes.at(-1).status.phase, 'error')
+  x.remote({sidebarBlur:10})
+  assert.equal(writes, 1)
+  x.remote({sessionSandPalette:'white'})
+  assert.equal(x.changes.at(-1).status.phase, 'saved')
+  assert.equal(writes, 1)
+})

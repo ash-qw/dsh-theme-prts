@@ -254,6 +254,7 @@ test('package manifest exposes only the installable plugin and user-facing docum
   for (const required of [
     '../lib/client.js',
     '../lib/index.js',
+    '../lib/session-sand.png',
     '../cordis.patch.yml',
     '../src/client/operations-shell-v2.js',
     '../src/client/assistant-glass-adapter.js',

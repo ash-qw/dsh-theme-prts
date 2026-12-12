@@ -5,7 +5,7 @@ import { DEFAULT_PREFERENCES, CUSTOM_COLOR_MEMORY_KEYS, normalizePreferences } f
 test('native Config declares all preferences as dynamically editable fields',()=>{
   for(const [key,value] of Object.entries(DEFAULT_PREFERENCES)) {
     assert.equal(Config.dict[key].meta.volatile,true,key)
-    assert.equal(Config.dict[key].meta.default,(['cornerColorLight','cornerCustomColorLight','cornerColorSource'].includes(key)||key.endsWith('SpineColorLight')||CUSTOM_COLOR_MEMORY_KEYS.includes(key))?undefined:value,key)
+    assert.equal(Config.dict[key].meta.default,(['sessionFlowStyle','sessionSandPalette','cornerColorLight','cornerCustomColorLight','cornerColorSource'].includes(key)||key.endsWith('SpineColorLight')||CUSTOM_COLOR_MEMORY_KEYS.includes(key))?undefined:value,key)
   }
   assert.equal(Config.dict.preferencesInitialized.meta.volatile,true)
   assert.deepEqual(normalizePreferences(Object.fromEntries(Object.entries(Config({})).map(([key,value])=>[key,value.get()]))),DEFAULT_PREFERENCES)
@@ -27,4 +27,27 @@ test('Host schema leaves custom memories absent so legacy active colors seed the
   assert.equal(normalized.workspaceSpineCustomColor, '#123abc')
   assert.equal(normalized.workspaceSpineCustomColorLight, '#456def')
   assert.equal(normalized.sessionFlowCustomColorFront, '#abcdef')
+})
+
+test('existing resonance profiles inherit the shared palette once, using its middle color', () => {
+  const host = Config({sessionFlowStyle:'resonance', sessionFlowPalette:'custom', sessionFlowColorCore:'#316689'})
+  const old = normalizePreferences(Object.fromEntries(Object.entries(host).map(([key, field]) => [key, field.get()])))
+  assert.equal(old.sessionSandPalette, 'custom')
+  assert.equal(old.sessionSandCustomColor, '#316689')
+  const changed = normalizePreferences({...old, sessionFlowPalette:'alert', sessionFlowCustomColorCore:'#ffffff'})
+  assert.equal(changed.sessionSandPalette, 'custom')
+  assert.equal(changed.sessionSandCustomColor, '#316689')
+})
+
+test('flow-only release profiles keep their switch and use the new default without inheriting a flow color', () => {
+  for (const sessionFlow of [true, false]) {
+    const config = Config({sessionFlow, sessionFlowPalette: 'amber'})
+    const raw = Object.fromEntries(Object.entries(config).map(([key, field]) => [key, field.get()]))
+    const upgraded = normalizePreferences(raw)
+    assert.equal(upgraded.sessionFlow, sessionFlow)
+    assert.equal(upgraded.sessionFlowStyle, 'resonance')
+    assert.equal(upgraded.sessionSandPalette, 'white')
+    assert.equal(upgraded.sessionFlowPalette, 'amber')
+    assert.equal(normalizePreferences({...raw, sessionFlowStyle: 'flow'}).sessionFlowStyle, 'flow')
+  }
 })

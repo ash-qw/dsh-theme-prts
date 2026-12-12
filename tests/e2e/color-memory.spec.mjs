@@ -4,7 +4,7 @@ async function mount(page, width, scheme) {
   await page.setViewportSize({ width, height: 900 })
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
   await page.addInitScript(() => {
-    if (!localStorage.getItem('prtsFixtureNativeConfig')) localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 1, value: { enabled: true, bootAnimation: false, motion: 'reduced' } }))
+    if (!localStorage.getItem('prtsFixtureNativeConfig')) localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 1, value: { enabled: true, bootAnimation: false, motion: 'reduced', sessionFlowStyle: 'flow' } }))
   })
   await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
   await open(page, scheme)
