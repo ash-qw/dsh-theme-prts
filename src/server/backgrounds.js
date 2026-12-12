@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { validBackgroundRegion } from '../shared/background-region.js'
-import { body, json, isBase64 } from './api.js'
+import { body, json, isBase64, isThemeRequestAdmitted } from './api.js'
 import { fault } from './emblems.js'
 
 export const BACKGROUND_API = '/prts-theme-api/backgrounds'
@@ -77,10 +77,10 @@ export function registerBackgroundApi(ctx, service) {
   const connection = ctx.connection
   let disposed = false
   const streams = new Set()
-  const unregister = ctx.webServer.register({ kind: 'prefix', path: BACKGROUND_API, handler: async (req, res) => {
+  const unregister = ctx.webServer.register({ kind: 'prefix', path: BACKGROUND_API, auth: 'required', handler: async (req, res, peer) => {
     try {
       if (disposed) throw fault(503, '主题服务正在重新加载')
-      if ('rejection' in connection.admit(req)) throw fault(401, '请先登录 DSH')
+      if (!isThemeRequestAdmitted(connection, req, peer)) throw fault(401, '请先登录 DSH')
       const path = new URL(req.url, 'http://localhost').pathname.slice(BACKGROUND_API.length)
       if (req.method === 'GET' && path === '/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })

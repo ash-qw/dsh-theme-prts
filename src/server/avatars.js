@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { fault } from './emblems.js'
-import { body, json, isBase64 } from './api.js'
+import { body, json, isBase64, isThemeRequestAdmitted } from './api.js'
 
 export const AVATAR_API = '/prts-theme-api/avatars'
 export async function createAvatarService(directory) {
@@ -67,10 +67,10 @@ export function registerAvatarApi(ctx,service){
   const connection=ctx.connection
   let disposed=false
   const streams=new Set()
-  const dispose=ctx.webServer.register({kind:'prefix',path:AVATAR_API,handler:async(req,res)=>{
+  const dispose=ctx.webServer.register({kind:'prefix',path:AVATAR_API,auth:'required',handler:async(req,res,peer)=>{
     try{
       if(disposed){json(res,503,{error:'主题服务正在重新加载，请稍后重试'});return}
-      if('rejection' in connection.admit(req)){json(res,401,{error:'请先登录 DSH'});return}
+      if(!isThemeRequestAdmitted(connection,req,peer)){json(res,401,{error:'请先登录 DSH'});return}
       const path=new URL(req.url,'http://localhost').pathname.slice(AVATAR_API.length)
       if(req.method==='GET'&&path==='/events'){
         res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','x-accel-buffering':'no'})

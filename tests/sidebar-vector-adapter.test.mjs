@@ -22,7 +22,6 @@ test('sidebar adapter owns responsive decorative facility vectors without replac
     </div></div></aside>
   </body></html>`, { pretendToBeVisual: true })
   const { document } = dom.window
-  let faceWidth = 200
   const observed = new Set()
   let resizeCallback
   let disconnected = false
@@ -34,30 +33,15 @@ test('sidebar adapter owns responsive decorative facility vectors without replac
   }
   dom.window.requestAnimationFrame = callback => dom.window.setTimeout(callback, 0)
   dom.window.cancelAnimationFrame = id => dom.window.clearTimeout(id)
-  Object.defineProperties(dom.window.Element.prototype, {
-    clientWidth: {
-      configurable: true,
-      get() { return this.hasAttribute('data-prts-facility-spine') ? 8 : 0 },
-    },
-    clientHeight: {
-      configurable: true,
-      get() {
-        if (!this.hasAttribute('data-prts-facility-spine')) return 0
-        return this.parentElement.hasAttribute('data-prts-session-row') ? 40 : 38
-      },
-    },
-  })
-  dom.window.Element.prototype.getBoundingClientRect = function () {
-    if (this.hasAttribute('data-prts-facility-face')) return { width: faceWidth, height: this.parentElement.hasAttribute('data-prts-session-row') ? 40 : 38 }
-    if (this.hasAttribute('data-prts-facility-spine')) return { width: 2, height: this.parentElement.hasAttribute('data-prts-session-row') ? 40 : 38 }
-    if (this.matches('button')) return { width: 33, height: this.closest('[aria-selected]') ? 40 : 38 }
-    return { width: 0, height: 0 }
-  }
-
   const nativeWorkspaceButton = document.querySelector('[aria-label="Workspace actions"]')
   const adapter = createSidebarControlAdapter({ document, window: dom.window })
   adapter.start()
-  await flush(dom.window)
+  resizeCallback(Array.from(observed, target => {
+    const width = target.hasAttribute('data-prts-facility-face') ? 200
+      : target.hasAttribute('data-prts-facility-spine') ? 8 : 33
+    const height = target.closest('[aria-selected]') ? 40 : 38
+    return { target, contentRect: { width, height } }
+  }))
 
   assert.equal(document.querySelectorAll('[data-prts-facility-defs]').length, 1)
   assert.equal(document.querySelectorAll('[data-prts-facility-spine]').length, 2)
@@ -72,9 +56,7 @@ test('sidebar adapter owns responsive decorative facility vectors without replac
 
   const face = document.querySelector('[data-prts-facility-face="workspace"]')
   assert.equal(face.querySelector('svg').getAttribute('viewBox'), '0 0 200 38')
-  faceWidth = 244
   resizeCallback([{ target: face, contentRect: { width: 244, height: 38 } }])
-  await flush(dom.window, 180)
   assert.equal(face.querySelector('svg').getAttribute('viewBox'), '0 0 244 38')
 
   const session = document.querySelector('[data-prts-session-row]')

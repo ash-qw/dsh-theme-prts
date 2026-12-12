@@ -9,6 +9,38 @@ html[data-dsh-prts] [data-sidebar-right-panel] {
   --dsw-focus-ring-color: var(--prts-cyan);
 }
 
+/* Embedded chats use the pane width, even on a wide desktop or in a float. */
+html[data-dsh-prts] [data-sidebar-chat] {
+  container: prts-sidebar-chat / inline-size;
+  min-width: 0;
+}
+
+@container prts-sidebar-chat (max-width: 760px) {
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-sidebar-chat] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) {
+    padding-inline: 8px 74px;
+  }
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-sidebar-chat] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) {
+    padding-inline: 74px 8px;
+  }
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-sidebar-chat] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])::before {
+    left: 8px;
+    --prts-portrait-size: 52px;
+  }
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-sidebar-chat] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering]))::after {
+    right: 8px;
+    --prts-portrait-size: 52px;
+    font-size: 11px;
+  }
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-sidebar-chat] [data-prts-ai-surface] {
+    padding: 10px 16px !important;
+    border-radius: 0 16px 16px 16px !important;
+  }
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-sidebar-chat] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]) {
+    padding: 9px 15px !important;
+    border-radius: 16px 0 16px 16px !important;
+  }
+}
+
 html[data-dsh-prts] [data-sidebar-right-panel] :is([data-dockkit-host] > [data-dockkit-pane], [data-dockkit-empty]) {
   border-color: var(--prts-line);
   background: var(--prts-panel);

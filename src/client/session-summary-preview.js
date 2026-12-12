@@ -143,7 +143,7 @@ export function createPreviewReplySelector() {
 
 function previewStatusFields(status) {
   const pending = status?.pendingInteraction
-  return [status?.running, status?.completionUnread, pending, pending?.answer,
+  return [status?.running, status?.completionUnread, status?.completionFailed, pending, pending?.answer,
     JSON.stringify([pending?.kind, pending?.answerable, pending?.getSnapshot?.().closed,
       pending?.questions, pending?.callId, pending?.toolName, pending?.reason, pending?.displayReason])]
 }
@@ -166,7 +166,7 @@ export function approvalCallDetails(snapshot, pending) {
   }
 }
 
-export function createSessionSummaryPreview({ document, window, sessions, getSessions, getUiConversation, getSessionStatus, openSession, getPreviewPreferences, onPreviewClosed, onAnswerSubmitted }) {
+export function createSessionSummaryPreview({ document, window, sessions, getSessions, getUiConversation, getSessionStatus, openSession, getPreviewPreferences, onVisibilityChange, onPreviewClosed, onAnswerSubmitted }) {
   let active
   function follows(state) {
     const preferences = getPreviewPreferences?.() ?? {}
@@ -223,6 +223,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       old.panel.remove()
       if (old.originalParent?.isConnected) old.originalParent.append(old.panel)
     }
+    onVisibilityChange?.(false)
     onPreviewClosed?.()
   }
   function show(id, panel, title, anchor) {
@@ -243,6 +244,13 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     current.contentCache = cached?.contentCache ?? createPreviewContentCache(panel.ownerDocument)
     if (cached) { current.reference = cached.reference; current.source = cached.source }
     const keep = () => window.clearTimeout(current.leaveTimer)
+    const crossGap = event => {
+      const wasInGap = current.inGap
+      current.inGap = current.bridges?.some(box => event.clientX >= box.left && event.clientX <= box.right
+        && event.clientY >= box.top && event.clientY <= box.bottom) ?? false
+      if (current.inGap) keep()
+      else if (wasInGap) leave()
+    }
     const onDoubleClick = event => {
       if (active !== current || event.button !== 0 || getPreviewPreferences?.().previewDoubleClick === false) return
       if (event.target.closest?.('button, a, input, textarea, select, label, summary, [role="button"], [role="link"], [contenteditable]:not([contenteditable="false"])')) return
@@ -261,18 +269,21 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     }
     panel.ownerDocument.addEventListener('pointerdown', dismissSticky)
     panel.ownerDocument.addEventListener('keydown', dismissSticky)
+    panel.ownerDocument.addEventListener('pointermove', crossGap)
     panel.addEventListener('dblclick', onDoubleClick)
     panel.addEventListener('pointerenter', keep)
     panel.addEventListener('pointerleave', leave)
     current.cleanupHover = () => {
       panel.ownerDocument.removeEventListener('pointerdown', dismissSticky)
       panel.ownerDocument.removeEventListener('keydown', dismissSticky)
+      panel.ownerDocument.removeEventListener('pointermove', crossGap)
       panel.removeEventListener('dblclick', onDoubleClick)
       panel.removeEventListener('pointerenter', keep)
       panel.removeEventListener('pointerleave', leave)
     }
     panel.removeAttribute('data-prts-preview-editing')
     panel.setAttribute('role', 'note')
+    onVisibilityChange?.(true)
     panel.hidden = false
     if (anchor) {
       const list = anchor.closest('[data-prts-session-summary-popover]').getBoundingClientRect()
@@ -345,7 +356,17 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         if (visible) place(current.detail, panel.getBoundingClientRect(), panel.getBoundingClientRect().top, panel, panel.getBoundingClientRect().bottom)
         else current.detail.setAttribute('data-prts-preview-no-space', '')
       }
-
+      // Overflow scrolling clips the CSS pseudo-element bridge. Cache the small
+      // gap rectangles after placement; pointer movement needs no layout reads.
+      current.bridges = []
+      const bridge = (from, to) => {
+        if (!from || !to || to.hasAttribute('data-prts-preview-no-space')) return
+        const a = from.getBoundingClientRect(), b = to.getBoundingClientRect()
+        if (b.left < a.right || b.left - a.right > 16) return
+        current.bridges.push({ left: a.right, right: b.left, top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom) })
+      }
+      if (visible) bridge(menu, panel)
+      if (current.detail && !current.detail.hidden) bridge(panel, current.detail)
     }
     const schedulePosition = () => {
       if (positionFrame === undefined) positionFrame = window.requestAnimationFrame(positionPanels)
@@ -667,8 +688,12 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       const approval = pending?.kind === 'approval'
       panel.toggleAttribute('data-prts-preview-approval', approval)
       const question = approval || pending?.kind === 'question' || pending?.kind === 'plan-review'
-      const state = question ? 'warning' : status?.running || (current.answeredPending && status?.pendingInteraction === current.answeredPending) ? 'ongoing'
-        : status?.completionUnread || status?.running === false ? 'done' : current.group?.getAttribute('data-prts-session-summary-group') || ''
+      const failedUnread = status?.completionUnread === true && status.completionFailed === true
+      const summaryState = current.group?.getAttribute('data-prts-session-summary-group')
+      const state = question ? 'warning'
+        : status?.running || (current.answeredPending && status?.pendingInteraction === current.answeredPending) ? 'ongoing'
+        : status?.completionUnread ? failedUnread ? 'error' : 'done'
+        : status?.running === false ? 'done' : summaryState || ''
       if (current.state && current.state !== state && !follows(current.state)) return
       if (current.state && current.state !== state) {
         current.sticky = true
@@ -676,7 +701,11 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       }
       current.state = state
       panel.setAttribute('data-prts-preview-state', state)
-      label.textContent = approval ? '等待审批 · 仅本次授权' : question ? '等待你的选择' : state === 'ongoing' ? '运行中 · 已完成正文' : state === 'done' ? '已完成 · 最后回复' : '最新 AI 回复'
+      label.textContent = approval ? '等待审批 · 仅本次授权'
+        : question ? '等待你的选择'
+        : state === 'ongoing' ? '运行中 · 已完成正文'
+        : state === 'error' ? '执行失败 · 未查看'
+        : state === 'done' ? '已完成 · 最后回复' : '最新 AI 回复'
       panel.toggleAttribute('data-prts-preview-question', question)
       if (question) {
         if (!actions.contains(enter)) actions.replaceChildren(enter)
@@ -701,6 +730,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       const tool = state === 'ongoing' && !question && getPreviewPreferences?.().previewTools !== false ? latestToolCall(source?.getSnapshot()) : undefined
       renderTool(tool)
       if (tool) label.textContent = '运行中 · 最新活动'
+      if (failedUnread && state !== 'error') label.textContent += ' · 有失败未读'
       panel.setAttribute('aria-label', title + '：' + label.textContent)
       if (state === 'ongoing' && source) {
         const replies = selectReplies(source.getSnapshot(), replyLimit())
@@ -809,7 +839,10 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         const service = getUiConversation?.()
         const controller = getSessions?.() ?? sessions
         if (!controller?.retain || !service?.binding) throw new Error('unavailable')
-        if (!current.reference) current.reference = controller.retain(id, { source: 'prtsSummaryPreview' })
+        if (!current.reference) current.reference = controller.retain(id, {
+          source: 'prtsSummaryPreview',
+          facets: { conversation: true },
+        })
         const binding = await current.reference.ready
         if (active !== current) return
         source ??= service.binding(binding).target('chat')
@@ -841,7 +874,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     const current = active
     window.clearTimeout(current.leaveTimer)
     current.leaveTimer = window.setTimeout(() => {
-      if (active === current && !current.panel.matches(':hover')) stop(true, true)
+      if (active === current && !current.inGap && !current.panel.matches(':hover')) stop(true, true)
     }, 300)
   }
   function reanchor(root) {

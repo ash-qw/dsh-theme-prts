@@ -4,7 +4,6 @@ const FLOATING_GLASS_OWNED_ATTRIBUTES = [
   'data-prts-floating-glass',
   'data-prts-floating-kind',
   'data-prts-floating-item',
-  'data-prts-floating-input',
   'data-prts-floating-danger',
   'data-prts-floating-scrim',
   'data-prts-floating-nested',
@@ -23,6 +22,7 @@ const FLOATING_GLASS_POPUP_SELECTOR = [
 
 const FLOATING_GLASS_PORTAL_ROOT_SELECTOR = [
   '[role="presentation"]',
+  '[data-document-portal]',
   '[class*="_portal_"]',
   '[data-floating-ui-portal]',
   '[data-radix-portal]',
@@ -33,8 +33,8 @@ function markFloatingGlass(node, attribute, value = '') {
   node.setAttribute(attribute, value)
 }
 
-function floatingClassHas(node, fragment) {
-  return [...(node?.classList ?? [])].some(token => token.includes(fragment))
+function floatingHasDangerClass(node) {
+  return [...node.classList].some(token => token.endsWith('_danger') || token.includes('_danger_'))
 }
 
 function floatingPopupKind(node) {
@@ -74,10 +74,8 @@ function floatingHasCompleteCustomMaterial(window, node) {
 }
 
 const FLOATING_GLASS_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]'
-const FLOATING_GLASS_INPUT_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
-const FLOATING_GLASS_NATIVE_INPUT_SELECTOR = 'span[class*="_wrap_"] > input[class*="_input_"], input[type="checkbox"], input[type="radio"]'
 const FLOATING_GLASS_DANGER_SELECTOR = '[class*="_danger_"], [class*="_deleteAction"], [data-variant="danger"], [data-danger="true"]'
-const FLOATING_GLASS_CONTENT_SELECTOR = [FLOATING_GLASS_ITEM_SELECTOR, FLOATING_GLASS_INPUT_SELECTOR, FLOATING_GLASS_DANGER_SELECTOR].join(', ')
+const FLOATING_GLASS_CONTENT_SELECTOR = [FLOATING_GLASS_ITEM_SELECTOR, FLOATING_GLASS_DANGER_SELECTOR].join(', ')
 const FLOATING_GLASS_PRESERVED_SELECTOR = '[data-prts-preserve-popup-style], [data-prts-floating-preserved]'
 
 export function createFloatingGlassAdapter({ document, window, emblemImage }) {
@@ -111,7 +109,7 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
     if (!floatingVisible(node) || classified.has(node)
       || node.closest('[data-prts-preserve-popup-style]')
       || node.parentElement?.closest('[data-prts-floating-preserved]')) return
-    if (preserveThirdParty(node)) {
+    if (!node.matches('[data-shortcut-modal="settings"]') && preserveThirdParty(node)) {
       classified.add(node)
       return
     }
@@ -138,11 +136,9 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
     const section = node.closest('[data-slot="settings.section"], [data-slot="settings.plugins.tab"]')
     const ownsContent = !section || !popup.contains(section)
     const item = ownsContent && node.matches(FLOATING_GLASS_ITEM_SELECTOR)
-    const danger = ownsContent && (item && (floatingClassHas(node, '_danger_') || node.matches('[data-variant="danger"], [data-danger="true"]'))
+    const danger = ownsContent && (item && (floatingHasDangerClass(node) || node.matches('[data-variant="danger"], [data-danger="true"]'))
       || popup.dataset.prtsFloatingGlass === 'dialog' && node.matches(FLOATING_GLASS_DANGER_SELECTOR))
     update(node, 'data-prts-floating-item', item)
-    update(node, 'data-prts-floating-input', ownsContent && node.matches(FLOATING_GLASS_INPUT_SELECTOR)
-      && !node.matches(FLOATING_GLASS_NATIVE_INPUT_SELECTOR))
     update(node, 'data-prts-floating-danger', danger)
   }
 
@@ -211,7 +207,7 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['role', 'aria-modal', 'hidden', 'aria-hidden', 'class', 'type', 'data-variant', 'data-danger', 'contenteditable', 'style', 'aria-current', 'data-shortcut-modal'],
+      attributeFilter: ['role', 'aria-modal', 'hidden', 'aria-hidden', 'class', 'data-variant', 'data-danger', 'style', 'aria-current', 'data-shortcut-modal'],
     })
     contentObservers.set(node, contentObserver)
   }

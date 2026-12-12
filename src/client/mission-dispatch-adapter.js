@@ -1,5 +1,5 @@
 // Decorate the host's recorded Turn triggers without replacing its controls or text.
-export function createMissionDispatchAdapter({ document, window, emblemImage }) {
+export function createMissionDispatchAdapter({ document, window, emblemImage, root }) {
   let operation
   let observer
   const owned = new Map()
@@ -112,7 +112,7 @@ export function createMissionDispatchAdapter({ document, window, emblemImage }) 
 
   return {
     start() {
-      const next = document?.querySelector('[data-prts-region="operation"]')
+      const next = root ?? document?.querySelector('[data-prts-region="operation"]')
       if (operation !== next) {
         observer?.disconnect()
         observer = undefined

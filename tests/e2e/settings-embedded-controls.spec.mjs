@@ -30,6 +30,8 @@ for (const slot of ['settings.section', 'settings.plugins.tab']) {
           font-size: 14px; line-height: 22px; color: #eee;
         }
         #embedded-settings-categories { margin-top: 8px; }
+        #embedded-settings-filter input { min-height: 26px; border: 1px solid #555; background: #292929; }
+        #embedded-settings-filter input:focus-visible { border-color: #309080; box-shadow: 0 0 0 2px #309080; }
       ` })
       await page.evaluate(slot => {
         const overlay = document.createElement('div')
@@ -91,9 +93,12 @@ for (const slot of ['settings.section', 'settings.plugins.tab']) {
       await expect(filter).toHaveAttribute('data-prts-floating-glass', 'menu')
       await expect(filter.getByRole('menuitem')).toHaveAttribute('data-prts-floating-item', '')
       const filterInput = filter.getByRole('textbox', { name: '筛选条件' })
-      await expect(filterInput).toHaveAttribute('data-prts-floating-input', '')
-      await expect(filterInput).toHaveCSS('min-height', '44px')
+      await expect(filterInput).not.toHaveAttribute('data-prts-floating-input')
+      await expect(filterInput).toHaveCSS('min-height', '26px')
+      await expect(filterInput).toHaveCSS('background-color', 'rgb(41, 41, 41)')
       await filterInput.focus()
+      await expect(filterInput).toHaveCSS('border-color', 'rgb(48, 144, 128)')
+      await expect(filterInput).toHaveCSS('box-shadow', 'rgb(48, 144, 128) 0px 0px 0px 2px')
       await page.keyboard.press('Escape')
       await expect(filter).toHaveCount(0)
       await expect(input).not.toHaveAttribute('data-prts-floating-input')

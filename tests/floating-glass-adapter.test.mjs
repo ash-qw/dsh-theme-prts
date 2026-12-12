@@ -32,7 +32,7 @@ test('classifies body portals while leaving embedded application dialogs alone',
   assert.equal(menu.querySelectorAll('[data-prts-floating-item]').length, 2)
   assert.ok(menu.querySelector('._danger_runtime').hasAttribute('data-prts-floating-danger'))
   assert.equal(dialog.dataset.prtsFloatingGlass, 'dialog')
-  assert.ok(dialog.querySelector('input').hasAttribute('data-prts-floating-input'))
+  assert.equal(dialog.querySelector('input').hasAttribute('data-prts-floating-input'), false)
   assert.ok(dialog.querySelector('._deleteAction_runtime').hasAttribute('data-prts-floating-danger'))
   assert.ok(dialog.parentElement.hasAttribute('data-prts-floating-scrim'))
   assert.equal(document.querySelector('[data-settings-page]').hasAttribute('data-prts-floating-glass'), false)
@@ -48,6 +48,33 @@ test('classifies body portals while leaving embedded application dialogs alone',
   assert.equal(document.querySelector('[data-prts-floating-glass]'), null)
   assert.equal(document.querySelector('[data-prts-floating-item]'), null)
   assert.equal(document.querySelector('[data-prts-floating-scrim]'), null)
+})
+
+test('restores the settings shell inside the host document portal', async () => {
+  const dom = new JSDOM('<body><div data-document-portal data-plugin="@deepseek-ai/dsh-client-ui-settings-general"></div></body>')
+  const { document } = dom.window
+  const adapter = createFloatingGlassAdapter({ document, window: dom.window })
+  adapter.start()
+  const portal = document.querySelector('[data-document-portal]')
+  portal.innerHTML = [
+    '<div role="presentation"><section role="dialog" aria-modal="true" data-shortcut-modal="settings" style="border-radius:18px;box-shadow:0 4px 8px #000">',
+    '<div><span data-slot="settings.header"></span></div>',
+    '<nav><div><button aria-current="true">P.R.T.S.</button></div></nav>',
+    '<div><button data-slot="settings.close"></button></div>',
+    '<div><div><section data-slot="settings.section"><input></section></div></div>',
+    '</section></div>',
+  ].join('')
+  await flush(dom.window)
+  const shell = portal.querySelector('[data-shortcut-modal="settings"]')
+  assert.equal(shell.dataset.prtsFloatingGlass, 'dialog')
+  assert.equal(shell.dataset.prtsSettingsShell, '')
+  assert.equal(shell.querySelectorAll('[data-prts-settings-jacket]').length, 1)
+  assert.equal(shell.querySelector('input').hasAttribute('data-prts-floating-input'), false)
+  portal.remove()
+  await flush(dom.window)
+  assert.equal(shell.hasAttribute('data-prts-settings-shell'), false)
+  adapter.dispose()
+  dom.window.close()
 })
 
 test('native material shells keep menu treatment without requiring a menu ARIA role', async () => {
@@ -85,55 +112,19 @@ test('native material shells keep menu treatment without requiring a menu ARIA r
   dom.window.close()
 })
 
-test('native wrapped inputs keep their own layout while standalone popup inputs remain themed', async () => {
-  const dom = new JSDOM('<body><div role="menu"><span class="_wrap_fixture_1"><input class="_input_fixture_25" role="searchbox"></span><span class="custom-wrap"><input class="_input_fixture_25"></span><input aria-label="Standalone"></div></body>', { pretendToBeVisual: true })
+test('popup form controls keep their original markup when the dialog is classified', () => {
+  const dom = new JSDOM('<div role="dialog" aria-modal="true"><form><input><span><input role="searchbox"></span><input type="checkbox"><input type="radio"><textarea></textarea><select></select><div contenteditable="true"></div></form></div>')
   const { document } = dom.window
+  const form = document.querySelector('form')
+  const markup = form.innerHTML
   const adapter = createFloatingGlassAdapter({ document, window: dom.window })
   try {
     adapter.start()
-    const menu = document.querySelector('[role="menu"]')
-    const search = menu.querySelector('[role="searchbox"]')
-    const wrapper = search.parentElement
-    assert.equal(search.hasAttribute('data-prts-floating-input'), false)
-    assert.ok(menu.querySelector('.custom-wrap input').hasAttribute('data-prts-floating-input'))
-    assert.ok(menu.querySelector('[aria-label="Standalone"]').hasAttribute('data-prts-floating-input'))
-    menu.append(search)
-    await flush(dom.window)
-    assert.ok(search.hasAttribute('data-prts-floating-input'))
-    wrapper.append(search)
-    await flush(dom.window)
-    assert.equal(search.hasAttribute('data-prts-floating-input'), false)
-    adapter.dispose()
-    assert.equal(document.querySelector('[data-prts-floating-input], [data-prts-floating-glass]'), null)
-  } finally {
-    adapter.dispose()
-    dom.window.close()
-  }
-})
-
-test('popup checkboxes and radios retain native geometry while text fields remain themed', async () => {
-  const dom = new JSDOM('<body><div role="dialog" aria-modal="true"><label><input type="checkbox">风险确认</label><input type="radio"><input type="text"></div></body>', { pretendToBeVisual: true })
-  const { document } = dom.window
-  const adapter = createFloatingGlassAdapter({ document, window: dom.window })
-  try {
-    adapter.start()
-    const checkbox = document.querySelector('[type="checkbox"]')
-    const radio = document.querySelector('[type="radio"]')
-    const text = document.querySelector('[type="text"]')
-    assert.equal(checkbox.hasAttribute('data-prts-floating-input'), false)
-    assert.equal(radio.hasAttribute('data-prts-floating-input'), false)
-    assert.equal(text.hasAttribute('data-prts-floating-input'), true)
-    text.type = 'checkbox'
-    await flush(dom.window)
-    assert.equal(text.hasAttribute('data-prts-floating-input'), false)
-    text.type = 'text'
-    await flush(dom.window)
-    assert.equal(text.hasAttribute('data-prts-floating-input'), true)
-    assert.equal(checkbox.checked, false)
+    assert.equal(form.parentElement.dataset.prtsFloatingGlass, 'dialog')
+    assert.equal(form.innerHTML, markup)
+    const checkbox = form.querySelector('[type="checkbox"]')
     checkbox.click()
     assert.equal(checkbox.checked, true)
-    adapter.dispose()
-    assert.equal(document.querySelector('[data-prts-floating-input]'), null)
   } finally {
     adapter.dispose()
     dom.window.close()
@@ -160,7 +151,7 @@ for (const slot of ['settings.section', 'settings.plugins.tab']) {
     section.append(popup)
     await flush(dom.window)
     assert.equal(popup.dataset.prtsFloatingGlass, 'dialog')
-    assert.ok(popup.querySelector('input').hasAttribute('data-prts-floating-input'))
+    assert.equal(popup.querySelector('input').hasAttribute('data-prts-floating-input'), false)
     assert.ok(popup.querySelector('.host_deleteAction').hasAttribute('data-prts-floating-danger'))
     assert.ok(popup.querySelector('[role="menuitem"]').hasAttribute('data-prts-floating-item'))
 
@@ -183,7 +174,7 @@ test('reclassifies controls moved between dialog forms and embedded settings pag
   const section = dialog.querySelector('[data-slot]')
   const adapter = createFloatingGlassAdapter({ document, window: dom.window })
   adapter.start()
-  assert.ok(input.hasAttribute('data-prts-floating-input'))
+  assert.equal(input.hasAttribute('data-prts-floating-input'), false)
   assert.ok(button.hasAttribute('data-prts-floating-danger'))
   section.append(input, button)
   await flush(dom.window)
@@ -191,7 +182,7 @@ test('reclassifies controls moved between dialog forms and embedded settings pag
   assert.equal(button.hasAttribute('data-prts-floating-danger'), false)
   dialog.append(input, button)
   await flush(dom.window)
-  assert.ok(input.hasAttribute('data-prts-floating-input'))
+  assert.equal(input.hasAttribute('data-prts-floating-input'), false)
   assert.ok(button.hasAttribute('data-prts-floating-danger'))
   adapter.dispose()
   dom.window.close()
@@ -285,13 +276,19 @@ test('classifies dynamic menu contents, submenus and changing danger states', as
   assert.equal(submenu.dataset.prtsFloatingGlass, 'menu')
   assert.ok(submenu.hasAttribute('data-prts-floating-nested'))
   assert.ok(submenu.querySelector('button').hasAttribute('data-prts-floating-item'))
-  assert.ok(submenu.querySelector('input').hasAttribute('data-prts-floating-input'))
+  assert.equal(submenu.querySelector('input').hasAttribute('data-prts-floating-input'), false)
   item.removeAttribute('data-danger')
   await flush(dom.window)
   assert.equal(item.hasAttribute('data-prts-floating-danger'), false)
   item.className = 'host_danger_runtime'
   await flush(dom.window)
   assert.ok(item.hasAttribute('data-prts-floating-danger'))
+  item.className = 'host_danger extra-class'
+  await flush(dom.window)
+  assert.ok(item.hasAttribute('data-prts-floating-danger'))
+  item.className = 'host_dangerous extra-class'
+  await flush(dom.window)
+  assert.equal(item.hasAttribute('data-prts-floating-danger'), false)
   item.setAttribute('role', 'presentation')
   item.className = ''
   await flush(dom.window)
@@ -370,7 +367,7 @@ test('classifies initially hidden popups when shown and dynamic dialog inputs', 
   await flush(dom.window)
   assert.equal(menu.dataset.prtsFloatingGlass, 'menu')
   assert.equal(dialog.dataset.prtsFloatingGlass, 'dialog')
-  assert.ok(dialog.querySelector('input').hasAttribute('data-prts-floating-input'))
+  assert.equal(dialog.querySelector('input').hasAttribute('data-prts-floating-input'), false)
   assert.ok(dialog.querySelector('button').hasAttribute('data-prts-floating-danger'))
   adapter.dispose()
   dom.window.close()

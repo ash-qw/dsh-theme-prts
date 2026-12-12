@@ -5,7 +5,7 @@ function isToBottomButton(node) {
     && [...(node.classList ?? [])].some(token => token.endsWith('_toBottom'))
 }
 
-export function createToBottomAdapter({ document, window }) {
+export function createToBottomAdapter({ document, window, root }) {
   let observer
   let operation
   const owned = new Set()
@@ -62,7 +62,7 @@ export function createToBottomAdapter({ document, window }) {
   return {
     start() {
       if (!document) return
-      operation = document.querySelector('[data-prts-region="operation"]')
+      operation = root ?? document.querySelector('[data-prts-region="operation"]')
       if (!operation) return
       collectButtons(operation)
       scan()

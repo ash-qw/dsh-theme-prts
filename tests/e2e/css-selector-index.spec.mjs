@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { indexCssSelectors } from '../../scripts/css-selector-index.mjs'
 
-const styleNames = ['prts', 'stabilization', 'refinement', 'theme-settings-workbench', 'facility-vector', 'startup-sequence', 'custom-background', 'cursor']
+const styleNames = ['prts', 'stabilization', 'refinement', 'theme-settings-workbench', 'facility-vector', 'session-preview', 'startup-sequence', 'custom-background', 'cursor']
 const sources = await Promise.all(styleNames.map(name => readFile(new URL(`../../src/styles/${name}.css`, import.meta.url), 'utf8')))
 const glass = await readFile(new URL('../../src/vendor/react-bits/GlassSurface.css', import.meta.url), 'utf8')
 const themeCss = [...sources, `[data-prts-composer-glass-surface] { ${glass} }`].join('\n')

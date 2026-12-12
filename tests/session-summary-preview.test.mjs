@@ -25,7 +25,7 @@ test('hover acquires only one session and releases the stream on exit',async()=>
   const {dom,panel}=fixture();let retained=0,released=0,listener,snapshot=chat(['hello'])
   const source={getSnapshot:()=>snapshot,subscribe:fn=>{listener=fn;return()=>{listener=undefined}}}
   const preview=createSessionSummaryPreview({document:dom.window.document,window:dom.window,
-    getSessions:()=>({retain:(id)=>{assert.equal(id,'test');retained++;return{ready:Promise.resolve({sessionId:id}),release:()=>released++}}}),
+    getSessions:()=>({retain:(id, options)=>{assert.equal(id,'test');assert.deepEqual(options,{source:'prtsSummaryPreview',facets:{conversation:true}});retained++;return{ready:Promise.resolve({sessionId:id}),release:()=>released++}}}),
     getUiConversation:()=>({binding:()=>({target:name=>{assert.equal(name,'chat');return source}})})})
   preview.show('test',panel,'test')
   preview.stop();await wait(dom.window)
@@ -173,6 +173,32 @@ test('unrelated status notifications and streaming updates do not rewrite the pr
   status.running=false;notifyStatus()
   assert.equal(panel.getAttribute('data-prts-preview-state'),'done')
   observer.disconnect();preview.stop();dom.window.close()
+})
+
+test('preview distinguishes a failed unread completion from a successful one', async () => {
+  const { dom, panel } = fixture()
+  const status = { running: false, completionUnread: true, completionFailed: false }
+  let notify
+  const source = { getSnapshot: () => chat(['已保留的答复']), subscribe: () => () => {} }
+  const preview = createSessionSummaryPreview({
+    document: dom.window.document, window: dom.window,
+    sessions: { retain: () => ({ ready: Promise.resolve({}), release() {} }) },
+    getUiConversation: () => ({ binding: () => ({ target: () => source }) }),
+    getSessionStatus: () => ({ getSnapshot: () => new Map([['test', status]]), subscribe(fn) { notify = fn; return () => {} } }),
+  })
+  try {
+    preview.show('test', panel, 'test')
+    await wait(dom.window)
+    assert.equal(panel.getAttribute('data-prts-preview-state'), 'done')
+    status.completionFailed = true
+    notify()
+    assert.equal(panel.getAttribute('data-prts-preview-state'), 'error')
+    assert.match(panel.getAttribute('aria-label'), /执行失败 · 未查看/)
+    assert.match(panel.textContent, /已保留的答复/)
+  } finally {
+    preview.stop()
+    dom.window.close()
+  }
 })
 
 test('brief hover gaps reuse one live binding and expiry releases it',async()=>{

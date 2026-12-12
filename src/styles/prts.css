@@ -115,9 +115,9 @@ html[data-dsh-prts][data-prts-glass="off"] {
   --prts-active-glass-filter: none;
 }
 
+html[data-dsh-prts] [data-prts-shell] *,
 html[data-dsh-prts] :is(
   [data-prts-shell],
-  [data-prts-shell] *,
   [data-prts-particle-layer],
   [data-prts-ambient-layer],
   [data-prts-facility-face],
@@ -126,9 +126,9 @@ html[data-dsh-prts] :is(
   [data-prts-conversation-control],
   [data-prts-to-bottom]
 ),
+html[data-dsh-prts] [data-prts-shell] *::before,
 html[data-dsh-prts] :is(
   [data-prts-shell],
-  [data-prts-shell] *,
   [data-prts-particle-layer],
   [data-prts-ambient-layer],
   [data-prts-facility-face],
@@ -137,9 +137,9 @@ html[data-dsh-prts] :is(
   [data-prts-conversation-control],
   [data-prts-to-bottom]
 )::before,
+html[data-dsh-prts] [data-prts-shell] *::after,
 html[data-dsh-prts] :is(
   [data-prts-shell],
-  [data-prts-shell] *,
   [data-prts-particle-layer],
   [data-prts-ambient-layer],
   [data-prts-facility-face],
@@ -150,6 +150,13 @@ html[data-dsh-prts] :is(
 )::after {
   box-sizing: border-box;
 }
+
+/* Shared palette and visibility for the conversation and sidebar. */
+html[data-dsh-prts] [hidden] { display: none !important; }
+html[data-dsh-prts] { --prts-corner-color: var(--prts-corner-color-dark, #f0c800); }
+html[data-dsh-prts][data-prts-scheme="light"] { --prts-corner-color: var(--prts-corner-color-light, #f0c800); }
+html[data-dsh-prts] { --prts-workspace-spine-color: var(--prts-workspace-spine-color-dark, #33ccff); --prts-session-spine-color: var(--prts-session-spine-color-dark, #5e6a70); --prts-current-session-spine-color: var(--prts-current-session-spine-color-dark, #ffcc00); }
+html[data-dsh-prts][data-prts-scheme="light"] { --prts-workspace-spine-color: var(--prts-workspace-spine-color-light, #33ccff); --prts-session-spine-color: var(--prts-session-spine-color-light, #65727a); --prts-current-session-spine-color: var(--prts-current-session-spine-color-light, #ffcc00); }
 
 html[data-dsh-prts] body {
   --dsw-alias-bg-base: var(--prts-canvas);
@@ -201,7 +208,7 @@ html[data-dsh-prts] [data-prts-theme-settings] button {
 }
 
 /* Focus decoration belongs to theme controls, not host or third-party pages. */
-html[data-dsh-prts] :is([data-prts-shell], [data-prts-theme-settings], [data-prts-plugin-settings]) :focus-visible {
+html[data-dsh-prts] :is([data-prts-shell], [data-prts-theme-settings], [data-prts-plugin-settings]) :focus-visible:not(input, textarea, select, [contenteditable="true"]) {
   outline: 2px solid var(--prts-yellow) !important;
   outline-offset: 2px !important;
 }
@@ -294,7 +301,8 @@ html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher] {
   z-index: 121;
   top: 50%;
   left: 0;
-  width: 12px;
+  --prts-launcher-peek: 12px;
+  width: 40px;
   height: 96px;
   display: grid;
   place-items: center;
@@ -308,34 +316,47 @@ html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher] {
   color: var(--prts-yellow);
   font: 700 8px/1 var(--prts-mono);
   letter-spacing: .08em;
-  transform: translateY(-50%);
-  transition: width 140ms var(--prts-ease-snap), opacity 120ms ease, background-color 120ms ease;
+  /* Slide the full tab through the viewport edge; only its visible strip receives hits. */
+  transform: translate3d(calc(var(--prts-launcher-peek) - 100%), -50%, 0);
+  transition: transform 230ms cubic-bezier(.32, .08, .24, 1), opacity 180ms ease;
   cursor: pointer;
 }
 
 html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher] > span {
   opacity: 0;
   writing-mode: vertical-rl;
-  transition: opacity 100ms ease;
+  transition: opacity 160ms ease;
 }
 
-html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:is(:hover, :focus-visible) {
-  width: 40px;
+html[data-dsh-prts] [data-prts-rail-gesture-cue] { display: none; }
+
+html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:is(:focus-visible, [data-prts-rail-gesture-active]) {
+  transform: translate3d(0, -50%, 0);
   opacity: 1;
-  background: var(--prts-rail);
 }
 
-html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:is(:hover, :focus-visible) > span {
+html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:focus-visible > span {
   opacity: 1;
 }
+
+@media (any-hover: hover) {
+  html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:hover {
+    transform: translate3d(0, -50%, 0);
+    opacity: 1;
+  }
+  html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:hover > span { opacity: 1; }
+}
+
+html[data-dsh-prts][data-prts-motion="reduced"] [data-prts-rail-launcher],
+html[data-dsh-prts][data-prts-motion="reduced"] [data-prts-rail-launcher] > span { transition: none; }
 
 @media (hover: none), (pointer: coarse) {
   html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher] {
-    top: 50%; width: 24px; height: 88px; opacity: .58;
-    transform: translateY(-50%); touch-action: none;
+    --prts-launcher-peek: 24px;
+    height: 88px;
+    opacity: .58;
+    touch-action: none;
   }
-  html[data-dsh-prts] [data-prts-rail-launcher] > span { opacity: 0; }
-  html[data-dsh-prts] [data-prts-rail-launcher][data-prts-rail-gesture-active] { width: 40px; opacity: 1; }
   html[data-dsh-prts] [data-prts-rail-gesture-cue] {
     position: absolute; inset: calc(27px + var(--prts-rail-gesture-progress, 0px)) 10px auto auto;
     display: block; opacity: 0; font: 700 14px/8px sans-serif;
@@ -1616,7 +1637,6 @@ html[data-dsh-prts] [data-prts-glass-control="preset"] {
   color: var(--prts-ink) !important;
 }
 
-html[data-dsh-prts] [data-menu-material][class*="_7KE1Ra_menu"],
 html[data-dsh-prts] [data-prts-glass-menu],
 html[data-dsh-prts] [data-prts-floating-glass="menu"],
 html[data-dsh-prts] [data-prts-floating-glass="listbox"],
@@ -1630,7 +1650,7 @@ html[data-dsh-prts] [data-prts-floating-glass="popover"] {
   -webkit-backdrop-filter: var(--prts-active-glass-filter);
 }
 
-html[data-dsh-prts] :is([data-prts-floating-glass]:not([data-prts-floating-glass="dialog"]), [data-prts-glass-menu]) > [aria-hidden="true"][class*="_material_"] {
+html[data-dsh-prts] [data-menu-material]:is([data-prts-floating-glass]:not([data-prts-floating-glass="dialog"]), [data-prts-glass-menu]) > div:first-child[aria-hidden="true"]:empty {
   background: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -1652,7 +1672,6 @@ html[data-dsh-prts] [data-prts-floating-glass="dialog"] {
   -webkit-backdrop-filter: none;
 }
 
-html[data-dsh-prts] [data-menu-material][class*="_7KE1Ra_menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]),
 html[data-dsh-prts] [data-prts-floating-item] {
   min-height: 38px;
   border-radius: var(--prts-radius-control) !important;
@@ -1663,13 +1682,6 @@ html[data-dsh-prts] [data-prts-floating-item] {
    aria-controls or composer markers. Keep generic fallback styling separate. */
 html[data-dsh-prts] [data-prts-floating-item]:not([data-menu-material] *, [data-prts-glass-menu] *, [data-slot="conversation.input.overlay"] *):is(:hover, [data-highlighted]) {
   background: var(--prts-panel-muted) !important;
-}
-
-html[data-dsh-prts] [data-prts-floating-input] {
-  min-height: 44px;
-  border: 1px solid var(--prts-line) !important;
-  background: var(--prts-panel) !important;
-  color: var(--prts-ink) !important;
 }
 
 html[data-dsh-prts] :is(
@@ -1726,6 +1738,13 @@ html[data-dsh-prts-settings] .prts-plugin-settings__safe {
   background: color-mix(in srgb, #df5750 8%, transparent);
   color: inherit;
   font-size: 12px;
+}
+
+html[data-dsh-prts-settings] .prts-plugin-settings__status {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 html[data-dsh-prts-settings] .prts-plugin-settings__list {
@@ -1916,39 +1935,39 @@ html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [d
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html[data-dsh-prts] [data-prts-shell] *,
   html[data-dsh-prts] :is(
-  [data-prts-shell],
-  [data-prts-shell] *,
-  [data-prts-particle-layer],
-  [data-prts-ambient-layer],
-  [data-prts-facility-face],
-  [data-composer-card],
-  [data-prts-composer-fallback],
-  [data-prts-conversation-control],
-  [data-prts-to-bottom]
-),
+    [data-prts-shell],
+    [data-prts-particle-layer],
+    [data-prts-ambient-layer],
+    [data-prts-facility-face],
+    [data-composer-card],
+    [data-prts-composer-fallback],
+    [data-prts-conversation-control],
+    [data-prts-to-bottom]
+  ),
+  html[data-dsh-prts] [data-prts-shell] *::before,
   html[data-dsh-prts] :is(
-  [data-prts-shell],
-  [data-prts-shell] *,
-  [data-prts-particle-layer],
-  [data-prts-ambient-layer],
-  [data-prts-facility-face],
-  [data-composer-card],
-  [data-prts-composer-fallback],
-  [data-prts-conversation-control],
-  [data-prts-to-bottom]
-)::before,
+    [data-prts-shell],
+    [data-prts-particle-layer],
+    [data-prts-ambient-layer],
+    [data-prts-facility-face],
+    [data-composer-card],
+    [data-prts-composer-fallback],
+    [data-prts-conversation-control],
+    [data-prts-to-bottom]
+  )::before,
+  html[data-dsh-prts] [data-prts-shell] *::after,
   html[data-dsh-prts] :is(
-  [data-prts-shell],
-  [data-prts-shell] *,
-  [data-prts-particle-layer],
-  [data-prts-ambient-layer],
-  [data-prts-facility-face],
-  [data-composer-card],
-  [data-prts-composer-fallback],
-  [data-prts-conversation-control],
-  [data-prts-to-bottom]
-)::after {
+    [data-prts-shell],
+    [data-prts-particle-layer],
+    [data-prts-ambient-layer],
+    [data-prts-facility-face],
+    [data-composer-card],
+    [data-prts-composer-fallback],
+    [data-prts-conversation-control],
+    [data-prts-to-bottom]
+  )::after {
     scroll-behavior: auto !important;
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
@@ -1970,7 +1989,7 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] {
   & [data-message-role="user"]::before { left: auto; right: -10px; transform: scaleX(-1); }
 }
 
-/* The upstream component replaces only the composer's two background plates. */
+/* Replace the composer's background plates with a single frosted surface. */
 html[data-dsh-prts] :is([data-composer-card], [data-prts-composer-fallback])[data-prts-composer-glass-active]::before,
 html[data-dsh-prts] :is([data-composer-card], [data-prts-composer-fallback])[data-prts-composer-glass-active]::after {
   content: none;
@@ -1996,27 +2015,18 @@ html[data-dsh-prts][data-prts-composer-enhanced] {
 html[data-dsh-prts][data-prts-composer-enhanced][data-prts-scheme="light"] {
   --prts-composer-menu-tint: rgba(244, 249, 251, .85);
 }
-html[data-dsh-prts][data-prts-composer-enhanced] :is(
-  [data-prts-glass-menu],
-  [data-menu-material][class*="_7KE1Ra_menu"]
-) {
+html[data-dsh-prts][data-prts-composer-enhanced] [data-prts-glass-menu]:not([data-prts-floating-nested]) {
   background: var(--prts-composer-menu-tint) !important;
   backdrop-filter: var(--prts-composer-menu-filter) !important;
   -webkit-backdrop-filter: var(--prts-composer-menu-filter) !important;
 }
 /* Reuse the host material plate when present; do not stack two blur filters. */
-html[data-dsh-prts][data-prts-composer-enhanced] :is(
-  [data-prts-glass-menu],
-  [data-menu-material][class*="_7KE1Ra_menu"]
-):has(> [aria-hidden="true"][class*="_material_"]) {
+html[data-dsh-prts][data-prts-composer-enhanced] [data-prts-glass-menu][data-menu-material]:not([data-prts-floating-nested]):has(> div:first-child[aria-hidden="true"]:empty) {
   background: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html[data-dsh-prts][data-prts-composer-enhanced] :is(
-  [data-prts-glass-menu],
-  [data-menu-material][class*="_7KE1Ra_menu"]
-) > [aria-hidden="true"][class*="_material_"] {
+html[data-dsh-prts][data-prts-composer-enhanced] [data-prts-glass-menu][data-menu-material]:not([data-prts-floating-nested]) > div:first-child[aria-hidden="true"]:empty {
   background: var(--prts-composer-menu-tint) !important;
   backdrop-filter: var(--prts-composer-menu-filter) !important;
   -webkit-backdrop-filter: var(--prts-composer-menu-filter) !important;
@@ -2028,15 +2038,14 @@ html[data-dsh-prts][data-prts-composer-enhanced] [data-prts-glass-menu] [data-pr
   box-shadow: none !important;
 }
 
-/* The live CSS outline owns geometry; asynchronously decoded artwork only refracts. */
+/* The CSS outline follows the composer through layout changes. */
 html[data-dsh-prts] [data-prts-composer-glass-active] > [data-prts-composer-glass-surface] > .glass-surface {
-  mask: none !important;
-  -webkit-mask: none !important;
-  opacity: 1 !important;
+  width: 100%;
+  height: 100%;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(5px) saturate(1);
+  backdrop-filter: blur(5px) saturate(1);
   clip-path: polygon(19px 16px, calc(50% - 42px) 16px, calc(50% - 37px) 21px, calc(50% + 37px) 21px, calc(50% + 42px) 16px, calc(100% - 19px) 16px, calc(100% - 16px) 19px, calc(100% - 16px) calc(100% - 19px), calc(100% - 19px) calc(100% - 16px), 19px calc(100% - 16px), 16px calc(100% - 19px), 16px 19px);
-}
-html[data-dsh-prts] [data-prts-composer-glass-active] :is(.glass-surface__line, .glass-surface__glow) {
-  display: none;
 }
 html[data-dsh-prts] :is([data-composer-card], [data-prts-composer-fallback])[data-prts-composer-glass-active]::before {
   content: "";

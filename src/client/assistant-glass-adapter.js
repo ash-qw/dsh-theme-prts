@@ -126,7 +126,7 @@ function containsAvatarRows(node) {
     || [...node.querySelectorAll(AVATAR_ROW_SELECTOR)].some(relevant)
 }
 
-export function createAssistantGlassAdapter({ document, window, avatarImage = '' }) {
+export function createAssistantGlassAdapter({ document, window, avatarImage = '', root }) {
   let observer
   let observationRoot
   let groupAvatars = true
@@ -277,7 +277,7 @@ export function createAssistantGlassAdapter({ document, window, avatarImage = ''
   }
 
   function processStep(step) {
-    if (!step?.isConnected || !step.matches?.(STEP_SELECTOR)
+    if (!step?.isConnected || !observationRoot?.contains(step) || !step.matches?.(STEP_SELECTOR)
       || step.getAttribute('data-chat-group-part') === 'reasoning') {
       releaseStep(step)
       return
@@ -413,7 +413,7 @@ export function createAssistantGlassAdapter({ document, window, avatarImage = ''
         refreshAvatars()
       }
       mountAvatarImage()
-      observationRoot = document.querySelector('[data-prts-region="operation"]')
+      observationRoot = root ?? document.querySelector('[data-prts-region="operation"]')
         ?? document.querySelector('[data-slot="main.conversation"], [data-slot="conversation"]')
       if (!observationRoot) return
       if (observer) return

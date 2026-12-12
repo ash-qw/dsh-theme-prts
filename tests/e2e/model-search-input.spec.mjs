@@ -17,9 +17,9 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 390]) for (co
     await page.addStyleTag({ content: `
       #fixture-model-portal { position:fixed;top:200px;left:30px;width:230px;z-index:2147483100; }
       .fixture-model-search-row { position:relative; }
-      ._wrap_model_1 { display:flex;align-items:center;min-width:0;height:auto;padding:5px 7px;border:0 solid transparent;border-radius:8px;background:transparent; }
-      ._wrap_model_1.fixture-with-query { padding-right:34px; }
-      ._input_model_25 { flex:1;min-width:0;width:100%;padding:0;border:none;outline:none;background:transparent;color:inherit;font:12px/normal Arial; }
+      .fixture_wrap { display:flex;align-items:center;min-width:0;height:auto;padding:5px 7px;border:0 solid transparent;border-radius:8px;background:transparent; }
+      .fixture_wrap.fixture-with-query { padding-right:34px; }
+      .fixture_input { flex:1;min-width:0;width:100%;padding:0;border:none;outline:none;background:transparent;color:inherit;font:12px/normal Arial; }
       .fixture-model-clear { position:absolute;top:50%;right:4px;transform:translateY(-50%);width:24px;height:24px;padding:0;border:0;background:transparent; }
     ` })
     await page.evaluate(() => {
@@ -32,7 +32,7 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 390]) for (co
         const portal = document.createElement('div')
         portal.id = 'fixture-model-portal'
         portal.setAttribute('role', 'presentation')
-        portal.innerHTML = '<div id="fixture-model-menu" role="group" data-menu-material><div role="menu"><div class="fixture-model-search-row"><span class="_wrap_model_1"><input class="_input_model_25" type="text" role="searchbox" aria-label="Search models" aria-controls="fixture-model-list" placeholder="Search models…"></span></div><div id="fixture-model-list"></div></div></div>'
+        portal.innerHTML = '<div id="fixture-model-menu" role="group" data-model-menu data-menu-material><div class="fixture-model-search-row"><span class="fixture_wrap picker_search"><input class="fixture_input" type="text" role="searchbox" aria-label="Search models" aria-controls="fixture-model-list" placeholder="Search models…"></span></div><div id="fixture-model-list" role="menu"></div></div>'
         const input = portal.querySelector('input')
         const wrapper = input.parentElement
         const searchRow = wrapper.parentElement
@@ -81,7 +81,7 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 390]) for (co
     })
     await page.locator('#fixture-model-trigger').click()
     const input = page.getByRole('searchbox', { name: 'Search models', exact: true })
-    await expect(page.locator('#fixture-model-portal [role="menu"]')).toHaveAttribute('data-prts-floating-glass', 'menu')
+    await expect(page.locator('#fixture-model-menu')).toHaveAttribute('data-prts-floating-glass', 'menu')
     await expect(input).not.toHaveAttribute('data-prts-floating-input')
     const compareGeometry = async () => {
       const geometry = await input.evaluate(node => {

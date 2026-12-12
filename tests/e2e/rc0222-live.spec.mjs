@@ -157,7 +157,7 @@ test('supported 0.2.2 host loads the current client and authenticated theme serv
       expect(response.status()).toBe(200)
       expect(response.headers()['content-type']).toContain('application/json')
       expect((await response.json()).revision).toEqual(expect.any(Number))
-      expect((await anonymous.get(url)).status()).toBe(401)
+      expect((await anonymous.get(url)).status()).toBe(boot.version === '0.2.3-alpha.3' ? 403 : 401)
     }
   } finally {
     await anonymous.dispose()

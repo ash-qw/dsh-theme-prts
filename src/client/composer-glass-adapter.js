@@ -60,7 +60,7 @@ function syncMarkers(owned, next, attribute) {
   }
 }
 
-export function createComposerGlassAdapter({ document, window }) {
+export function createComposerGlassAdapter({ document, window, root }) {
   let observer
   let scanFrame
   const ownedSignals = new Set()
@@ -120,6 +120,8 @@ export function createComposerGlassAdapter({ document, window }) {
   }
 
   function scan() {
+    const scope = root ?? document
+    const inScope = node => root || !node.closest('[data-sidebar-chat]')
     for (const signal of ownedSignals) {
       if (signal.isConnected && signal.parentElement?.matches('[data-composer-card]')) continue
       signal.remove()
@@ -132,10 +134,12 @@ export function createComposerGlassAdapter({ document, window }) {
       const anchor = popup.style.getPropertyValue('position-anchor').trim()
       if (anchor) popups.set(anchor, popups.has(anchor) ? null : popup)
     }
-    for (const overlay of document.querySelectorAll('[data-slot="conversation.input.overlay"]')) {
+    for (const overlay of scope.querySelectorAll('[data-slot="conversation.input.overlay"]')) {
+      if (!inScope(overlay)) continue
       for (const popup of overlay.querySelectorAll(POPUP_SELECTOR)) markPopup(popup, 'action', menus)
     }
-    for (const composer of document.querySelectorAll('[data-composer-card]')) {
+    for (const composer of scope.querySelectorAll('[data-composer-card]')) {
+      if (!inScope(composer)) continue
       ensureSignal(composer)
       for (const menu of composer.querySelectorAll(POPUP_SELECTOR)) markPopup(menu, 'action', menus)
       for (const trigger of composer.querySelectorAll(TRIGGER_SELECTOR)) {
@@ -147,11 +151,12 @@ export function createComposerGlassAdapter({ document, window }) {
         markPopup(menu, kind, menus)
       }
     }
-    for (const trigger of document.querySelectorAll(PRESET_TRIGGER_SELECTOR)) {
+    for (const trigger of scope.querySelectorAll(PRESET_TRIGGER_SELECTOR)) {
+      if (!inScope(trigger)) continue
       controls.set(trigger, 'preset')
       if (trigger.getAttribute('aria-expanded') === 'true') markPopup(linkedMenu(document, trigger, popups), 'preset', menus)
     }
-    for (const trigger of document.querySelectorAll(SYSTEM_TRIGGER_SELECTOR)) {
+    for (const trigger of scope.querySelectorAll(SYSTEM_TRIGGER_SELECTOR)) {
       if (trigger.getAttribute('aria-expanded') === 'true') markPopup(linkedMenu(document, trigger, popups), 'system', menus)
     }
     syncMarkers(ownedControls, controls, CONTROL_ATTRIBUTE)
@@ -164,7 +169,7 @@ export function createComposerGlassAdapter({ document, window }) {
       scan()
       const Observer = window?.MutationObserver
       if (!Observer) return
-      const observationRoot = document.querySelector('[data-prts-region="operation"]')
+      const observationRoot = root ?? document.querySelector('[data-prts-region="operation"]')
         ?? document.querySelector('[data-slot="main.conversation"]')
       if (!observationRoot) return
       observer = new Observer(onMutations)

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { SESSION_PIN_STYLES } from '../src/client/preferences.js'
 import { readElectricityPoses } from '../src/assets/session-electricity-motion.js'
 import { createRippleRefractionMap } from './ripple-refraction.mjs'
-import { indexCssSelectors } from './css-selector-index.mjs'
+import { compileThemeCss } from './compile-css.mjs'
 import { applyMenuLettering } from './menu-lettering.mjs'
 import { createExactEmblemMask, createRhodesHeroMask } from './png-alpha.mjs'
 import { PARTICLE_DENSITY_PROFILES, findOrthogonalLayout } from '../src/client/particle-field-adapter.js'
@@ -117,7 +117,13 @@ const cursorCss = (await readFile(resolve(root, 'src/styles/cursor.css'), 'utf8'
   .replaceAll('__PRTS_GRABBING__', await cursorImage('prts-grabbing.png'))
   .replaceAll('__PRTS_NOT_ALLOWED__', await cursorImage('prts-not-allowed.png'))
 const glassSurfaceCss = await readFile(resolve(root, 'src/vendor/react-bits/GlassSurface.css'), 'utf8')
-const cssText = indexCssSelectors(compactCss(`${rawCssText}\n${stabilizationCss}\n${refinementCss}\n${themeSettingsWorkbenchCss}\n${facilityVectorCss}\n${sessionPinRules.join('\n')}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`))
+const cssBeforeWorkbench = await compileThemeCss(`${rawCssText}\n${stabilizationCss}\n${refinementCss}`)
+const workbenchCss = await compileThemeCss(themeSettingsWorkbenchCss)
+const sessionPreviewCss = await compileThemeCss(await readFile(resolve(root, 'src/styles/session-preview.css'), 'utf8'))
+const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss}\n${sessionPinRules.join('\n')}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
+const workbenchCssStart = cssBeforeWorkbench.length + 1
+const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]
 const prtsEmblem = `data:image/png;base64,${prtsEmblemBytes.toString('base64')}`
 const settingsEmblem = 'data:image/png;base64,' + (await sharp(factionEmblemBytes[0]).png().toBuffer()).toString('base64')
 const factionEmblems = factionEmblemDefinitions.map(definition => ({
@@ -179,6 +185,7 @@ const clientModulePaths = [
   'src/client/particle-field-adapter.js',
   'src/client/to-bottom-adapter.js',
   'src/client/conversation-control-adapter.js',
+  'src/client/embedded-conversation-adapter.js',
   'src/client/mission-dispatch-adapter.js',
   'src/client/layout-stability-diagnostics.js',
   'src/client/facility-geometry.js',
@@ -238,15 +245,7 @@ const cursorVendor = await buildVendor({
 })
 const cursorBundle = cursorVendor.outputFiles[0].text + '\nconst createCursorAdapter = PrtsNativeCursor.createCursorAdapter;'
 
-const glassVendor = await buildVendor({
-  entryPoints: [resolve(root, 'src/vendor/react-bits/GlassSurface.jsx')],
-  bundle: true, write: false, format: 'iife', globalName: 'PrtsGlassSurface',
-  external: ['react'], jsx: 'transform', jsxFactory: 'React.createElement',
-  jsxFragment: 'React.Fragment', loader: {'.css': 'empty'},
-  banner: {js: 'const React = require("react");'},
-})
 const glassLicense = await readFile(resolve(root, 'src/vendor/react-bits/LICENSE.md'), 'utf8')
-const glassBundle = '/* React Bits GlassSurface\n' + glassLicense + '\n*/\n' + glassVendor.outputFiles[0].text
 // Store each sampled coordinate in one byte, retaining signed heights in the source table.
 const electricityPoseRows = readElectricityPoses().map(row => {
   if (!row.every(value => Number.isInteger(value) && value >= -4 && value <= 251)) {
@@ -264,6 +263,8 @@ const client = `window.__ModuleLoader__.load({
     var exports = module.exports;
     const PRTS_VERSION = ${JSON.stringify(version)};
     const PRTS_CSS = ${JSON.stringify(cssText)};
+    const PRTS_WORKBENCH_CSS_RANGE = ${JSON.stringify(workbenchCssRange)};
+    const PRTS_SESSION_PREVIEW_CSS = ${JSON.stringify(sessionPreviewCss)};
     const PRTS_ASSETS = Object.freeze({
       cursor: ${JSON.stringify(cursorAssets)},
       emblem: ${JSON.stringify(emblem)},
@@ -274,13 +275,15 @@ const client = `window.__ModuleLoader__.load({
       heroEmblemMask: ${JSON.stringify(heroEmblemMask)}
     });
     ${cursorBundle}
-    ${glassBundle}
+    /* React Bits GlassSurface CSS
+${glassLicense}
+*/
     ${markdownBundle}
     function readElectricityPoses() {
       return ${JSON.stringify(electricityPoseRows.join('.'))}.split('.').map(row => Array.from(atob(row), ch => ch.charCodeAt(0) - 4));
     }
     ${bundledSource}
-    exports.cssText = PRTS_CSS;
+    exports.cssText = PRTS_CSS + ' ' + PRTS_SESSION_PREVIEW_CSS;
     exports.assets = PRTS_ASSETS;
     exports.inject = inject;
     exports.apply = apply;

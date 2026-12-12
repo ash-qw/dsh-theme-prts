@@ -338,6 +338,7 @@ export function createThemeSettingsOverlay({
   backdrop,
   customEmblemStore, avatarStore, backgroundStore, themeTransfer,
   onOpen = () => {},
+  onVisibilityChange = () => {},
   onPreferenceChange = () => {},
   onPreferencePreview = () => {},
   onResetVisual = () => {},
@@ -440,6 +441,7 @@ export function createThemeSettingsOverlay({
     document.documentElement.toggleAttribute('data-prts-settings-open', isOpen)
     panel.setAttribute('aria-hidden', String(!isOpen))
     if (isOpen) {
+      onVisibilityChange(true)
       cornerEditMode = document.documentElement.getAttribute('data-prts-scheme') === 'light' ? 'light' : 'dark'
       spineEditMode = cornerEditMode
       renderState()
@@ -453,6 +455,7 @@ export function createThemeSettingsOverlay({
       avatarEditor.close?.()
       panel.removeAttribute('data-prts-settings-visible')
       hidePanel()
+      onVisibilityChange(false)
       setResetConfirmation(false)
       if (restoreFocus) (trigger.isConnected ? trigger : previousFocus)?.focus?.()
     }
@@ -952,6 +955,7 @@ export function createThemeSettingsOverlay({
       backgroundEditor.dispose()
       isOpen = false
       hidePanel()
+      onVisibilityChange(false)
       if (savedTimer !== undefined) window?.clearTimeout?.(savedTimer)
       if (feedbackTimer !== undefined) window?.clearTimeout?.(feedbackTimer)
       feedbackTarget?.removeAttribute?.('data-prts-setting-feedback')

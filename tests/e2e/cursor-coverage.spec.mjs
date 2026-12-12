@@ -271,6 +271,23 @@ test('link gestures use link frames and resize cursors preserve native dragging 
   expect(await handle.evaluate(e => e.style.cursor)).toBe('ew-resize')
 })
 
+test('known horizontal dividers have the resize cursor before pointer movement', async ({ page }) => {
+  await page.setContent(`<html data-dsh-prts data-prts-cursor="prts"><body>
+    <div data-width-handle="left"><span><span id="chat-hit">Chat</span></span></div>
+    <div class="host_widthHandle" id="legacy-handle"><span id="legacy-hit">Chat</span></div>
+    <div class="host_detailsResizeHandle" id="trajectory-handle"><span id="trajectory-hit">Details</span></div>
+    <div class="dsh-ssh-workbench-resizer"><span><span id="ssh-hit">SSH</span></span></div>
+    <button id="other">Unrelated action</button>
+  </body></html>`)
+  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
+  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
+  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
+  for (const id of ['chat-hit', 'legacy-handle', 'legacy-hit', 'trajectory-handle', 'trajectory-hit', 'ssh-hit']) {
+    await expect(page.locator(`#${id}`)).toHaveCSS('cursor', /data:image\/png.*col-resize$/)
+  }
+  await expect(page.locator('#other')).toHaveCSS('cursor', /data:image\/png.*pointer$/)
+})
+
 test('cursor modes persist through host saves and reloads', async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('prtsFixtureNativeConfig')) {

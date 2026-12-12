@@ -617,9 +617,12 @@ test('preserves slash-command keyboard selection and its native highlight', asyn
     const overlay = document.createElement('div')
     overlay.dataset.slot = 'conversation.input.overlay'
     overlay.innerHTML = `
-      <div role="listbox" aria-label="Fixture commands" aria-activedescendant="fixture-command-0">
-        <button id="fixture-command-0" class="fixture-command-option" type="button" role="option" aria-selected="true">compact</button>
-        <button id="fixture-command-1" class="fixture-command-option" type="button" role="option" aria-selected="false">export</button>
+      <div data-trigger-menu data-menu-material>
+        <div aria-hidden="true"></div>
+        <div role="listbox" aria-label="Fixture commands" aria-activedescendant="fixture-command-0">
+          <button id="fixture-command-0" class="fixture-command-option" type="button" role="option" aria-selected="true">compact</button>
+          <button id="fixture-command-1" class="fixture-command-option" type="button" role="option" aria-selected="false">export</button>
+        </div>
       </div>
     `
     composer.append(overlay)
@@ -635,6 +638,8 @@ test('preserves slash-command keyboard selection and its native highlight', asyn
 
   const input = page.locator('[data-composer-card] textarea, [data-composer-card] [contenteditable="true"]').first()
   const options = page.getByRole('listbox', { name: 'Fixture commands' }).getByRole('option')
+  await expect(page.locator('[data-trigger-menu]')).toHaveAttribute('data-prts-glass-menu', 'action')
+  await expect(options.nth(0)).toHaveCSS('box-shadow', 'none')
   await expect(options.nth(0)).toHaveCSS('background-color', 'rgb(47, 63, 72)')
   await expect(options.nth(1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await input.focus()
@@ -1096,6 +1101,26 @@ test('keeps the composer reachable on phone and at 200 percent zoom', async ({ p
   })
   expect(zoomLayout.operation, JSON.stringify(zoomLayout)).toBeGreaterThanOrEqual(190)
   expect(zoomLayout.composer, JSON.stringify(zoomLayout)).toBeGreaterThanOrEqual(180)
+})
+
+test('workbench rules apply before the settings dialog opens and are inactive when it closes', async ({ page }) => {
+  await setPreferences(page)
+  const stylesheet = page.locator('style[data-plugin-css="dsh-theme-prts/theme-settings-workbench.css"]')
+  const settings = page.locator('[data-prts-theme-settings]')
+  await expect(stylesheet).toHaveAttribute('media', 'not all')
+  await expect(settings).toBeHidden()
+  const firstOpen = await page.evaluate(() => {
+    document.querySelector('[data-prts-rail-brand]').click()
+    const dialog = document.querySelector('[data-prts-theme-settings]')
+    return { open: dialog.open, position: getComputedStyle(dialog).position }
+  })
+  expect(firstOpen).toEqual({ open: true, position: 'fixed' })
+  await expect(stylesheet).toHaveAttribute('media', 'all')
+  await page.locator('[data-prts-theme-settings-close]').click()
+  await expect(stylesheet).toHaveAttribute('media', 'not all')
+  await expect(settings).toBeHidden()
+  await page.locator('[data-prts-rail-brand]').click()
+  await expect(settings).toHaveCSS('position', 'fixed')
 })
 
 test('fully cleans up when disabled and safe mode blocks all visuals', async ({ page }) => {

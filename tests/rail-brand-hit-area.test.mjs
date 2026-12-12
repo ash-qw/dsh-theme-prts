@@ -27,6 +27,6 @@ test('rail and committed client bundle declare window drag exclusion', () => {
 })
 
 test('committed client bundle carries the tall brand rules', () => {
-  assert.match(clientBundle, /\[data-prts-nav-rail\]\{padding-top: 0\}/)
-  assert.match(clientBundle, /\[data-prts-rail-brand\]\{box-sizing: border-box; height: 96px; padding-top: 32px\}/)
+  assert.match(clientBundle, /\[data-prts-nav-rail\]\{padding-top:\s*0\}/)
+  assert.match(clientBundle, /\[data-prts-rail-brand\]\{box-sizing:\s*border-box;\s*height:\s*96px;\s*padding-top:\s*32px\}/)
 })

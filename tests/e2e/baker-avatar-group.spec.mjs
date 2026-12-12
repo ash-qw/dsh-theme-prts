@@ -60,8 +60,8 @@ test('Baker grouping switch persists and restores individual avatars immediately
 })
 
 test('Classic body emblem switch persists and stays independent of Baker',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false,conversationStyle:'native'})))
-  await page.goto('/tests/fixtures/rc2-harness.html')
+  await page.addInitScript(()=>{if(!localStorage.getItem('prtsFixtureNativeConfig'))localStorage.setItem('prtsFixtureNativeConfig',JSON.stringify({value:{enabled:true,bootAnimation:false,conversationStyle:'native'}}))})
+  await page.goto('/tests/fixtures/rc2-harness.html?native-forms')
   await page.locator('[data-prts-rail-brand]').click()
   await page.locator('[data-prts-settings-jump="appearance"]').click()
   const toggle=page.getByRole('switch',{name:'正文徽记',exact:true})
@@ -70,7 +70,11 @@ test('Classic body emblem switch persists and stays independent of Baker',async(
   await expect(canvas).toBeVisible()
   await toggle.click()
   await expect(canvas).toBeHidden()
-  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dsh.ui.prts.v1')).conversationEmblem)).toBe(false)
+  await expect.poll(()=>page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm.getSnapshot().value.conversationEmblem)).toBe(false)
+  await page.reload()
+  await page.locator('[data-prts-rail-brand]').click()
+  await page.locator('[data-prts-settings-jump="appearance"]').click()
+  await expect(toggle).toHaveAttribute('aria-checked','false')
   await page.locator('[data-prts-setting-key="conversationStyle"][data-prts-setting-value="deck-chat"]').click()
   await expect(toggle).toBeHidden()
   await expect(canvas).toBeHidden()

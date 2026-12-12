@@ -25,6 +25,7 @@ The to-do dock uses a rounded thick-glass panel with distinct day/night palettes
 
 ## Compatibility
 
+- The development source also supports DSH `0.3.0-rc.1`. This addition is pending release.
 - **Theme `4.4.0` declares support for DeepSeek Harness `0.2.2-rc.2`, `0.2.2-rc.3`, and `0.2.2-rc.5`.** `engines.dsh` enumerates these three exact versions, excluding `rc.4`, other candidates, and the final release. Check your host version before upgrading. See the [incremental adaptation record](docs/compatibility-audit-2026-11-19.md) for `rc.5` scope and local verification.
 - Verification targets local Web deployments; see the [original compatibility audit](docs/compatibility-audit-2026-11-12.md) for `rc.2` and the [incremental adaptation record](docs/compatibility-audit-2026-11-13.md) for `rc.3`. These are not exhaustive acceptance tests. The official desktop client uses the same theme package, but that version has not received real-device desktop verification; older desktop results are not a guarantee for the new version.
 - For DSH `0.2.2-rc.1`, pin the published `@ash-qw/dsh-theme-prts@3.2.1`. After upgrading DSH to `0.2.2-rc.2`, `0.2.2-rc.3`, or `0.2.2-rc.5`, use theme `4.4.0`. The earlier theme `4.2.0` declares support only for `rc.2` / `rc.3`, and `4.0.0` only for `rc.2`. An old package or permanent compatibility exemption is not a substitute for adaptation.

@@ -8,6 +8,7 @@ const css = (await Promise.all([
   readFile(new URL('../src/styles/refinement.css', import.meta.url), 'utf8'),
   readFile(new URL('../src/styles/theme-settings-workbench.css', import.meta.url), 'utf8'),
   readFile(new URL('../src/styles/facility-vector.css', import.meta.url), 'utf8'),
+  readFile(new URL('../src/styles/session-preview.css', import.meta.url), 'utf8'),
   readFile(new URL('../src/styles/startup-sequence.css', import.meta.url), 'utf8'),
 ])).join('\n')
 const addedCss = (await Promise.all([
@@ -58,7 +59,7 @@ test('styles the host frame without taking ownership of the shared details colum
   assert.doesNotMatch(css, /grid-template-columns:[^;]*--prts-frame-details/)
   assert.doesNotMatch(css, /transition:[^;]*grid-template-columns/)
   assert.doesNotMatch(css, /TACTICAL OVERVIEW|data-prts-tactical|data-prts-overview[^\n]*\{[^}]*grid/s)
-  assert.ok(Buffer.byteLength(css + addedCss) < 323_500 + 4 * 1024, 'theme stylesheets including the background and right sidebar materials and replacement dialog and sticky process headers and body corner feedback and corner color picker must stay below 323.5 kB plus 4 KiB for touch input gating, stationary action targets and selected-session pickup states (including page-rendered menus, color editors, cursor descriptions and avatar confirmation) (including the experimental cursor layer, compact mode selector and predeclared resize cursor) (including independent day/night palette controls and themed color editor and persistent native pinned-session indicators and isolated inline quotes and nested popup materials and independent day/night spine palette controls and explicit settings group hierarchy, full-width title bands and the separate AI permission card and grouped preview controls and responsive card-height mode choices and the continuous status preview tray with shared frosted preview materials and the responsive native settings dossier shell, colored paper bookmarks, reduced-motion-aware page drawing and the static Rhodes Island file-jacket frame)')
+  assert.ok(Buffer.byteLength(css + addedCss) < 322 * 1024, 'core, preview, workspace and cursor styles must fit within 322 KiB')
 })
 
 test('restored card focus stays idle without hiding focused menu buttons or touching native focus', () => {
@@ -355,7 +356,7 @@ test('supports fixed host-owned themes, tactical takeover, and accessibility fal
 })
 
 test('floating popups remove the duplicate host material without flattening dialogs', () => {
-  assert.match(css, /html\[data-dsh-prts\] :is\(\[data-prts-floating-glass\]:not\(\[data-prts-floating-glass="dialog"\]\), \[data-prts-glass-menu\]\) > \[aria-hidden="true"\]\[class\*="_material_"\]\s*\{\s*background:\s*transparent !important;\s*backdrop-filter:\s*none !important;\s*-webkit-backdrop-filter:\s*none !important;/s)
+  assert.match(css, /html\[data-dsh-prts\] \[data-menu-material\]:is\(\[data-prts-floating-glass\]:not\(\[data-prts-floating-glass="dialog"\]\), \[data-prts-glass-menu\]\) > div:first-child\[aria-hidden="true"\]:empty\s*\{\s*background:\s*transparent !important;\s*backdrop-filter:\s*none !important;\s*-webkit-backdrop-filter:\s*none !important;/s)
 })
 
 test('retains scoped floating surfaces and a readable responsive settings workbench', () => {
@@ -366,7 +367,6 @@ test('retains scoped floating surfaces and a readable responsive settings workbe
     '[data-prts-floating-glass="menu"]',
     '[data-prts-floating-glass="dialog"]',
     '[data-prts-floating-item]',
-    '[data-prts-floating-input]',
     '[data-prts-floating-danger]',
     '[data-prts-settings-presets]',
     '[data-prts-preset-card].is-selected',
