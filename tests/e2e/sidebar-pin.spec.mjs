@@ -78,10 +78,10 @@ for (const structure of ['legacy', 'nested', 'touch']) {
   })
 }
 
-test('the pin picker applies each design to pinned cards and remembers the choice', async ({page}) => {
+test('a saved custom pin style uses the host indicator and has no settings entry', async ({page}) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('prtsFixtureNativeConfig')) {
-      localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({revision:1,value:{enabled:true,bootAnimation:false}}))
+      localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({revision:1,value:{enabled:true,bootAnimation:false,preferencesInitialized:true,sessionPinStyle:"harpoon"}}))
     }
   })
   await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
@@ -90,33 +90,11 @@ test('the pin picker applies each design to pinned cards and remembers the choic
   const art = () => face.evaluate(node => getComputedStyle(node, '::before').backgroundImage)
   await row.evaluate(node => node.querySelector('.sessionTime').insertAdjacentHTML('afterend', '<span role="img" aria-label="Pinned"><svg></svg></span>'))
   await expect(row.locator('[data-prts-session-pin]')).toBeVisible()
+  await expect(page.locator('html')).not.toHaveAttribute('data-prts-session-pin-style')
+  await expect(row.getByRole('img', { name: 'Pinned' })).toHaveCSS('opacity', '1')
+  await expect.poll(art).toBe('none')
   await page.locator('[data-prts-rail-brand]').click()
   await page.locator('#prts-tab-flow').click()
-  const picker = page.getByRole('combobox', {name:'置顶样式'})
-  await expect(picker).toHaveText('原有图钉')
-  const artwork = []
-  for (const [style, label] of [['shuriken','白雪 · 折刃手里剑'], ['quarrel','灰喉 · 羽尾短矢'], ['native','原有图钉'], ['harpoon','早露 · 牵索叉钉']]) {
-    await picker.click()
-    await page.getByRole('option', {name:label,exact:true}).click()
-    await expect(page.locator('html')).toHaveAttribute('data-prts-session-pin-style', style)
-    await expect(row.getByRole('img', {name:'Pinned'})).toHaveCSS('opacity', style === 'native' ? '1' : '0')
-    if (style === 'native') await expect.poll(art).toBe('none')
-    else {
-      await expect.poll(art).toContain('data:image/svg+xml')
-      const offset = await face.evaluate(node => {
-        const marker = getComputedStyle(node, '::before')
-        const markerCenter = node.getBoundingClientRect().top + parseFloat(marker.top)
-          + parseFloat(marker.marginTop) + parseFloat(marker.height) / 2
-        const pin = node.parentElement.querySelector('[data-prts-session-pin]').getBoundingClientRect()
-        return markerCenter - (pin.top + pin.height / 2)
-      })
-      expect(Math.abs(offset)).toBeLessThanOrEqual(1)
-      artwork.push(await art())
-    }
-  }
-  expect(new Set(artwork).size).toBe(3)
-  await row.locator('[data-prts-session-pin]').evaluate(pin => pin.remove())
-  await expect.poll(art).toBe('none')
-  await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-prts-session-pin-style', 'harpoon')
+  await expect(page.locator('#prts-page-flow')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '置顶样式' })).toHaveCount(0)
 })

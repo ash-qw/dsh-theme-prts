@@ -12,13 +12,6 @@ export const SESSION_FLOW_SPEED_MAX = 2
 export const SESSION_FLOW_SPEED_STEP = 0.25
 export const SESSION_FLOW_SPEED_DEFAULT = 1
 
-export const SESSION_PIN_STYLES = Object.freeze({
-  native: '原有图钉',
-  shuriken: '白雪 · 折刃手里剑',
-  quarrel: '灰喉 · 羽尾短矢',
-  harpoon: '早露 · 牵索叉钉',
-})
-
 export const SESSION_EFFECT_STYLES = Object.freeze({
   flow: '会话流线',
   electric: '蓝紫电流',
@@ -146,7 +139,8 @@ const MOTIONS = new Set(['system', 'reduced'])
 const PARTICLE_DENSITIES = new Set(['sparse', 'light', 'standard', 'dense', 'ultra'])
 const PRESETS = new Set([...Object.keys(VISUAL_PRESETS), 'custom'])
 const CONVERSATION_STYLES = new Set(['native', 'deck-chat'])
-const SESSION_PIN_STYLE_IDS = new Set(Object.keys(SESSION_PIN_STYLES))
+// Preserve previously saved styles while the custom pin artwork is suspended.
+const SESSION_PIN_STYLE_IDS = new Set(['native', 'shuriken', 'quarrel', 'harpoon'])
 const SESSION_EFFECT_STYLE_IDS = new Set(Object.keys(SESSION_EFFECT_STYLES))
 const SESSION_FLOW_PALETTE_IDS = new Set([...Object.keys(SESSION_FLOW_PALETTES), 'custom'])
 const SESSION_FLOW_COLOR_KEYS = new Set(['sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront'])

@@ -4,7 +4,6 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { SESSION_PIN_STYLES } from '../src/client/preferences.js'
 import { readElectricityPoses } from '../src/assets/session-electricity-motion.js'
 import { createRippleRefractionMap } from './ripple-refraction.mjs'
 import { compileThemeCss } from './compile-css.mjs'
@@ -68,11 +67,6 @@ const [rawCssText, stabilizationCss, refinementCss, themeSettingsWorkbenchCss, f
     readFile(resolve(root, 'src/assets/faction-emblems', file)),
   )),
 ])
-const sessionPinRules = await Promise.all(Object.keys(SESSION_PIN_STYLES).filter(style => style !== 'native').map(async style => {
-  const svg = await readFile(resolve(root, 'src/assets/session-pins', style + '.svg'), 'utf8')
-  const url = 'data:image/svg+xml,' + encodeURIComponent(svg.trim().replace(/\s+/g, ' '))
-  return `html[data-dsh-prts][data-prts-session-pin-style="${style}"] { --prts-session-pin-art: url("${url}"); }`
-}))
 const menuCardCss = applyMenuLettering(rawMenuCardCss)
 const missionDispatchCss = await readFile(resolve(root, 'src/styles/mission-dispatch.css'), 'utf8')
 const engineeringRecordCss = await readFile(resolve(root, 'src/styles/engineering-record.css'), 'utf8')
@@ -120,7 +114,7 @@ const glassSurfaceCss = await readFile(resolve(root, 'src/vendor/react-bits/Glas
 const cssBeforeWorkbench = await compileThemeCss(`${rawCssText}\n${stabilizationCss}\n${refinementCss}`)
 const workbenchCss = await compileThemeCss(themeSettingsWorkbenchCss)
 const sessionPreviewCss = await compileThemeCss(await readFile(resolve(root, 'src/styles/session-preview.css'), 'utf8'))
-const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss}\n${sessionPinRules.join('\n')}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
 const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
 const workbenchCssStart = cssBeforeWorkbench.length + 1
 const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]

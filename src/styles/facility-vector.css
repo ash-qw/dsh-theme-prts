@@ -827,23 +827,6 @@ html[data-dsh-prts] [data-prts-facility-face][data-prts-facility-vector]::after 
   display: none !important;
 }
 
-/* Anchor the artwork to the moving card face and retain the host's accessible pin. */
-html[data-dsh-prts][data-prts-session-pin-style]:not([data-prts-session-pin-style="native"]) [data-prts-session-row]:has([data-prts-session-pin]) > [data-prts-facility-face][data-prts-facility-vector]::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  margin-block: auto;
-  right: 3px;
-  width: 26px;
-  height: 21px;
-  background: var(--prts-session-pin-art) center / contain no-repeat;
-  pointer-events: none;
-}
-
-html[data-dsh-prts][data-prts-session-pin-style]:not([data-prts-session-pin-style="native"]) [data-prts-session-row]:has(> [data-prts-facility-face][data-prts-facility-vector]) [data-prts-session-pin] {
-  opacity: 0;
-}
-
 html[data-dsh-prts] :is(
   [data-prts-workspace-actions],
   [data-prts-session-actions]
