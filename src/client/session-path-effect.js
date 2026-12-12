@@ -1,14 +1,16 @@
-// Both sidebar effects use the same normalized span and peak height.
+// Source width shared by the sidebar effects.
 export const SESSION_EFFECT_WIDTH = 176
 const sessionEffectGroups = new WeakMap()
 
 export function positionSessionPathEffect(lifeline, { start, end, baseline, lift }) {
   const group = sessionEffectGroups.get(lifeline)
   if (!group) return
-  const base = baseline + lift * .65
+  const sand = group.hasAttribute('data-prts-session-resonance')
+  const base = baseline + (sand ? Math.min(lift, baseline * .58) : lift * .65)
   const scaleX = (end - start) / SESSION_EFFECT_WIDTH
-  // One horizontal unit spans four source pixels and one vertical unit spans two.
-  const scaleY = Math.min(scaleX / 2, (base - 2) / 26)
+  // Sand uses the vertical space in the card. The arc follows the reference video's aspect ratio.
+  const availableScaleY = (base - 2) / 26
+  const scaleY = sand ? availableScaleY : Math.min(scaleX / 2, availableScaleY)
   group.setAttribute('transform', `translate(${start} ${base}) scale(${scaleX} ${scaleY})`)
   group.removeAttribute('display')
 }
@@ -32,7 +34,7 @@ export function mountSessionPathEffect(lifeline, geometry, group, paths, frames,
         return
       }
       if (running && animations.length === 0 && typeof paths[0].animate === 'function'
-        && lifeline.ownerDocument.defaultView?.CSS?.supports?.('d', 'path("M 0 0 L 1 1")')) {
+        && (!('d' in frames[0][0]) || lifeline.ownerDocument.defaultView?.CSS?.supports?.('d', 'path("M 0 0 L 1 1")'))) {
         animations = paths.map((path, index) => path.animate(frames[index], {
           duration,
           iterations: Infinity,

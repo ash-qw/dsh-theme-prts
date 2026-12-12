@@ -220,7 +220,7 @@ export function createSessionLifelineAnimator({ document, window }) {
     if (lifeline && factory) {
       cancel()
       pathEffect ??= factory(lifeline, readGeometry(lifeline))
-      pathEffect.sync({ running: rowVisible && !hovered && canAnimate(), reduced: motionReduced(), speed: currentFlowSpeed() })
+      pathEffect.sync({ running: rowVisible && (!hovered || factory === createSessionResonance) && canAnimate(), reduced: motionReduced(), speed: currentFlowSpeed() })
       return
     }
     if (canAnimate()) {

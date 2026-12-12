@@ -211,38 +211,120 @@ test('electric strands interpolate through shape changes and the loop seam', asy
   expect(interpolated).toEqual([true, true, true])
 })
 
-test('resonance lifts separate grains from a resting line and settles before the loop repeats', async ({page}) => {
+test('drum strikes raise a different crest over a moving sand bed and settle back into a fine line', async ({page}) => {
   await mount(page, 'light', 'system')
   await setEffect(page, '蓝紫电流')
   await setEffect(page, '声振粒子')
   await expect(page.locator('[data-prts-session-electricity]')).toHaveCount(0)
-  const grains = page.locator('[data-prts-grain-layer]')
-  await expect(grains).toHaveCount(2)
-  await expect.poll(() => grains.first().evaluate(node => node.getAnimations()[0]?.playState)).toBe('running')
-  const heights = await grains.first().evaluate(node => {
-    const animation = node.getAnimations()[0]
-    animation.pause()
-    const frames = animation.effect.getKeyframes()
-    const duration = animation.effect.getTiming().duration
-    const peaks = []
-    for (let i = 0; i < frames.length; i++) {
-      animation.currentTime = i * duration / (frames.length - 1)
-      peaks.push(-node.getBBox().y)
+  const sand = page.locator('[data-prts-session-resonance]')
+  const flights = sand.locator('[data-prts-sand-flight]')
+  const flightState = () => flights.first().evaluate(node => node.getAnimations()[0]?.playState)
+  await expect.poll(flightState).toBe('running')
+  const row = sand.locator('xpath=ancestor::*[@data-prts-session-row][1]')
+  await row.hover()
+  await expect(row.locator('[data-prts-session-lifeline]')).toHaveCSS('opacity', '0.98')
+  await expect(row.locator('[data-prts-session-pickup]')).toBeHidden()
+  await expect.poll(flightState).toBe('running')
+  await page.mouse.move(900, 800)
+  const sample = await sand.evaluate(node => {
+    const bed = node.querySelector('[data-prts-grain-bed]')
+    const flights = [...node.querySelectorAll('[data-prts-sand-flight]')]
+    const timelines = flights.map(flight => flight.getAnimations()[0])
+    for (const animation of timelines) animation.pause()
+    function profile(time) {
+      for (const animation of timelines) animation.currentTime = time
+      const bands = Array.from({length:8}, () => [])
+      for (const flight of flights) {
+        if (getComputedStyle(flight).visibility === 'hidden') continue
+        const matrix = bed.getScreenCTM().inverse().multiply(flight.getScreenCTM())
+        for (const path of flight.children) {
+          for (const [, x, y] of path.getAttribute('d').matchAll(/M([\d.]+) (-[\d.]+)h/g)) {
+            const point = new DOMPoint(+x, +y).matrixTransform(matrix)
+            if (point.y < 0) bands[Math.floor(point.x / 22)].push(-point.y)
+          }
+        }
+      }
+      return bands.map(band => {
+        band.sort((a, b) => a - b)
+        return { upperQuartile: band[Math.floor(band.length * .75)] ?? 0, top: band.at(-1) ?? 0 }
+      })
     }
-    const transform = node.parentNode.transform.baseVal.consolidate().matrix
-    const peakFraction = Math.max(...peaks) * transform.d / (node.getBBox().width * transform.a)
-    return {start:peaks[0], end:peaks.at(-1), peakFraction, segments:node.getAttribute('d').split('M').length - 1}
+    return {
+      silence: profile(4970), rest: profile(0), end: profile(timelines[0].effect.getTiming().duration - 1),
+      scaleY: bed.getScreenCTM().d,
+      rowHeight: node.closest('[data-prts-session-row]').getBoundingClientRect().height,
+      left: profile(440), middle: profile(1600), right: profile(7900), falling: profile(2110),
+    }
   })
-  expect(heights.start).toBeCloseTo(0)
-  expect(heights.end).toBeCloseTo(0)
-  expect(heights.peakFraction).toBeGreaterThan(.05)
-  expect(heights.peakFraction).toBeLessThan(.08)
-  expect(heights.segments).toBeGreaterThan(20)
+  expect(sample.end).toEqual(sample.rest)
+  expect(sample.silence).toEqual(sample.rest)
+  for (const band of sample.rest) expect(band.top).toBe(0)
+  for (const [strike, impact] of [[sample.left, 1], [sample.middle, 4], [sample.right, 6]]) {
+    const crest = strike[impact].top
+    expect(crest).toBeGreaterThan(12)
+    expect(crest).toBeLessThan(27)
+    for (const [i, band] of strike.entries()) {
+      expect(band.upperQuartile).toBeGreaterThan(1.2)
+      if (Math.abs(i - impact) >= 3) expect(band.top).toBeLessThan(crest * .6)
+    }
+  }
+  expect(sample.middle[4].top * sample.scaleY).toBeGreaterThan(sample.rowHeight * .47)
+  expect(sample.falling[4].top).toBeLessThan(sample.middle[4].top)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow-style', 'resonance')
   await page.emulateMedia({reducedMotion:'reduce'})
-  await expect.poll(() => grains.first().evaluate(node => node.getAnimations().length)).toBe(0)
-  await expect.poll(() => grains.first().evaluate(node => node.getBBox().height)).toBeGreaterThan(0)
+  await expect.poll(() => sand.evaluate(node => node.getAnimations({subtree:true}).length)).toBe(0)
+  await expect(flights.first()).toBeHidden()
+  const bed = sand.locator('[data-prts-grain-bed]')
+  await expect(bed).toBeVisible()
+  expect(await bed.evaluate(node => node.getBBox().height)).toBeLessThan(1)
   await setEffect(page, '会话流线')
-  await expect(grains).toHaveCount(0)
+  await expect(sand).toHaveCount(0)
+})
+
+test('drum strikes overlap without changing an airborne grain’s trajectory', async ({page}) => {
+  await mount(page, 'dark', 'full')
+  await setEffect(page, '声振粒子')
+  const flights = page.locator('[data-prts-sand-flight]')
+  await expect.poll(() => flights.first().evaluate(node => node.getAnimations().length)).toBe(1)
+  const sample = await flights.evaluateAll(nodes => {
+    const bed = nodes[0].closest('[data-prts-session-resonance]').querySelector('[data-prts-grain-bed]')
+    const tracks = nodes.map(node => {
+      const animation = node.getAnimations()[0]
+      animation.pause()
+      const start = animation.effect.getKeyframes().find(frame => frame.visibility === 'visible')
+      const onset = start.offset * animation.effect.getTiming().duration
+      const grains = new Map()
+      for (const path of node.children) {
+        for (const [, x, y] of path.getAttribute('d').matchAll(/M([\d.]+) (-[\d.]+)h/g)) grains.set(x, -Number(y))
+      }
+      return { node, animation, onset, grains }
+    })
+    const first = tracks.find(track => Math.abs(track.onset - 13.48 * 625) < 1)
+    const second = tracks.find(track => Math.abs(track.onset - 13.80 * 625) < 1)
+    const [x, speed] = [...first.grains].sort((a, b) => b[1] - a[1])[0]
+    const elapsedAtNextHit = (second.onset - first.onset) / 1000
+    const flightSeconds = 2 * speed / 200
+    // Sample either side of the next hit, then follow the same grain down to the drumhead.
+    const heights = [elapsedAtNextHit - .02, elapsedAtNextHit + .02, flightSeconds * .7, flightSeconds - .01].map(t => {
+      for (const track of tracks) track.animation.currentTime = first.onset + t * 1000
+      const matrix = bed.getScreenCTM().inverse().multiply(first.node.getScreenCTM())
+      const actual = -new DOMPoint(Number(x), -speed).matrixTransform(matrix).y
+      return { actual, expected:speed * t - 100 * t * t, visible:getComputedStyle(first.node).visibility === 'visible' }
+    })
+    second.animation.currentTime = second.onset + 20
+    return {
+      heights, airborneAtNextHit:flightSeconds > elapsedAtNextHit,
+      doubleLaunched:second.grains.has(x), nextHitVisible:getComputedStyle(second.node).visibility === 'visible' && second.grains.size > 0,
+      relaunchedAfterLanding:tracks.some(track => track.onset > first.onset + flightSeconds * 1000 && track.grains.has(x)),
+    }
+  })
+  expect(sample.airborneAtNextHit).toBe(true)
+  expect(sample.doubleLaunched).toBe(false)
+  expect(sample.nextHitVisible).toBe(true)
+  expect(sample.relaunchedAfterLanding).toBe(true)
+  for (const {actual, expected, visible} of sample.heights) {
+    expect(visible).toBe(true)
+    expect(Math.abs(actual - expected)).toBeLessThan(.05)
+  }
 })
