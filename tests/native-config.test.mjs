@@ -5,7 +5,7 @@ import { DEFAULT_PREFERENCES, CUSTOM_COLOR_MEMORY_KEYS, normalizePreferences } f
 test('native Config declares all preferences as dynamically editable fields',()=>{
   for(const [key,value] of Object.entries(DEFAULT_PREFERENCES)) {
     assert.equal(Config.dict[key].meta.volatile,true,key)
-    assert.equal(Config.dict[key].meta.default,(['sessionFlowStyle','sessionSandPalette','cornerColorLight','cornerCustomColorLight','cornerColorSource'].includes(key)||key.endsWith('SpineColorLight')||CUSTOM_COLOR_MEMORY_KEYS.includes(key))?undefined:value,key)
+    assert.equal(Config.dict[key].meta.default,(['sessionFlowStyle','sessionSandPalette','sessionSandColorLinked','cornerColorLight','cornerCustomColorLight','cornerColorSource'].includes(key)||key.endsWith('SpineColorLight')||CUSTOM_COLOR_MEMORY_KEYS.includes(key))?undefined:value,key)
   }
   assert.equal(Config.dict.preferencesInitialized.meta.volatile,true)
   assert.deepEqual(normalizePreferences(Object.fromEntries(Object.entries(Config({})).map(([key,value])=>[key,value.get()]))),DEFAULT_PREFERENCES)
@@ -46,8 +46,18 @@ test('flow-only release profiles keep their switch and use the new default witho
     const upgraded = normalizePreferences(raw)
     assert.equal(upgraded.sessionFlow, sessionFlow)
     assert.equal(upgraded.sessionFlowStyle, 'resonance')
-    assert.equal(upgraded.sessionSandPalette, 'white')
+    assert.equal(upgraded.sessionSandPalette, 'royal')
     assert.equal(upgraded.sessionFlowPalette, 'amber')
     assert.equal(normalizePreferences({...raw, sessionFlowStyle: 'flow'}).sessionFlowStyle, 'flow')
+  }
+})
+
+test('old daylight sand colors remain independent unless explicitly linked', () => {
+  for (const linked of [undefined, false, true]) {
+    const config = Config({sessionSandPaletteLight: 'custom', sessionSandCustomColorLight: '#1257ab', sessionSandColorLinked: linked})
+    const prefs = normalizePreferences(Object.fromEntries(Object.entries(config).map(([key, field]) => [key, field.get()])))
+    assert.equal(prefs.sessionSandColorLinked, linked === true)
+    assert.equal(prefs.sessionSandPaletteLight, 'custom')
+    assert.equal(prefs.sessionSandCustomColorLight, '#1257ab')
   }
 })

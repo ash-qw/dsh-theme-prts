@@ -283,15 +283,31 @@ test('drum strikes raise a different crest over a moving sand bed and settle bac
     [data-prts-session-resonance], [data-prts-session-resonance] * { visibility: visible !important }
     [data-prts-session-resonance] { background: black !important; color: white !important; opacity: 1 !important }
   `})
-  async function profile(time) {
+  async function pixelsAt(time) {
     await grains.evaluate((node, t) => {
       const animation = node.getAnimations()[0]
       animation.playbackRate = 0
       animation.currentTime = t
     }, time)
-    const {data, info} = await sharp(await sand.screenshot()).removeAlpha().raw().toBuffer({resolveWithObject:true})
+    return sharp(await sand.screenshot()).removeAlpha().raw().toBuffer({resolveWithObject:true})
+  }
+  const resting = await pixelsAt(0)
+  function bedCoverage(fraction) {
+    const { data, info } = resting
+    const x = Math.floor(info.width * fraction)
+    let sum = 0
+    for (let y = 0; y < info.height; y++) sum += data[(y * info.width + x) * info.channels]
+    return sum
+  }
+  for (const edge of [.03, .97]) {
+    expect(bedCoverage(edge)).toBeLessThan(bedCoverage(.5) * .65)
+  }
+  const bed = sand.locator('[data-prts-grain-bed]')
+  await bed.evaluate(node => { node.hidden = true })
+  async function profile(time) {
+    const {data, info} = await pixelsAt(time)
     const peaks = Array(8).fill(0)
-    // Ignore the one-pixel bed, its glow, and the fractional clip edges.
+    // Ignore fractional clip edges when measuring airborne grains.
     for (let y = 1; y < info.height - 2; y++) {
       for (let x = 1; x < info.width - 1; x++) {
         if (data[(y * info.width + x) * info.channels] < 25) continue
@@ -319,6 +335,7 @@ test('drum strikes raise a different crest over a moving sand bed and settle bac
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect.poll(() => sand.evaluate(node => node.getAnimations({subtree:true}).length)).toBe(0)
   await expect(sand.locator('[data-prts-grain-bed]')).toBeVisible()
+  await expect(sand.locator('[data-prts-grain-bed]')).toHaveCSS('height', '3px')
   await setEffect(page, '关闭')
   await expect(sand).toHaveCount(0)
   await page.reload()
@@ -368,11 +385,14 @@ test('sand remembers each scheme’s preset and custom color across reload', asy
   const marks = sand.locator('[data-prts-grain-bed], [data-prts-sand-frames]')
   const inks = () => marks.evaluateAll(paths => [...new Set(paths.map(path => getComputedStyle(path).backgroundColor))])
   await expect(marks).toHaveCount(2)
-  await expect(swatch('白色')).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(inks).toEqual(['rgb(255, 255, 255)'])
+  await expect(swatch('宝蓝色')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(inks).toEqual(['rgb(65, 105, 225)'])
+  const sync = page.locator('[data-prts-sand-sync]')
+  await expect(sync).toBeChecked()
+  await sync.click()
   await expect(swatch('自定义沙粒颜色')).toHaveCSS('--sample', '#ffffff')
   const presets = [
-    ['白色', 'rgb(255, 255, 255)'], ['黑色', 'rgb(0, 0, 0)'],
+    ['宝蓝色', 'rgb(65, 105, 225)'], ['白色', 'rgb(255, 255, 255)'], ['黑色', 'rgb(0, 0, 0)'],
     ['蓝色', 'rgb(59, 130, 246)'], ['绿色', 'rgb(34, 197, 94)'],
     ['黄色', 'rgb(250, 204, 21)'], ['红色', 'rgb(239, 68, 68)'],
   ]
@@ -404,8 +424,8 @@ test('sand remembers each scheme’s preset and custom color across reload', asy
   if (!await page.locator('[data-prts-rail-brand]').isVisible()) await page.locator('[data-prts-rail-launcher]').click()
   await page.locator('[data-prts-scheme-toggle]').click()
   await openEffectSettings(page)
-  await expect(swatch('黑色')).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(inks).toEqual(['rgb(0, 0, 0)'])
+  await expect(swatch('宝蓝色')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(inks).toEqual(['rgb(65, 105, 225)'])
   await expect(picker).toHaveCSS('--sample', '#000000')
   await expect(page.locator('html')).toHaveAttribute('data-prts-scheme', 'light')
   for (const [name, color] of presets) {
@@ -438,13 +458,15 @@ test('sand shares the edited scheme across reload and restores the other palette
   const sync = row.getByRole('switch', {name:'日夜共用'})
   const lightMode = row.getByRole('button', {name:'☀ 日间'})
   const ink = page.locator('[data-prts-grain-bed]')
-  await expect(sync).not.toBeChecked()
+  await expect(sync).toBeChecked()
+  await expect(ink).toHaveCSS('background-color', 'rgb(65, 105, 225)')
+  await sync.click()
   await row.getByRole('button', {name:'蓝色', exact:true}).click()
   await lightMode.click()
   await expect(ink).toHaveCSS('background-color', 'rgb(59, 130, 246)')
   await sync.click()
   await expect(lightMode).toBeHidden()
-  await expect(ink).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  await expect(ink).toHaveCSS('background-color', 'rgb(65, 105, 225)')
   await row.getByRole('button', {name:'绿色', exact:true}).click()
   await page.reload()
   await expect(ink).toHaveCSS('background-color', 'rgb(34, 197, 94)')

@@ -19,7 +19,7 @@ export const inject = ['tools', 'attachments', 'connection', 'webServer']
 // Keep a missing style distinguishable from saved resonance settings when migrating legacy colors.
 export const Config = Schema.object(Object.fromEntries([
   ...Object.entries(DEFAULT_PREFERENCES).map(([key, value]) => [key,
-    (typeof value === 'boolean' ? Schema.boolean() : typeof value === 'number' ? Schema.number() : Schema.string()).default((['sessionFlowStyle', 'sessionSandPalette', 'cornerColorLight', 'cornerCustomColorLight', 'cornerColorSource'].includes(key) || key.endsWith('SpineColorLight') || CUSTOM_COLOR_MEMORY_KEYS.includes(key)) ? undefined : value).volatile(),
+    (typeof value === 'boolean' ? Schema.boolean() : typeof value === 'number' ? Schema.number() : Schema.string()).default((['sessionFlowStyle', 'sessionSandPalette', 'sessionSandColorLinked', 'cornerColorLight', 'cornerCustomColorLight', 'cornerColorSource'].includes(key) || key.endsWith('SpineColorLight') || CUSTOM_COLOR_MEMORY_KEYS.includes(key)) ? undefined : value).volatile(),
   ]),
   ['preferencesInitialized', Schema.boolean().default(false).volatile()],
 ]))

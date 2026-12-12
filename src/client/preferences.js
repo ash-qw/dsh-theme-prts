@@ -27,6 +27,7 @@ export const SESSION_FLOW_PALETTES = Object.freeze({
 
 // Keep the stored preset IDs compatible with existing profiles and theme exports.
 export const SAND_PALETTES = Object.freeze({
+  royal: { label: '宝蓝色', color: '#4169e1' },
   white: { label: '白色', color: '#ffffff' },
   black: { label: '黑色', color: '#000000' },
   violet: { label: '蓝色', color: '#3b82f6' },
@@ -103,10 +104,10 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   sessionPinStyle: 'native',
   sessionGlow: true,
   sessionFlowPalette: 'triad',
-  sessionSandPalette: 'white',
-  sessionSandPaletteLight: 'black',
+  sessionSandPalette: 'royal',
+  sessionSandPaletteLight: 'royal',
   sessionSandCustomColorLight: '#000000',
-  sessionSandColorLinked: false,
+  sessionSandColorLinked: true,
   sessionSandColorSource: 'dark',
   sessionSandCustomColor: '#ffffff',
   sessionFlowColorBack: SESSION_FLOW_PALETTES.triad.back,
@@ -270,8 +271,11 @@ export function normalizePreferences(value) {
     return [customKey, sessionFlowPalette === 'custom' ? customColors[key.slice(16).toLowerCase()] : colorOr(input[customKey], customColors[key.slice(16).toLowerCase()])]
   }))
   // Earlier particle settings shared the flow palette. Keep its central hue when splitting them.
-  const legacySand = input.sessionFlowStyle === 'resonance'
+  const legacySand = input.sessionFlowStyle === 'resonance' && input.sessionSandPalette == null
   const legacySandPalette = legacySand && sessionFlowPalette !== 'triad' ? sessionFlowPalette : DEFAULT_PREFERENCES.sessionSandPalette
+  const sandPaletteLight = enumOr(input.sessionSandPaletteLight, SAND_PALETTE_IDS, DEFAULT_PREFERENCES.sessionSandPaletteLight)
+  // A saved day palette can predate an explicit link setting. Keep that palette visible.
+  const sandLinkedDefault = sandPaletteLight === DEFAULT_PREFERENCES.sessionSandPaletteLight && DEFAULT_PREFERENCES.sessionSandColorLinked
   const normalized = {
     version: 12,
     enabled: booleanOr(input.enabled, DEFAULT_PREFERENCES.enabled),
@@ -321,12 +325,12 @@ export function normalizePreferences(value) {
     sessionFlowStyle: enumOr(input.sessionFlowStyle, SESSION_EFFECT_STYLE_IDS, DEFAULT_PREFERENCES.sessionFlowStyle),
     sessionGlow: booleanOr(input.sessionGlow, DEFAULT_PREFERENCES.sessionGlow),
     sessionFlowPalette,
-    sessionSandPaletteLight: enumOr(input.sessionSandPaletteLight, SAND_PALETTE_IDS, DEFAULT_PREFERENCES.sessionSandPaletteLight),
+    sessionSandPaletteLight: sandPaletteLight,
     sessionSandCustomColorLight: colorOr(input.sessionSandCustomColorLight, DEFAULT_PREFERENCES.sessionSandCustomColorLight),
-    sessionSandColorLinked: booleanOr(input.sessionSandColorLinked, false),
+    sessionSandColorLinked: booleanOr(input.sessionSandColorLinked, sandLinkedDefault),
     sessionSandColorSource: input.sessionSandColorSource === 'light' ? 'light' : 'dark',
     sessionSandPalette: enumOr(input.sessionSandPalette, SAND_PALETTE_IDS, legacySandPalette),
-    sessionSandCustomColor: colorOr(input.sessionSandCustomColor, legacySand && input.sessionSandPalette == null && sessionFlowPalette === 'custom' ? customColors.core : DEFAULT_PREFERENCES.sessionSandCustomColor),
+    sessionSandCustomColor: colorOr(input.sessionSandCustomColor, legacySand && sessionFlowPalette === 'custom' ? customColors.core : DEFAULT_PREFERENCES.sessionSandCustomColor),
     ...rememberedFlowColors,
     sessionFlowColorBack: sessionFlowColors.back,
     sessionFlowColorCore: sessionFlowColors.core,

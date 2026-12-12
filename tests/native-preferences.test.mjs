@@ -280,7 +280,7 @@ test('a stale Host mirror cannot continuously resubmit a missing palette field a
   assert.equal(x.changes.at(-1).status.phase, 'error')
   x.remote({sidebarBlur:10})
   assert.equal(writes, 1)
-  x.remote({sessionSandPalette:'white'})
+  x.remote({sessionSandPalette:DEFAULT_PREFERENCES.sessionSandPalette})
   assert.equal(x.changes.at(-1).status.phase, 'saved')
   assert.equal(writes, 1)
 })
