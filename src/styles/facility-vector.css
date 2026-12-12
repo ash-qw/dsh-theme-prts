@@ -708,19 +708,19 @@ html[data-dsh-prts] [data-prts-session-pickup-indicator] {
 html[data-dsh-prts] [data-prts-session-pickup-bar] {
   transform-box: fill-box;
   transform-origin: center;
-}
 
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(1) { --prts-pickup-duration: 520ms; --prts-pickup-delay: -.12s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(2) { --prts-pickup-duration: 1180ms; --prts-pickup-delay: -.28s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(3) { --prts-pickup-duration: 760ms; --prts-pickup-delay: -.44s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(4) { --prts-pickup-duration: 1420ms; --prts-pickup-delay: -.18s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(5) { --prts-pickup-duration: 640ms; --prts-pickup-delay: -.36s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(6) { --prts-pickup-duration: 980ms; --prts-pickup-delay: -.52s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(7) { --prts-pickup-duration: 480ms; --prts-pickup-delay: -.22s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(8) { --prts-pickup-duration: 1260ms; --prts-pickup-delay: -.46s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(9) { --prts-pickup-duration: 720ms; --prts-pickup-delay: -.14s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(10) { --prts-pickup-duration: 1520ms; --prts-pickup-delay: -.4s; }
-html[data-dsh-prts] [data-prts-session-pickup-bar]:nth-of-type(11) { --prts-pickup-duration: 560ms; --prts-pickup-delay: -.3s; }
+  &:nth-of-type(1) { --prts-pickup-duration: 520ms; --prts-pickup-delay: -.12s; }
+  &:nth-of-type(2) { --prts-pickup-duration: 1180ms; --prts-pickup-delay: -.28s; }
+  &:nth-of-type(3) { --prts-pickup-duration: 760ms; --prts-pickup-delay: -.44s; }
+  &:nth-of-type(4) { --prts-pickup-duration: 1420ms; --prts-pickup-delay: -.18s; }
+  &:nth-of-type(5) { --prts-pickup-duration: 640ms; --prts-pickup-delay: -.36s; }
+  &:nth-of-type(6) { --prts-pickup-duration: 980ms; --prts-pickup-delay: -.52s; }
+  &:nth-of-type(7) { --prts-pickup-duration: 480ms; --prts-pickup-delay: -.22s; }
+  &:nth-of-type(8) { --prts-pickup-duration: 1260ms; --prts-pickup-delay: -.46s; }
+  &:nth-of-type(9) { --prts-pickup-duration: 720ms; --prts-pickup-delay: -.14s; }
+  &:nth-of-type(10) { --prts-pickup-duration: 1520ms; --prts-pickup-delay: -.4s; }
+  &:nth-of-type(11) { --prts-pickup-duration: 560ms; --prts-pickup-delay: -.3s; }
+}
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
   html[data-dsh-prts]:not([data-prts-motion="reduced"]) [data-prts-session-row]:not([data-prts-session-touch]):hover[data-prts-pickup-ready] [data-prts-session-pickup-indicator] {
