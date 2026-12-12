@@ -114,6 +114,7 @@ test('loads and migrates a complete version-one payload without losing independe
     railDefaultHidden: false,
     sessionFlow: true,
     sessionFlowStyle: 'flow',
+    sessionPinStyle: 'native',
     sessionGlow: true,
     sessionFlowPalette: 'triad',
     sessionFlowColorBack: '#f7ddeb',

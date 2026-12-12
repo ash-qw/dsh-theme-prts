@@ -12,9 +12,17 @@ export const SESSION_FLOW_SPEED_MAX = 2
 export const SESSION_FLOW_SPEED_STEP = 0.25
 export const SESSION_FLOW_SPEED_DEFAULT = 1
 
+export const SESSION_PIN_STYLES = Object.freeze({
+  native: '原有图钉',
+  shuriken: '白雪 · 折刃手里剑',
+  quarrel: '灰喉 · 羽尾短矢',
+  harpoon: '早露 · 牵索叉钉',
+})
+
 export const SESSION_EFFECT_STYLES = Object.freeze({
   flow: '会话流线',
   electric: '蓝紫电流',
+  resonance: '声振粒子',
 })
 
 export const SESSION_FLOW_PALETTES = Object.freeze({
@@ -73,6 +81,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
 
   sessionFlow: true,
   sessionFlowStyle: 'flow',
+  sessionPinStyle: 'native',
   sessionGlow: true,
   sessionFlowPalette: 'triad',
   sessionFlowColorBack: SESSION_FLOW_PALETTES.triad.back,
@@ -127,7 +136,7 @@ export const PREFERENCE_GROUPS = Object.freeze({
   material: Object.freeze(['glass', 'composerGlass']),
   accessibility: Object.freeze(['motion', 'bootAnimation', 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
   aiTools: Object.freeze(['aiToolsEnabled']),
-  navigation: Object.freeze(['railDefaultHidden', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
+  navigation: Object.freeze(['sessionPinStyle', 'railDefaultHidden', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
   conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionGlow', 'sessionFlowPalette', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
 })
 
@@ -137,6 +146,7 @@ const MOTIONS = new Set(['system', 'reduced'])
 const PARTICLE_DENSITIES = new Set(['sparse', 'light', 'standard', 'dense', 'ultra'])
 const PRESETS = new Set([...Object.keys(VISUAL_PRESETS), 'custom'])
 const CONVERSATION_STYLES = new Set(['native', 'deck-chat'])
+const SESSION_PIN_STYLE_IDS = new Set(Object.keys(SESSION_PIN_STYLES))
 const SESSION_EFFECT_STYLE_IDS = new Set(Object.keys(SESSION_EFFECT_STYLES))
 const SESSION_FLOW_PALETTE_IDS = new Set([...Object.keys(SESSION_FLOW_PALETTES), 'custom'])
 const SESSION_FLOW_COLOR_KEYS = new Set(['sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront'])
@@ -278,6 +288,7 @@ export function normalizePreferences(value) {
     particlePattern: 'orthogonal',
     railDefaultHidden: booleanOr(input.railDefaultHidden, DEFAULT_PREFERENCES.railDefaultHidden),
     sessionFlow: booleanOr(input.sessionFlow, DEFAULT_PREFERENCES.sessionFlow),
+    sessionPinStyle: enumOr(input.sessionPinStyle, SESSION_PIN_STYLE_IDS, DEFAULT_PREFERENCES.sessionPinStyle),
     sessionFlowStyle: enumOr(input.sessionFlowStyle, SESSION_EFFECT_STYLE_IDS, DEFAULT_PREFERENCES.sessionFlowStyle),
     sessionGlow: booleanOr(input.sessionGlow, DEFAULT_PREFERENCES.sessionGlow),
     sessionFlowPalette,

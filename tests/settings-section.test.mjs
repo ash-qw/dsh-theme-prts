@@ -382,7 +382,7 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   const document = dom.window.document
   assert.equal(document.querySelector('[data-prts-theme-settings]').tagName, 'DIALOG')
   assert.equal(document.querySelectorAll('[data-prts-preset-card]').length, 0)
-  assert.equal(document.querySelectorAll('[data-prts-settings-group]').length, 16)
+  assert.equal(document.querySelectorAll('[data-prts-settings-group]').length, 17)
   assert.ok(document.querySelector('[data-prts-settings-common]'))
   assert.equal(document.querySelector('[data-prts-settings-diagnostic]'), null)
   assert.equal(document.querySelectorAll('[data-prts-option-sample="texture"]').length, 0)
@@ -403,7 +403,7 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   assert.equal(document.querySelectorAll('[data-prts-setting-switch="railDefaultHidden"]').length, 1)
   assert.deepEqual(
     [...document.querySelector('select[data-prts-session-effect]').options].map(option => [option.value, option.textContent]),
-    [['off', '关闭'], ['flow', '会话流线'], ['electric', '蓝紫电流']],
+    [['off', '关闭'], ['flow', '会话流线'], ['electric', '蓝紫电流'], ['resonance', '声振粒子']],
   )
   assert.equal(document.querySelector('[data-prts-setting-switch="sessionGlow"]').getAttribute('role'), 'switch')
   assert.equal(document.querySelector('[data-prts-setting-row="sessionGlow"] [data-prts-setting-note]').textContent,

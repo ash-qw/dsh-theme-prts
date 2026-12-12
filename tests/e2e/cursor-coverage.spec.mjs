@@ -331,7 +331,7 @@ test('the effect dropdown retains flow details for the selected mode', async ({ 
     await expect(page.locator(`[data-prts-setting-row="${key}"]`)).toBeHidden()
   }
   await flow.press('ArrowDown')
-  await expect(page.getByRole('listbox', { name: '动效样式' }).getByRole('option')).toHaveText(['关闭', '会话流线', '蓝紫电流'])
+  await expect(page.getByRole('listbox', { name: '动效样式' }).getByRole('option')).toHaveText(['关闭', '会话流线', '蓝紫电流', '声振粒子'])
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(flow).toHaveText('会话流线')

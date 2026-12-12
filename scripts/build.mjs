@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { SESSION_PIN_STYLES } from '../src/client/preferences.js'
 import { readElectricityPoses } from '../src/assets/session-electricity-motion.js'
 import { createRippleRefractionMap } from './ripple-refraction.mjs'
 import { indexCssSelectors } from './css-selector-index.mjs'
@@ -67,6 +68,11 @@ const [rawCssText, stabilizationCss, refinementCss, themeSettingsWorkbenchCss, f
     readFile(resolve(root, 'src/assets/faction-emblems', file)),
   )),
 ])
+const sessionPinRules = await Promise.all(Object.keys(SESSION_PIN_STYLES).filter(style => style !== 'native').map(async style => {
+  const svg = await readFile(resolve(root, 'src/assets/session-pins', style + '.svg'), 'utf8')
+  const url = 'data:image/svg+xml,' + encodeURIComponent(svg.trim().replace(/\s+/g, ' '))
+  return `html[data-dsh-prts][data-prts-session-pin-style="${style}"] { --prts-session-pin-art: url("${url}"); }`
+}))
 const menuCardCss = applyMenuLettering(rawMenuCardCss)
 const missionDispatchCss = await readFile(resolve(root, 'src/styles/mission-dispatch.css'), 'utf8')
 const engineeringRecordCss = await readFile(resolve(root, 'src/styles/engineering-record.css'), 'utf8')
@@ -111,7 +117,7 @@ const cursorCss = (await readFile(resolve(root, 'src/styles/cursor.css'), 'utf8'
   .replaceAll('__PRTS_GRABBING__', await cursorImage('prts-grabbing.png'))
   .replaceAll('__PRTS_NOT_ALLOWED__', await cursorImage('prts-not-allowed.png'))
 const glassSurfaceCss = await readFile(resolve(root, 'src/vendor/react-bits/GlassSurface.css'), 'utf8')
-const cssText = indexCssSelectors(compactCss(`${rawCssText}\n${stabilizationCss}\n${refinementCss}\n${themeSettingsWorkbenchCss}\n${facilityVectorCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`))
+const cssText = indexCssSelectors(compactCss(`${rawCssText}\n${stabilizationCss}\n${refinementCss}\n${themeSettingsWorkbenchCss}\n${facilityVectorCss}\n${sessionPinRules.join('\n')}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`))
 const prtsEmblem = `data:image/png;base64,${prtsEmblemBytes.toString('base64')}`
 const settingsEmblem = 'data:image/png;base64,' + (await sharp(factionEmblemBytes[0]).png().toBuffer()).toString('base64')
 const factionEmblems = factionEmblemDefinitions.map(definition => ({
@@ -176,6 +182,8 @@ const clientModulePaths = [
   'src/client/mission-dispatch-adapter.js',
   'src/client/layout-stability-diagnostics.js',
   'src/client/facility-geometry.js',
+  'src/client/session-path-effect.js',
+  'src/client/session-resonance.js',
   'src/client/session-electricity.js',
   'src/client/session-lifeline.js',
   'src/client/facility-vector.js',

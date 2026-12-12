@@ -15,6 +15,7 @@ const ROOT_ATTRIBUTES = [
   'data-prts-particle-pattern',
   'data-prts-session-flow',
   'data-prts-session-flow-style',
+  'data-prts-session-pin-style',
   'data-prts-session-glow',
   'data-prts-session-flow-palette',
   'data-prts-session-flow-speed',
@@ -771,6 +772,7 @@ export function createThemeController({ document, window, cssText, service, curs
       root.dataset.prtsParticlePattern = 'orthogonal'
       root.dataset.prtsSessionFlow = preferences.sessionFlow ? 'on' : 'off'
       root.dataset.prtsSessionFlowStyle = preferences.sessionFlowStyle
+      root.dataset.prtsSessionPinStyle = preferences.sessionPinStyle
       root.dataset.prtsSessionGlow = preferences.sessionGlow ? 'on' : 'off'
       root.dataset.prtsSessionFlowPalette = preferences.sessionFlowPalette
       root.dataset.prtsSessionFlowSpeed = String(preferences.sessionFlowSpeed)

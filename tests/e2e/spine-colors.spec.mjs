@@ -125,7 +125,7 @@ test('sidebar cards group height, spine colors and flow; reset affects both pale
   await mount(page, { sessionFlow: false, cornerColor: '#abcdef', workspaceSpineColor: '#123456', workspaceSpineColorLight: '#654321', sessionSpineColor: '#ffffff', sessionSpineColorLight: '#000000', currentSessionSpineColor: '#5ccddb', currentSessionSpineColorLight: '#ccff66', spineColorLinked: true, spineColorSource: 'light' })
   await openColors(page)
   const colors = page.locator('[data-prts-spine-colors]')
-  await expect(page.locator('#prts-page-flow [data-prts-settings-group-title]')).toHaveText(['卡片高度', '卡片侧脊配色', '当前会话动效'])
+  await expect(page.locator('#prts-page-flow [data-prts-settings-group-title]')).toHaveText(['卡片高度', '卡片侧脊配色', '会话置顶标记', '当前会话动效'])
   await expect(colors.locator('[data-prts-spine-swatch]')).toHaveCount(9)
   await expect(colors.getByRole('button', { name: '恢复默认', exact: true })).toHaveCount(1)
   await expect(colors.getByRole('button', { name: '跟随主题', exact: true })).toHaveCount(0)

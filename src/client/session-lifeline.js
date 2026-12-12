@@ -1,5 +1,11 @@
-import { createSessionElectricity, positionSessionElectricity } from './session-electricity.js'
+import { positionSessionPathEffect } from './session-path-effect.js'
+import { createSessionResonance } from './session-resonance.js'
+import { createSessionElectricity } from './session-electricity.js'
 
+const SESSION_PATH_EFFECTS = new Map([
+  ['electric', createSessionElectricity],
+  ['resonance', createSessionResonance],
+])
 const HOVER_SETTLE = 180
 const STATIC_TIME = 2.4
 const POINT_COUNT = 9
@@ -101,7 +107,7 @@ export function configureSessionLifeline(lifeline, { start, end, baseline, lift 
   lifeline.setAttribute('data-prts-lifeline-end', String(number(end)))
   lifeline.setAttribute('data-prts-lifeline-baseline', String(number(baseline)))
   lifeline.setAttribute('data-prts-lifeline-lift', String(number(lift)))
-  positionSessionElectricity(lifeline, geometry)
+  positionSessionPathEffect(lifeline, geometry)
   filamentNodes(lifeline).forEach((filament, index, filaments) => {
     const strand = filaments.length === 1 ? 0 : index - (filaments.length - 1) / 2
     setFilamentPath(filament, createSessionLifelinePath(geometry, STATIC_TIME, 1, strand))
@@ -129,7 +135,8 @@ export function createSessionLifelineAnimator({ document, window }) {
   let motionObserver
   let visibilityObserver
   let rowVisible = true
-  let electricity
+  let pathEffect
+  let effectFactory
 
   function render() {
     const geometry = readGeometry(lifeline)
@@ -203,16 +210,18 @@ export function createSessionLifelineAnimator({ document, window }) {
   }
 
   function syncMotion() {
-    if (lifeline && document?.documentElement?.dataset?.prtsSessionFlowStyle === 'electric') {
-      cancel()
-      electricity ??= createSessionElectricity(lifeline, readGeometry(lifeline))
-      electricity.sync({ running: rowVisible && !hovered && canAnimate(), reduced: motionReduced(), speed: currentFlowSpeed() })
-      return
+    const factory = SESSION_PATH_EFFECTS.get(document?.documentElement?.dataset?.prtsSessionFlowStyle)
+    if (factory !== effectFactory) {
+      pathEffect?.dispose()
+      pathEffect = undefined
+      effectFactory = factory
+      if (!factory) render()
     }
-    if (electricity) {
-      electricity.dispose()
-      electricity = undefined
-      render()
+    if (lifeline && factory) {
+      cancel()
+      pathEffect ??= factory(lifeline, readGeometry(lifeline))
+      pathEffect.sync({ running: rowVisible && !hovered && canAnimate(), reduced: motionReduced(), speed: currentFlowSpeed() })
+      return
     }
     if (canAnimate()) {
       schedule()
@@ -241,8 +250,8 @@ export function createSessionLifelineAnimator({ document, window }) {
     if (row) visibilityObserver?.unobserve(row)
     row?.removeEventListener?.('pointerenter', onPointerEnter)
     row?.removeEventListener?.('pointerleave', onPointerLeave)
-    electricity?.dispose()
-    electricity = undefined
+    pathEffect?.dispose()
+    pathEffect = undefined
   }
 
   function attachObservers() {
@@ -254,7 +263,7 @@ export function createSessionLifelineAnimator({ document, window }) {
         for (const entry of entries) {
           if (entry.target === row) rowVisible = entry.isIntersecting
         }
-        if (electricity) syncMotion()
+        if (pathEffect) syncMotion()
       })
       if (row) visibilityObserver.observe(row)
     }

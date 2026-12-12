@@ -7,7 +7,7 @@ import { themeTransferMarkup, mountThemeTransfer } from './theme-transfer-panel.
 import { backgroundMarkup, mountBackgroundSettings } from './custom-background.js'
 import { avatarMarkup, mountAvatarSettings } from './custom-avatar.js'
 import { customEmblemMarkup, mountCustomEmblemEditor } from './custom-emblem.js'
-import { DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
+import { DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_PIN_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
 
 const SETTINGS_FOCUSABLE = [
   'button:not([disabled])',
@@ -283,6 +283,14 @@ export function themeSettingsMarkup() {
           <section data-prts-settings-common data-prts-settings-section="flow" role="tabpanel" id="prts-page-flow" aria-labelledby="prts-tab-flow" tabindex="0" hidden>
             ${cardHeightMarkup()}
             ${spineColorMarkup()}
+            <div data-prts-settings-common-grid data-prts-settings-group><h3 data-prts-settings-group-title>会话置顶标记</h3>
+              <label data-prts-setting-row="sessionPinStyle">
+                <span><strong>置顶样式</strong></span>
+                <select data-prts-pin-picker aria-label="置顶样式">
+                  ${Object.entries(SESSION_PIN_STYLES).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
+                </select>
+              </label>
+            </div>
             <div data-prts-settings-common-grid data-prts-settings-group><h3 data-prts-settings-group-title>当前会话动效</h3>
               <label data-prts-setting-row="sessionEffect">
                 <span><strong>动效样式</strong></span>
@@ -647,6 +655,7 @@ export function createThemeSettingsOverlay({
     for (const details of panel.querySelectorAll('[data-prts-preview-details]')) details.hidden = currentPreferences[details.dataset.prtsPreviewDetails] === false
     const previewOptions = panel.querySelector('[data-prts-preview-options]')
     if (previewOptions) previewOptions.hidden = currentPreferences.sessionPreview === false
+    panel.querySelector('[data-prts-pin-picker]').value = currentPreferences.sessionPinStyle ?? DEFAULT_PREFERENCES.sessionPinStyle
     const sessionEffect = currentPreferences.sessionFlow === false ? 'off' : currentPreferences.sessionFlowStyle ?? DEFAULT_PREFERENCES.sessionFlowStyle
     const sessionEffectSelect = panel.querySelector('[data-prts-session-effect]')
     if (sessionEffectSelect) sessionEffectSelect.value = sessionEffect
@@ -871,6 +880,7 @@ export function createThemeSettingsOverlay({
   const commitFromControl = event => {
     const target = event.target
     if (target?.matches?.('[data-prts-cursor-mode]')) { if (event.type === 'change') onPreferenceChange('cursor', target.value); return }
+    if (target?.matches?.('[data-prts-pin-picker]')) { if (event.type === 'change') onPreferenceChange('sessionPinStyle', target.value); return }
     if (target?.matches?.('[data-prts-session-effect]')) { if (event.type === 'change') onPreferenceChange('sessionEffect', target.value); return }
     if (target?.matches?.('[data-prts-corner-color]')) { if (event.type === 'change') onPreferenceChange(cornerCustomKey(), target.value); return }
     if (target?.matches?.('[data-prts-spine-color]')) {

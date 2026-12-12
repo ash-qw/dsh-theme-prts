@@ -1,18 +1,17 @@
 import { readElectricityPoses } from '../assets/session-electricity-motion.js'
+import { mountSessionPathEffect, SESSION_EFFECT_WIDTH } from './session-path-effect.js'
 
-const ELECTRICITY_WIDTH = 176
 const ELECTRICITY_POSE_MS = 110
 // The highlight follows the same geometry as the main arc.
 const ELECTRICITY_LINES = [0, 1, 1]
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
-const electricityGroups = new WeakMap()
 let electricityMotion
 let electricityGradientId = 0
 
 function electricityPaths(pose) {
   const points = [[0, 0]]
   for (let i = 8; i < pose.length; i += 2) points.push([pose[i], -pose[i + 1]])
-  points.push([ELECTRICITY_WIDTH, 0])
+  points.push([SESSION_EFFECT_WIDTH, 0])
 
   function yAt(x) {
     const i = points.findIndex(point => point[0] >= x)
@@ -31,7 +30,7 @@ function electricityPaths(pose) {
 
   const [lc, lr, lh, rc, rr, rh, start, end] = pose
   // A fixed x grid keeps peaks anchored while the browser interpolates heights.
-  const line = Array.from({length:ELECTRICITY_WIDTH + 1}, (_, x) => `${x} ${yAt(x)}`).join(' L ')
+  const line = Array.from({length:SESSION_EFFECT_WIDTH + 1}, (_, x) => `${x} ${yAt(x)}`).join(' L ')
   return [wing(lc, lr, lh) + ' ' + wing(rc, rr, rh), 'M ' + line,
     `polygon(${start}px -32px, ${end}px -32px, ${end}px 8px, ${start}px 8px)`]
 }
@@ -48,17 +47,6 @@ function getElectricityMotion() {
   return electricityMotion
 }
 
-export function positionSessionElectricity(lifeline, { start, end, baseline, lift }) {
-  const group = electricityGroups.get(lifeline)
-  if (!group) return
-  const base = baseline + lift * .65
-  const scaleX = (end - start) / ELECTRICITY_WIDTH
-  // One horizontal unit spans four source pixels and one vertical unit spans two.
-  const scaleY = Math.min(scaleX / 2, (base - 2) / 26)
-  group.setAttribute('transform', `translate(${start} ${base}) scale(${scaleX} ${scaleY})`)
-  group.removeAttribute('display')
-}
-
 export function createSessionElectricity(lifeline, geometry) {
   const document = lifeline.ownerDocument
   const svg = tag => document.createElementNS(SVG_NAMESPACE, tag)
@@ -68,7 +56,7 @@ export function createSessionElectricity(lifeline, geometry) {
   const gradient = svg('linearGradient')
   gradient.id = 'prts-electricity-' + ++electricityGradientId
   gradient.setAttribute('gradientUnits', 'userSpaceOnUse')
-  gradient.setAttribute('x2', ELECTRICITY_WIDTH)
+  gradient.setAttribute('x2', SESSION_EFFECT_WIDTH)
   for (const [offset, color, opacity] of [
     [0, 'back', 0], [.18, 'back', .85], [.53, 'core', 1], [.83, 'core', .85], [1, 'core', 0],
   ]) {
@@ -89,42 +77,5 @@ export function createSessionElectricity(lifeline, geometry) {
     group.append(path)
     return path
   })
-  lifeline.append(group)
-  electricityGroups.set(lifeline, group)
-  if (geometry) positionSessionElectricity(lifeline, geometry)
-
-  let animations = []
-  let playbackRate = 1
-  function cancelAnimations() {
-    for (const animation of animations) animation.cancel()
-    animations = []
-  }
-
-  return {
-    sync({ running, reduced, speed }) {
-      if (reduced) {
-        cancelAnimations()
-        return
-      }
-      if (running && animations.length === 0 && typeof paths[0].animate === 'function'
-        && document.defaultView?.CSS?.supports?.('d', 'path("M 0 0 L 1 1")')) {
-        animations = paths.map((path, index) => path.animate(frames[index], {
-          duration: (frames[index].length - 1) * ELECTRICITY_POSE_MS,
-          iterations: Infinity,
-        }))
-        playbackRate = 1
-      }
-      for (const animation of animations) {
-        if (playbackRate !== speed) animation.updatePlaybackRate(speed)
-        if (running && animation.playState === 'paused') animation.play()
-        if (!running && animation.playState === 'running') animation.pause()
-      }
-      playbackRate = speed
-    },
-    dispose() {
-      cancelAnimations()
-      group.remove()
-      electricityGroups.delete(lifeline)
-    },
-  }
+  return mountSessionPathEffect(lifeline, geometry, group, paths, frames, (frames[0].length - 1) * ELECTRICITY_POSE_MS)
 }

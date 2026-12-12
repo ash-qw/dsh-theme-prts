@@ -210,3 +210,39 @@ test('electric strands interpolate through shape changes and the loop seam', asy
   }))
   expect(interpolated).toEqual([true, true, true])
 })
+
+test('resonance lifts separate grains from a resting line and settles before the loop repeats', async ({page}) => {
+  await mount(page, 'light', 'system')
+  await setEffect(page, '蓝紫电流')
+  await setEffect(page, '声振粒子')
+  await expect(page.locator('[data-prts-session-electricity]')).toHaveCount(0)
+  const grains = page.locator('[data-prts-grain-layer]')
+  await expect(grains).toHaveCount(2)
+  await expect.poll(() => grains.first().evaluate(node => node.getAnimations()[0]?.playState)).toBe('running')
+  const heights = await grains.first().evaluate(node => {
+    const animation = node.getAnimations()[0]
+    animation.pause()
+    const frames = animation.effect.getKeyframes()
+    const duration = animation.effect.getTiming().duration
+    const peaks = []
+    for (let i = 0; i < frames.length; i++) {
+      animation.currentTime = i * duration / (frames.length - 1)
+      peaks.push(-node.getBBox().y)
+    }
+    const transform = node.parentNode.transform.baseVal.consolidate().matrix
+    const peakFraction = Math.max(...peaks) * transform.d / (node.getBBox().width * transform.a)
+    return {start:peaks[0], end:peaks.at(-1), peakFraction, segments:node.getAttribute('d').split('M').length - 1}
+  })
+  expect(heights.start).toBeCloseTo(0)
+  expect(heights.end).toBeCloseTo(0)
+  expect(heights.peakFraction).toBeGreaterThan(.05)
+  expect(heights.peakFraction).toBeLessThan(.08)
+  expect(heights.segments).toBeGreaterThan(20)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow-style', 'resonance')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect.poll(() => grains.first().evaluate(node => node.getAnimations().length)).toBe(0)
+  await expect.poll(() => grains.first().evaluate(node => node.getBBox().height)).toBeGreaterThan(0)
+  await setEffect(page, '会话流线')
+  await expect(grains).toHaveCount(0)
+})
