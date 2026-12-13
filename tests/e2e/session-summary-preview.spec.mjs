@@ -255,21 +255,23 @@ test('withdrawn approval cannot be submitted from its preview',async({page})=>{
   expect(await page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.decisions)).toEqual([])
 })
 
-test('running preview follows reasoning and streaming prose before showing the settled reply',async({page})=>{
+test('running preview shows processing, reasoning and streaming in the same heading',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false})))
   await page.goto('/tests/fixtures/rc7-harness.html')
   await page.locator('[data-prts-session-summary-trigger="ongoing"]').hover()
   await page.locator('[data-prts-session-summary-item="fixture-session"]').hover()
   const reply=page.locator('[data-prts-summary-reply]:not([data-prts-reply-detail]):visible')
+  const heading=reply.locator(':scope > strong')
+  const body=reply.locator('[data-prts-preview-body]')
   await expect(reply).toContainText('当前进度正常')
   await page.evaluate(()=>{
     const r=window.__PRTS_FIXTURE_RUNTIME__
     const old=r.previewChat.getSnapshot()
     r.previewChat.set({...old,order:[...old.order,'new-input'],nodes:new Map([...old.nodes,['new-input',{kind:'user'}]])})
   })
-  await expect(reply).toContainText('正在处理…')
+  await expect(heading).toHaveText('运行中 · 正在处理')
+  await expect(body).toBeHidden()
   await expect(reply).not.toContainText('当前进度正常')
-  const heading=reply.locator(':scope > strong')
   const updateAssistant=(status,blocks)=>page.evaluate(({status,blocks})=>{
     const r=window.__PRTS_FIXTURE_RUNTIME__,old=r.previewChat.getSnapshot()
     const nodes=new Map(old.nodes)
@@ -279,15 +281,17 @@ test('running preview follows reasoning and streaming prose before showing the s
   const reasoning={kind:'reasoning',text:'内部思考内容'}
   await updateAssistant('running',[reasoning])
   await expect(heading).toHaveText('运行中 · 正在思考')
+  await expect(body).toBeHidden()
   await updateAssistant('running',[reasoning,{kind:'text',text:'本轮正在检'}])
   await expect(heading).toHaveText('运行中 · 正在输出')
+  await expect(body).toBeHidden()
   await expect(reply).not.toContainText('本轮正在检')
   await expect(reply).not.toContainText('内部思考内容')
   await updateAssistant('running',[reasoning,{kind:'text',text:'本轮正在检查'},{kind:'tool-call'}])
-  await expect(heading).toHaveText('运行中')
+  await expect(heading).toHaveText('运行中 · 正在处理')
   await updateAssistant('settled',[reasoning,{kind:'text',text:'本轮已开始检查'}])
-  await expect(heading).toHaveText('运行中 · 已完成正文')
-  await expect(reply).toContainText('本轮已开始检查')
+  await expect(body).toContainText('本轮已开始检查')
+  await expect(heading).toHaveText('运行中 · 正在处理')
   await page.evaluate(()=>{
     const r=window.__PRTS_FIXTURE_RUNTIME__
     r.sessionStatus.set(new Map([['fixture-session',{running:false,completionUnread:true}]]))
@@ -1050,7 +1054,7 @@ test('tool preview setting defaults on, persists through host settings and appli
   await page.getByRole('button',{name:'关闭主题设置',exact:true}).click()
   await hoverPreview()
   await expect(page.locator('[data-prts-preview-tool]:visible')).toHaveCount(0)
-  await expect(page.locator('[data-prts-summary-reply]:visible')).toContainText('正在处理…')
+  await expect(page.locator('[data-prts-summary-reply]:visible > strong')).toHaveText('运行中 · 正在处理')
   await page.reload()
   await seedTool()
   await openSettings()
