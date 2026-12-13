@@ -429,7 +429,7 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   )
   assert.equal(document.querySelector('[data-prts-setting-switch="sessionGlow"]').getAttribute('role'), 'switch')
   assert.equal(document.querySelector('[data-prts-setting-row="sessionGlow"] [data-prts-setting-note]').textContent,
-    '为动效添加柔和辉光')
+    '为会话流线添加柔和辉光')
   assert.deepEqual(
     [...document.querySelectorAll('[data-prts-setting-key="sessionFlowPalette"]')]
       .map(node => [node.dataset.prtsSettingValue, node.textContent]),

@@ -649,10 +649,6 @@ html[data-dsh-prts] [data-prts-grain-bed]::before {
     radial-gradient(circle .6px at 3px 1px, currentColor 55%, transparent) 0 .9px / 3.9px 2.1px;
 }
 
-html[data-dsh-prts][data-prts-session-glow="on"] [data-prts-grain-bed] {
-  box-shadow: 0 0 1px currentColor;
-}
-
 html[data-dsh-prts] [data-prts-electricity-strand] {
   fill: none;
   stroke-width: .75;

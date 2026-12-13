@@ -65,7 +65,7 @@ function settingButtons(key, label, options) {
       : key === 'bakerGroupAvatars'
         ? '<small data-prts-setting-note>每轮仅首条可见正文显示头像，折叠后跟随可见正文；关闭后每条回复均显示</small>'
       : key === 'sessionGlow'
-        ? '<small data-prts-setting-note>为动效添加柔和辉光</small>'
+        ? '<small data-prts-setting-note>为会话流线添加柔和辉光</small>'
       : key === 'sessionFlowPalette'
         ? '<small data-prts-setting-note>同时适配日间与夜间模式</small>'
       : ''
@@ -682,8 +682,7 @@ export function createThemeSettingsOverlay({
     for (const key of ['sessionGlow', 'sessionFlowPalette', 'sessionFlowColors', 'sessionFlowSpeed']) {
       const row = panel.querySelector(`[data-prts-setting-row="${key}"]`)
       if (row) row.hidden = sessionEffect === 'off'
-        || (key === 'sessionGlow' && sessionEffect === 'electric')
-        || (key === 'sessionFlowPalette' && sessionEffect !== 'flow')
+        || ((key === 'sessionGlow' || key === 'sessionFlowPalette') && sessionEffect !== 'flow')
         || (key === 'sessionFlowColors' && (sessionEffect !== 'flow' || activeSessionFlowPalette() !== 'custom'))
     }
     const particleDetail = resolveParticleDetail(currentPreferences)
