@@ -295,6 +295,7 @@ test('@facility-vector keeps the status overview and hover list inside the works
   await page.mouse.move(900, 500)
   await expect(popover).toBeHidden()
   await done.hover()
+  await expect(popover).toHaveCSS('opacity', '1')
   await expect(section).toHaveScreenshot('session-status-overview-dark.png')
 })
 

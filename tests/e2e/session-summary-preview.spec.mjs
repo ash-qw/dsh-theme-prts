@@ -618,33 +618,55 @@ for(const next of ['ongoing','question','other']) test(`answer submission with f
   }
 })
 
-test('repeated multi-session list updates preserve untouched row nodes',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false})))
-  await page.goto('/tests/fixtures/rc7-harness.html')
-  await page.evaluate(()=>{
-    const r=window.__PRTS_FIXTURE_RUNTIME__,old=r.sessionList.getSnapshot()
-    const byId={...old.byId}
-    for(let i=0;i<5;i++)byId['task-'+i]={id:'task-'+i,displayTitle:'并行任务 '+i,running:true}
-    r.sessionList.set({...old,byId})
+test.describe('running preview list', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({ version: 12, enabled: true, bootAnimation: false })))
+    await page.goto('/tests/fixtures/rc7-harness.html')
+    await page.evaluate(() => {
+      const { sessionList } = window.__PRTS_FIXTURE_RUNTIME__
+      const previous = sessionList.getSnapshot()
+      const byId = { ...previous.byId }
+      for (let index = 0; index < 6; index++) {
+        const id = `task-${index}`
+        byId[id] = { id, displayTitle: `并行任务 ${index}`, running: true }
+      }
+      sessionList.set({ ...previous, byId })
+    })
+    await page.locator('[data-prts-session-summary-trigger="ongoing"]').hover()
   })
-  await page.locator('[data-prts-session-summary-trigger="ongoing"]').hover()
-  await page.locator('[data-prts-session-summary-item="task-0"]').hover()
-  const first=page.locator('[data-prts-session-summary-item="task-0"]')
-  await first.evaluate(el=>window.__stableRow=el)
-  for(let i=0;i<20;i++) {
-    await page.evaluate(i=>{
-      const r=window.__PRTS_FIXTURE_RUNTIME__,old=r.sessionList.getSnapshot()
-      r.sessionList.set({...old,byId:{...old.byId,'task-4':{...old.byId['task-4'],displayTitle:'进度 '+i}}})
-    },i)
-    await expect(page.locator('[data-prts-session-summary-item="task-4"]')).toContainText('进度 '+i)
-    expect(await first.evaluate(el=>el===window.__stableRow)).toBe(true)
-  }
-  for(let i=0;i<10;i++) {
-    await page.locator(`[data-prts-session-summary-item="task-${i%5}"]`).hover()
-    await page.waitForTimeout(100)
-  }
-  expect(await page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.previewReferences.size)).toBeLessThanOrEqual(5)
-  await page.mouse.click(1200,850)
+
+  test('preserves untouched row nodes across repeated session updates', async ({ page }) => {
+    const first = page.locator('[data-prts-session-summary-item="task-0"]')
+    const changing = page.locator('[data-prts-session-summary-item="task-4"]')
+    await first.hover()
+    const originalRow = await first.elementHandle()
+    for (let index = 0; index < 20; index++) {
+      const title = `进度 ${index}`
+      await page.evaluate(displayTitle => {
+        const { sessionList } = window.__PRTS_FIXTURE_RUNTIME__
+        const previous = sessionList.getSnapshot()
+        const byId = { ...previous.byId, 'task-4': { ...previous.byId['task-4'], displayTitle } }
+        sessionList.set({ ...previous, byId })
+      }, title)
+      await expect(changing).toContainText(title)
+      expect(await first.evaluate((row, original) => row === original, originalRow)).toBe(true)
+    }
+  })
+
+  test('keeps the five most recently previewed sessions', async ({ page }) => {
+    const retainedSessionIds = () => page.evaluate(async () => {
+      const { previewReferences } = window.__PRTS_FIXTURE_RUNTIME__
+      const bindings = await Promise.all([...previewReferences].map(reference => reference.ready))
+      return bindings.map(binding => binding.sessionId)
+    })
+    const visited = []
+    for (let index = 0; index < 6; index++) {
+      const id = `task-${index}`
+      visited.push(id)
+      await page.locator(`[data-prts-session-summary-item="${id}"]`).hover()
+      await expect.poll(retainedSessionIds).toEqual(visited.slice(-5))
+    }
+  })
 })
 
 test('approval displays correlated command and parameters even when details arrive after the editor',async({page})=>{

@@ -4,6 +4,12 @@ import test from 'node:test'
 
 import { createComposerGlassAdapter } from '../src/client/composer-glass-adapter.js'
 
+async function flushComposerScan(window) {
+  // Let the mutation observer queue its scan before waiting for the frame.
+  await Promise.resolve()
+  await new Promise(resolve => window.requestAnimationFrame(resolve))
+}
+
 test('marks only composer model permission and inline menu surfaces', async t => {
   const dom = new JSDOM(`<!doctype html><body>
     <div data-composer-card>
@@ -58,7 +64,7 @@ test('tracks menus added after startup and removes every owned marker', async ()
   const menu = dom.window.document.createElement('div')
   menu.setAttribute('role', 'menu')
   dom.window.document.querySelector('[data-slot="conversation.input.permission"]').appendChild(menu)
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
   assert.equal(menu.dataset.prtsGlassMenu, 'permission')
   assert.ok(dom.window.document.querySelector('[data-prts-composer-signal]'))
   adapter.dispose()
@@ -78,7 +84,7 @@ test('releases the signal owned by a composer after that composer is replaced', 
   const nextComposer = document.createElement('div')
   nextComposer.setAttribute('data-composer-card', '')
   oldComposer.replaceWith(nextComposer)
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
 
   assert.equal(oldComposer.querySelector('[data-prts-composer-signal]'), null)
   assert.ok(nextComposer.querySelector('[data-prts-composer-signal]'))
@@ -121,7 +127,7 @@ test('does not infer a composer from legacy textarea forms even inside a compose
   assert.equal(form.querySelector('[data-prts-composer-signal]'), null)
 
   document.querySelector('#foreign-panel').append(form)
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
 
   assert.equal(form.hasAttribute('data-prts-composer-fallback'), false)
   assert.equal(form.querySelector('[data-prts-composer-signal]'), null)
@@ -227,7 +233,7 @@ test('editing text and unrelated class changes do not rescan composer controls',
     document.querySelector('[data-composer-card]').style.setProperty('--fixture-height', `${iteration}px`)
     document.querySelector('#draft').style.color = iteration % 2 ? 'red' : 'blue'
     document.querySelector('[aria-haspopup]').className = 'button_' + iteration
-    await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+    await flushComposerScan(dom.window)
   }
   assert.equal(scans, 0)
   document.querySelector('[aria-haspopup]').setAttribute('aria-expanded', 'true')
@@ -245,10 +251,10 @@ test('late permission slots with plain native buttons are classified and release
   slot.dataset.slot = 'conversation.input.permission'
   slot.innerHTML = '<button class="arbitrary_build_hash">Permission</button>'
   document.querySelector('[data-composer-card]').append(slot)
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
   assert.equal(slot.querySelector('button').dataset.prtsGlassControl, 'permission')
   slot.remove()
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
   assert.equal(slot.querySelector('button').hasAttribute('data-prts-glass-control'), false)
 })
 
@@ -293,7 +299,7 @@ test('removing the native composer marker releases signals and control ownership
   testContext.after(() => { adapter.dispose(); dom.window.close() })
   adapter.start()
   document.querySelector('[data-composer-card]').removeAttribute('data-composer-card')
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
   assert.equal(document.querySelector('[data-prts-composer-signal]'), null)
   assert.equal(document.querySelector('[data-prts-glass-control]'), null)
 })
@@ -321,7 +327,7 @@ test('settings launcher portals receive the system category without changing the
   assert.equal(trigger.disabled, false)
   assert.equal(document.getElementById('unrelated').hasAttribute('data-prts-glass-menu'), false)
   popup.remove()
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
   assert.equal(popup.hasAttribute('data-prts-glass-menu'), false)
   document.body.append(popup)
   await Promise.resolve()
@@ -363,13 +369,13 @@ test('native portal insertion and anchor style changes update permission ownersh
   await Promise.resolve()
   assert.equal(popup.dataset.prtsGlassMenu, 'permission')
   document.querySelector('#anchor').style.removeProperty('anchor-name')
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
   assert.equal(popup.hasAttribute('data-prts-glass-menu'), false)
   document.querySelector('#anchor').style.setProperty('anchor-name', '--other, --permission')
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
   assert.equal(popup.dataset.prtsGlassMenu, 'permission')
   popup.remove()
-  await new Promise(resolve => dom.window.setTimeout(resolve, 24))
+  await flushComposerScan(dom.window)
   assert.equal(popup.hasAttribute('data-prts-glass-menu'), false)
 })
 
