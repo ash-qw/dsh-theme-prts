@@ -1183,47 +1183,49 @@ html[data-dsh-prts] [data-width-handle]:not([data-dragging]) {
   z-index: 3;
 }
 
-/* Local submission echoes precede the durable user node; style both on first paint. */
-html[data-dsh-prts][data-prts-conversation-style="native"] [data-message-role="user"],
-html[data-dsh-prts][data-prts-conversation-style="native"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) {
-  position: relative;
-  color: var(--prts-ink);
-}
+/* Submission echoes and durable messages share bubble styles; action tooltips use a separate surface. */
+html[data-dsh-prts][data-prts-conversation-style="native"] {
+  & [data-message-role="user"],
+  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) {
+    position: relative;
+    color: var(--prts-ink);
+  }
 
-html[data-dsh-prts][data-prts-conversation-style="native"] [data-message-role="user"],
-html[data-dsh-prts][data-prts-conversation-style="native"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]) {
-  border: 1px solid var(--prts-line-strong) !important;
-  border-left: 4px solid var(--prts-yellow) !important;
-  border-radius: var(--prts-radius-card) !important;
-  background: var(--prts-panel-raised) !important;
-  color: var(--prts-ink) !important;
-  clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
-  box-shadow: none !important;
-}
+  & [data-message-role="user"],
+  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])) {
+    border: 1px solid var(--prts-line-strong) !important;
+    border-left: 4px solid var(--prts-yellow) !important;
+    border-radius: var(--prts-radius-card) !important;
+    background: var(--prts-panel-raised) !important;
+    color: var(--prts-ink) !important;
+    clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
+    box-shadow: none !important;
+  }
 
-html[data-dsh-prts][data-prts-conversation-style="native"] [data-message-role="user"] :is([data-markdown], [class*="markdown" i]),
-html[data-dsh-prts][data-prts-conversation-style="native"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]) :is([data-markdown], [class*="markdown" i]) {
-  background: transparent !important;
-}
+  & [data-message-role="user"] :is([data-markdown], [class*="markdown" i]),
+  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])) :is([data-markdown], [class*="markdown" i]) {
+    background: transparent !important;
+  }
 
-html[data-dsh-prts][data-prts-conversation-style="native"] [data-message-role="user"] :is(pre, table, blockquote),
-html[data-dsh-prts][data-prts-conversation-style="native"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]) :is(pre, table, blockquote) {
-  border: 1px solid var(--prts-line);
-  background: var(--prts-glass-dense);
-}
+  & [data-message-role="user"] :is(pre, table, blockquote),
+  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])) :is(pre, table, blockquote) {
+    border: 1px solid var(--prts-line);
+    background: var(--prts-glass-dense);
+  }
 
-html[data-dsh-prts][data-prts-conversation-style="native"] [data-message-role="user"] :is(pre, code),
-html[data-dsh-prts][data-prts-conversation-style="native"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]) :is(pre, code) {
-  font-family: var(--prts-mono) !important;
-}
+  & [data-message-role="user"] :is(pre, code),
+  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])) :is(pre, code) {
+    font-family: var(--prts-mono) !important;
+  }
 
-html[data-dsh-prts][data-prts-conversation-style="native"] [data-message-role="user"] pre,
-html[data-dsh-prts][data-prts-conversation-style="native"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]) pre {
-  max-width: 100%;
-  overflow: auto;
-  padding: 14px;
-  border-left: 3px solid var(--prts-cyan) !important;
-  color: var(--prts-ink) !important;
+  & [data-message-role="user"] pre,
+  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])) pre {
+    max-width: 100%;
+    overflow: auto;
+    padding: 14px;
+    border-left: 3px solid var(--prts-cyan) !important;
+    color: var(--prts-ink) !important;
+  }
 }
 
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
@@ -1306,7 +1308,7 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role
   font: 500 13px/1 var(--prts-mono);
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]),
+html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])),
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="user"] {
   position: relative;
   --prts-ink: #191c19;
@@ -1380,7 +1382,7 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
   [data-prts-ai-surface],
   [data-message-role="assistant"],
   [data-message-role="user"],
-  :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"])
+  :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))
 ) {
 & :is([data-markdown], [class*="markdown" i]) {
   background: transparent !important;
@@ -1874,7 +1876,7 @@ html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [d
     font-size: 11px;
   }
 
-  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]),
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])),
   html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="user"] {
     padding: 9px 15px !important;
     border-radius: 16px 0 16px 16px !important;
@@ -1979,13 +1981,13 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] {
   & :is([data-prts-ai-surface], [data-message-role="assistant"]) { --prts-bubble-surface: var(--prts-chat-assistant-surface); }
   & [data-prts-ai-surface]::before,
   & [data-message-role="assistant"]::after,
-  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"])::before,
+  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))::before,
   & [data-message-role="user"]::before {
     content: ""; position: absolute; top: 0; left: -10px; width: 10px; height: 18px; pointer-events: none;
     background: var(--prts-bubble-surface, var(--prts-chat-user-surface));
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 18'%3E%3Cpath d='M0 0H10V18Q10 6 0 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
   }
-  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"])::before,
+  & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))::before,
   & [data-message-role="user"]::before { left: auto; right: -10px; transform: scaleX(-1); }
 }
 

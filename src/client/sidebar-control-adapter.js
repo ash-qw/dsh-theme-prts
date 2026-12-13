@@ -1022,11 +1022,19 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         const sessionIndex = String(++sessionOrdinal).padStart(2, '0')
         const controls = resolveRowControls(row, 'session')
         const state = nativeSessionState(row)
-        const spinner = state === 'ongoing' ? row.querySelector('svg[data-state="ongoing"]') : undefined
+        const spinner = state === 'ongoing'
+          ? row.querySelector('svg[data-state="ongoing"], span[data-state="ongoing"][aria-hidden="true"]')
+          : undefined
         if (spinner) {
-          let marker = spinner.querySelector('[data-prts-running-marker]')
+          let marker = spinner.querySelector(':scope > :is([data-prts-running-marker], [data-prts-owned-session-status])')
           if (!marker) {
-            marker = createRunningMarker(document)
+            if (spinner.matches('svg')) {
+              marker = createRunningMarker(document)
+            } else {
+              marker = createSessionStatusSignal(document, 'ongoing')
+              marker.removeAttribute('data-prts-session-summary-signal')
+              marker.setAttribute('data-prts-owned-session-status', '')
+            }
             spinner.append(marker)
           }
           next.add(marker)
@@ -1078,6 +1086,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     for (const node of owned) {
       if (next.has(node)) continue
       if (node.hasAttribute?.('data-prts-running-marker')
+        || node.hasAttribute?.('data-prts-owned-session-status')
         || node.hasAttribute?.('data-prts-owned-projection')
         || node.hasAttribute?.('data-prts-owned-facility')
         || node.hasAttribute?.('data-prts-owned-facility-spine')
@@ -1096,7 +1105,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     preview.stop()
     clearSummaryEffects()
     lifelineAnimator.setTarget(undefined, undefined)
-    for (const node of document?.querySelectorAll?.('[data-prts-running-marker], [data-prts-owned-projection], [data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector], [data-prts-owned-facility-defs]') ?? []) node.remove()
+    for (const node of document?.querySelectorAll?.('[data-prts-running-marker], [data-prts-owned-session-status], [data-prts-owned-projection], [data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector], [data-prts-owned-facility-defs]') ?? []) node.remove()
     for (const node of owned) {
       for (const attribute of OWNED_ATTRIBUTES) node.removeAttribute?.(attribute)
     }

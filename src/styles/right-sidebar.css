@@ -35,7 +35,7 @@ html[data-dsh-prts] [data-sidebar-chat] {
     padding: 10px 16px !important;
     border-radius: 0 16px 16px 16px !important;
   }
-  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-sidebar-chat] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]) {
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-sidebar-chat] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])) {
     padding: 9px 15px !important;
     border-radius: 16px 0 16px 16px !important;
   }

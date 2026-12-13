@@ -39,6 +39,24 @@ export function latestAssistantReply(snapshot) {
   return ''
 }
 
+// A running assistant step can contain reasoning, reply text or tool arguments.
+function assistantOutputPhase(snapshot) {
+  const order = snapshot?.order ?? []
+  const turn = snapshot?.timeline?.turnOrder?.at(-1)
+  for (let i = order.length - 1; i >= 0; i--) {
+    const node = snapshot.nodes?.get?.(order[i])
+    if (node?.kind === 'user' || node?.kind === 'turn-trigger') break
+    // An admitted steering message can appear after the live step in the same turn.
+    if (turn === undefined && node?.kind === 'steering') break
+    if (turn !== undefined && node?.location?.turn?.turn !== turn) continue
+    if (node?.kind !== 'assistant-step' || node.visibility === 'hidden') continue
+    if (node.data?.status !== 'running') break
+    const tail = node.data.blocks?.at(-1)
+    if ((tail?.kind === 'text' || tail?.kind === 'reasoning') && tail.text?.trim()) return tail.kind
+    break
+  }
+}
+
 // Call objects may be mutable on older hosts; compare raw arguments before reuse.
 const toolSummaryCache = new WeakMap()
 function toolSummary(call) {
@@ -392,6 +410,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     }
     schedulePosition()
     const label = panel.querySelector('strong')
+    label.setAttribute('aria-live', 'polite')
     let sessionTitle = panel.querySelector('[data-prts-preview-session-title]')
     if (!sessionTitle) {
       sessionTitle = panel.ownerDocument.createElement('div')
@@ -679,14 +698,14 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         section.append(heading, code)
       }
     }
-    const render = () => {
+    let previousOutputPhase
+    const render = (fromChatUpdate = false) => {
       if (active !== current) return
       if (current.editor) { current.validate?.(); if (pendingNow() === current.editingPending) renderApprovalDetails(current.editingPending); return }
       const status = getSessionStatus?.()?.getSnapshot().get(id)
       const pending = status?.pendingInteraction === current.answeredPending
         ? undefined : status?.pendingInteraction
       const approval = pending?.kind === 'approval'
-      panel.toggleAttribute('data-prts-preview-approval', approval)
       const question = approval || pending?.kind === 'question' || pending?.kind === 'plan-review'
       const failedUnread = status?.completionUnread === true && status.completionFailed === true
       const summaryState = current.group?.getAttribute('data-prts-session-summary-group')
@@ -695,17 +714,33 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         : status?.completionUnread ? failedUnread ? 'error' : 'done'
         : status?.running === false ? 'done' : summaryState || ''
       if (current.state && current.state !== state && !follows(current.state)) return
+
+      const snapshot = source?.getSnapshot()
+      const running = state === 'ongoing'
+      const outputPhase = running ? assistantOutputPhase(snapshot) : undefined
+      const tool = running && getPreviewPreferences?.().previewTools !== false ? latestToolCall(snapshot) : undefined
+      const replies = running && source ? selectReplies(snapshot, replyLimit()) : undefined
+      if (fromChatUpdate && running && current.state === state && outputPhase === previousOutputPhase
+        && replies === historyKeys && JSON.stringify(tool) === previousTool) return
+      previousOutputPhase = outputPhase
       if (current.state && current.state !== state) {
         current.sticky = true
         keep()
       }
       current.state = state
+      panel.toggleAttribute('data-prts-preview-approval', approval)
       panel.setAttribute('data-prts-preview-state', state)
-      label.textContent = approval ? '等待审批 · 仅本次授权'
+      let statusLabel = approval ? '等待审批 · 仅本次授权'
         : question ? '等待你的选择'
-        : state === 'ongoing' ? '运行中 · 已完成正文'
+        : outputPhase === 'text' ? '运行中 · 正在输出'
+        : outputPhase === 'reasoning' ? '运行中 · 正在思考'
+        : running ? tool ? '运行中 · 最新活动' : replies?.length ? '运行中 · 已完成正文' : '运行中'
         : state === 'error' ? '执行失败 · 未查看'
         : state === 'done' ? '已完成 · 最后回复' : '最新 AI 回复'
+      if (failedUnread && state !== 'error') statusLabel += ' · 有失败未读'
+      if (label.textContent !== statusLabel) label.textContent = statusLabel
+      const accessibleLabel = title + '：' + statusLabel
+      if (panel.getAttribute('aria-label') !== accessibleLabel) panel.setAttribute('aria-label', accessibleLabel)
       panel.toggleAttribute('data-prts-preview-question', question)
       if (question) {
         if (!actions.contains(enter)) actions.replaceChildren(enter)
@@ -727,16 +762,11 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         }))
       }
       choices.hidden = !labels.length
-      const tool = state === 'ongoing' && !question && getPreviewPreferences?.().previewTools !== false ? latestToolCall(source?.getSnapshot()) : undefined
       renderTool(tool)
-      if (tool) label.textContent = '运行中 · 最新活动'
-      if (failedUnread && state !== 'error') label.textContent += ' · 有失败未读'
-      panel.setAttribute('aria-label', title + '：' + label.textContent)
-      if (state === 'ongoing' && source) {
-        const replies = selectReplies(source.getSnapshot(), replyLimit())
+      if (replies) {
+        const emptyText = tool || outputPhase ? '' : '正在处理…'
         panel.toggleAttribute('data-prts-preview-empty', !replies.length && !tool)
         if (replies === historyKeys) {
-          const emptyText = tool ? '' : '正在处理…'
           if (!replies.length && body.textContent !== emptyText) body.textContent = emptyText
           return
         }
@@ -755,7 +785,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
           }
         }
         if (!historyKeys.length) body.replaceChildren()
-        if (!replies.length) body.textContent = tool ? '' : '正在处理…'
+        if (!replies.length) body.textContent = emptyText
         for (let index = 0; index < replies.length; index++) {
           const reply = replies[index]
           if (retained.has(reply.key)) continue
@@ -806,7 +836,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       }
       hideDetail()
       historyKeys = []
-      const excerpt = source ? latestAssistantReply(source.getSnapshot()) : ''
+      const excerpt = latestAssistantReply(snapshot)
       panel.toggleAttribute('data-prts-preview-empty', !question && !excerpt)
       const text = question
         ? approval
@@ -851,10 +881,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
           if (active !== current || current.refresh !== undefined) return
           current.refresh = window.requestAnimationFrame(() => {
             current.refresh = undefined
-            if (current.state === 'ongoing' && !current.editor
-              && selectReplies(source.getSnapshot(), replyLimit()) === historyKeys
-              && JSON.stringify(getPreviewPreferences?.().previewTools === false ? undefined : latestToolCall(source.getSnapshot())) === previousTool) return
-            render()
+            render(true)
           })
         })
         render()

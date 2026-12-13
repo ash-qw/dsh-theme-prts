@@ -255,7 +255,7 @@ export function themeSettingsMarkup() {
                 <section data-prts-preview-setting-group>
                   <header><h4 data-prts-settings-subtitle>悬停预览</h4><small>选择哪些状态显示详细浮窗</small></header>
                   <div data-prts-preview-status="ongoing" role="group" aria-label="运行中预览选项">
-                  ${previewSetting('previewOngoing', '运行中预览', '逐轮查看已完成的回复，最新内容置顶', 'ongoing')}
+                  ${previewSetting('previewOngoing', '运行中预览', '查看思考、输出状态及已完成的回复，最新回复置顶', 'ongoing')}
                   <div data-prts-preview-details="previewOngoing">
                   ${previewSetting('previewTools', '显示工具调用', '显示工具进度，悬停查看最新正文之后的调用记录')}
                   <label data-prts-setting-row="previewReplyLimit"><span><strong>回复条数</strong><small data-prts-preview-setting-description>仅保留最新回复</small></span><select data-prts-preview-reply-limit aria-label="最多显示回复"><option value="5">最新 5 条</option><option value="10">最新 10 条</option><option value="0">不限制</option></select></label>

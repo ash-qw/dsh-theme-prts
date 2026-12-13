@@ -946,12 +946,13 @@ test('auxiliary hover announcements do not rescan cards while real status and ro
 })
 
 
-test('running SVG ownership follows status changes and restores native children on disposal', async context => {
-  const dom = new JSDOM('<aside data-prts-region="sessions"><div data-slot="sidebar.workspaces"><div role="treeitem" aria-selected="true" data-row-key="session:running"><span><svg data-state="ongoing"><path data-native-orbit></path></svg></span><span>Session</span></div></div></aside>', { pretendToBeVisual: true })
+for (const tag of ['svg', 'span']) test(`running ${tag} ownership follows status changes and restores native children on disposal`, async context => {
+  const native = tag === 'svg' ? '<path data-native-orbit></path>' : '<span data-native-orbit></span>'
+  const dom = new JSDOM(`<aside data-prts-region="sessions"><div data-slot="sidebar.workspaces"><div role="treeitem" aria-selected="true" data-row-key="session:running"><span><${tag} data-state="ongoing" aria-hidden="true">${native}</${tag}></span><span>Session</span></div></div></aside>`, { pretendToBeVisual: true })
   const { document } = dom.window
   const adapter = createSidebarControlAdapter({ document, window: dom.window })
   context.after(() => { adapter.dispose(); dom.window.close() })
-  const spinner = document.querySelector('svg[data-state]')
+  const spinner = document.querySelector('[data-state]')
   const nativeChild = spinner.querySelector('[data-native-orbit]')
   adapter.start()
   assert.equal(spinner.hasAttribute('data-prts-running-surface'), true)
@@ -962,7 +963,7 @@ test('running SVG ownership follows status changes and restores native children 
   await flush(dom.window)
   assert.equal(spinner.hasAttribute('data-prts-running-surface'), false)
   assert.equal(spinner.querySelector('[data-prts-running-marker]'), null)
-  assert.equal(nativeChild.parentElement, spinner)
+  assert.deepEqual([...spinner.children], [nativeChild])
   spinner.setAttribute('data-state', 'ongoing')
   await flush(dom.window)
   assert.equal(spinner.hasAttribute('data-prts-running-surface'), true)
@@ -970,5 +971,5 @@ test('running SVG ownership follows status changes and restores native children 
   adapter.dispose()
   assert.equal(spinner.hasAttribute('data-prts-running-surface'), false)
   assert.equal(spinner.querySelector('[data-prts-running-marker]'), null)
-  assert.equal(nativeChild.parentElement, spinner)
+  assert.deepEqual([...spinner.children], [nativeChild])
 })
