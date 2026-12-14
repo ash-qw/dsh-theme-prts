@@ -1,6 +1,6 @@
 {
   "name": "@ash-qw/dsh-theme-prts",
-  "version": "4.5.1",
+  "version": "5.0.0",
   "private": false,
   "type": "module",
   "description": "Unofficial Arknights P.R.T.S.-inspired UI theme for DeepSeek Harness Web and the official desktop client",
@@ -53,6 +53,8 @@
     "cordis.patch.yml",
     "README.md",
     "README.en.md",
+    "docs/guide.md",
+    "docs/guide.en.md",
     "CHANGELOG.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
