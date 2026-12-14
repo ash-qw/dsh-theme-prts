@@ -27,11 +27,12 @@ The active session card offers vibrating sand, flow lines, electric arcs, or no 
 
 ## Compatibility
 
-- **Theme `4.5.1` supports DeepSeek Harness `0.3.0-rc.1`, `0.2.2-rc.2`, `0.2.2-rc.3`, and `0.2.2-rc.5`.** Match the theme package to your host version. For `0.2.3-alpha.3`, pin prerelease `4.5.0-next.1`.
-- Verification targets local Web deployments; see the [original compatibility audit](docs/compatibility-audit-2026-11-12.md) for `rc.2` and the [incremental adaptation record](docs/compatibility-audit-2026-11-13.md) for `rc.3`. See the [rc.5 audit](docs/compatibility-audit-2026-11-19.md) for its verification scope. This release was checked on the local `0.3.0-rc.1` Web host. The official desktop client uses the same theme package, but that version has not received real-device desktop verification; older desktop results are not a guarantee for the new version.
-- For DSH `0.2.2-rc.1`, pin the published `@ash-qw/dsh-theme-prts@3.2.1`. After upgrading DSH to `0.2.2-rc.2`, `0.2.2-rc.3`, or `0.2.2-rc.5`, use theme `4.5.1`. The earlier theme `4.2.0` declares support only for `rc.2` / `rc.3`, and `4.0.0` only for `rc.2`. An old package or permanent compatibility exemption is not a substitute for adaptation.
+- **The current source supports only DeepSeek Harness `0.3.0-rc.1` and `0.3.0-rc.2`.** Support for `0.3.0-rc.2` is pending npm release. The latest host supported by published theme `4.5.1` is `0.3.0-rc.1`.
+- This build was verified on a local `0.3.0-rc.2` Web host. The official desktop client uses the same package and has yet to be tested on a physical device.
+- **Support for DSH versions before `0.3.0` has ended.** Keep a theme version that works on your host or upgrade DSH first. Theme `4.5.1` was the last public release to declare support for DSH `0.2.2-rc.2`, `0.2.2-rc.3`, and `0.2.2-rc.5`. These combinations may have compatibility issues. Historical audits cover [rc.2](docs/compatibility-audit-2026-11-12.md), [rc.3](docs/compatibility-audit-2026-11-13.md), and [rc.5](docs/compatibility-audit-2026-11-19.md).
+- The corresponding releases were prerelease `4.5.0-next.1` for DSH `0.2.3-alpha.3` and `@ash-qw/dsh-theme-prts@3.2.1` for DSH `0.2.2-rc.1`.
 - The host defaults to “Replies After Collapse → All replies”: intermediate reply bodies remain visible while tool, reasoning, and other process content can fold. “Final answer only” still folds intermediate replies. The theme handles both modes without changing the host preference.
-- **For older DSH versions, keep your existing theme version or upgrade DSH before updating the theme.** For DSH `0.2.1-rc.2`, pin `@ash-qw/dsh-theme-prts@2.6.1`, the last public theme release before adaptation for DSH `0.2.2-rc.1` began, rather than recommending `2.7.2` for that host.
+- For DSH `0.2.1-rc.2`, pin `@ash-qw/dsh-theme-prts@2.6.1`, the last public theme release before adaptation for DSH `0.2.2-rc.1` began, rather than recommending `2.7.2` for that host.
 - For DSH `0.2.1-rc.3` and `0.2.1-rc.5`, the last public theme release declaring support remains `@ash-qw/dsh-theme-prts@2.7.2`. Those versions are no longer verification targets. Retained DOM fallbacks and regression fixtures do not constitute a compatibility guarantee.
 - For DSH `0.2.0-rc.2`, pin theme `@ash-qw/dsh-theme-prts@1.4.2`. For DSH `0.1.7-rc.2`, pin `1.0.2`. For DSH `0.1.2` or `0.1.5`, pin `0.1.102`.
 

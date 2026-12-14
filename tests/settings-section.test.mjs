@@ -132,27 +132,42 @@ test('plugin settings tab exposes only theme and startup switches', async () => 
   assert.equal(safeButtons.find(button => button.props['aria-label'] === '播放启动动画').props.disabled, false)
 })
 
-test('registers the 0.3.0 RC settings section without the retired plugin tab', async t => {
-  const { applyPrtsPlugin } = await import('../src/client/index.js')
-  const dom = new JSDOM(fixture, { url: 'http://localhost/?prts-safe=1' })
-  const calls = { cleanups: [], injected: [], registrations: [] }
-  t.after(() => {
-    calls.cleanups.splice(0).reverse().forEach(cleanup => cleanup())
-    dom.window.close()
+for (const version of ['0.3.0-rc.1', '0.3.0-rc.2']) {
+  test(`${version} registers the settings section and subscribes to the standalone session status service`, async t => {
+    const { applyPrtsPlugin } = await import('../src/client/index.js')
+    const dom = new JSDOM(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
+    const { window } = dom
+    const calls = { cleanups: [], injected: [], registrations: [] }
+    t.after(() => {
+      calls.cleanups.splice(0).reverse().forEach(cleanup => cleanup())
+      window.close()
+    })
+    window.__DSH_BOOT__ = { release: { version } }
+    window.HTMLCanvasElement.prototype.getContext = () => null
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+    window.localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({ version: 1, enabled: true, bootAnimation: false }))
+    const ctx = createCtx(calls)
+    let subscribed = false
+    ctx['uiSession.sessionStatus'] = {
+      getSnapshot: () => new Map(),
+      subscribe() {
+        subscribed = true
+        return () => { subscribed = false }
+      },
+    }
+    applyPrtsPlugin(ctx, {
+      document: window.document,
+      window,
+      React: { createElement() {} },
+      defineStore: spec => spec,
+    })
+    assert.deepEqual(calls.injected, ['tool.call.toolview', 'settings.section'])
+    const [options] = calls.registrations.find(([value]) => value.id === 'prts-appearance')
+    assert.equal(options.name, 'settings.section')
+    assert.equal(options.label(), 'P.R.T.S.')
+    assert.equal(subscribed, true)
   })
-  dom.window.__DSH_BOOT__ = { release: { version: '0.3.0-rc.1' } }
-  applyPrtsPlugin(createCtx(calls), {
-    document: dom.window.document,
-    window: dom.window,
-    React: { createElement() {} },
-    defineStore: spec => spec,
-  })
-  assert.deepEqual(calls.injected, ['settings.section'])
-  const [[options]] = calls.registrations
-  assert.equal(options.name, 'settings.section')
-  assert.equal(options.id, 'prts-appearance')
-  assert.equal(options.label(), 'P.R.T.S.')
-})
+}
 
 test('registers a Settings → Plugins tab and applies updates immediately', async t => {
   const api = await load('../src/client/index.js')

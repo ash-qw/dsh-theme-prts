@@ -54,7 +54,7 @@ export function applyPrtsPlugin(ctx, environment) {
     version = 'development',
     startupTimings,
   } = environment
-  const isRc030 = window?.__DSH_BOOT__?.release?.version === '0.3.0-rc.1'
+  const isRc030 = /^0\.3\.0-rc\.\d+$/.test(window?.__DSH_BOOT__?.release?.version)
   const composerSurface = createComposerGlassSurface({ document, window })
   const safeMode = isSafeMode(window?.location?.search ?? '')
   const stopEmblemPreview = safeMode ? null : registerEmblemToolPreview(ctx, React)
