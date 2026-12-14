@@ -1,3 +1,4 @@
+import { createAssetSync } from './asset-sync.js'
 import { createEmbeddedConversationAdapter } from './embedded-conversation-adapter.js'
 import { applySpineColors, SPINE_COLOR_KEYS } from './spine-colors.js'
 import { applyCardHeights, CARD_HEIGHT_SETTINGS } from './card-heights.js'
@@ -8,7 +9,7 @@ import { createComposerGlassSurface } from './composer-glass-surface.js'
 import { createAvatarStore } from './custom-avatar.js'
 import { registerEmblemToolPreview } from './emblem-tool-preview.js'
 import { createCustomEmblemStore } from './custom-emblem.js'
-import { DEFAULT_PREFERENCES, applySandColors, isSafeMode, loadPreferences, resetPreferenceGroup, updatePreferenceValue } from './preferences.js'
+import { DEFAULT_PREFERENCES, applySandColors, isSafeMode, resetPreferenceGroup, updatePreferenceValue } from './preferences.js'
 import { createHostGeometryAdapter } from './host-geometry-adapter.js'
 import { createComposerGlassAdapter } from './composer-glass-adapter.js'
 import { createAssistantGlassAdapter } from './assistant-glass-adapter.js'
@@ -28,6 +29,18 @@ import { createSidebarControlAdapter } from './sidebar-control-adapter.js'
 import { createFloatingGlassAdapter } from './floating-glass-adapter.js'
 
 export const inject = ['slots', 'theme']
+
+const PARTICLE_KEYS = new Set([
+  'texture', 'motion', 'heroParticleDensity', 'conversationParticleDensity', 'particleTraversalSpeed',
+  'conversationStyle', 'conversationEmblem', 'backgroundMode', 'heroContrast',
+])
+const ASSISTANT_KEYS = new Set(['conversationStyle', 'bakerGroupAvatars', 'bakerLoading'])
+const NON_CSS_KEYS = new Set([
+  'aiToolsEnabled', 'bootAnimation', 'railDefaultHidden', 'composerGlass', 'conversationEmblem',
+  'heroParticleDensity', 'conversationParticleDensity', 'particleTraversalSpeed', 'heroContrast',
+])
+const isPreviewKey = key => key === 'sessionPreview' || key.startsWith('preview')
+
 
 function contextService(ctx, name) {
   try {
@@ -77,9 +90,33 @@ export function applyPrtsPlugin(ctx, environment) {
       sync()
     },
   })
-  const backgroundStore = createBackgroundStore({window,document})
-  const avatarStore = createAvatarStore({window,document})
-  const customEmblemStore = createCustomEmblemStore({ window, emblems: assets.emblems, preview: entry => particleField.previewEmblem?.(entry), onChange: value => particleField.setCustomEmblemConfiguration?.(value) })
+  let backgroundStore, avatarStore, customEmblemStore, assetSync
+
+  function startAssets() {
+    if (assetSync) return
+    backgroundStore = createBackgroundStore({ window, document })
+    avatarStore = createAvatarStore({ window, document })
+    customEmblemStore = createCustomEmblemStore({
+      window, emblems: assets.emblems,
+      preview: entry => particleField.previewEmblem(entry),
+      onChange: value => particleField.setCustomEmblemConfiguration(value),
+    })
+    backgroundStore.subscribe(state => {
+      if (state.revision >= 0) particleField.update(preferences)
+    })
+    assetSync = createAssetSync({
+      window, stores: { backgrounds: backgroundStore, avatars: avatarStore, emblems: customEmblemStore },
+    })
+  }
+
+  function stopAssets() {
+    assetSync?.dispose()
+    customEmblemStore?.dispose()
+    avatarStore?.dispose()
+    backgroundStore?.dispose()
+    assetSync = customEmblemStore = avatarStore = backgroundStore = undefined
+  }
+
   const startup = createPrtsStartupSequence({
     document,
     window,
@@ -134,7 +171,7 @@ export function applyPrtsPlugin(ctx, environment) {
   let mountFrame
   let startupReadyObserver
   let startupSettleFrame
-  let preferences = loadPreferences(storage)
+  let preferences
   let settingsPersistence = { phase: 'idle', revision: 0 }
   let status = connection ? projectHarnessStatus({ connection }) : EMPTY_STATUS
   const bindings = new Set()
@@ -193,13 +230,7 @@ export function applyPrtsPlugin(ctx, environment) {
     mountObserver.observe(document.body, { childList: true, subtree: true })
   }
 
-  const disposeVisualState = () => {
-    backgroundStore.setEnabled(false)
-    particleField.update({ ...preferences, enabled: false })
-    startup.stop({ restoreFocus: false })
-    stopStartupReadyWatch()
-    stopMountWatch()
-    mountWarningIssued = false
+  function disposeAdapters() {
     disposeOperations()
     composerGlass.dispose()
     assistantGlass.dispose()
@@ -211,7 +242,29 @@ export function applyPrtsPlugin(ctx, environment) {
     sidebarControls.dispose()
     composerSurface.dispose()
     floatingGlass.dispose()
+  }
+
+  const disposeVisualState = () => {
+    particleField.update({ ...preferences, enabled: false })
+    startup.stop({ restoreFocus: false })
+    stopStartupReadyWatch()
+    stopMountWatch()
+    mountWarningIssued = false
+    disposeAdapters()
+    stopAssets()
     theme.apply({ ...preferences, enabled: false })
+  }
+
+  function updateConversationStyle() {
+    if (preferences.conversationStyle === 'deck-chat') {
+      assistantGlass.start({ groupAvatars: preferences.bakerGroupAvatars, loading: preferences.bakerLoading })
+    } else assistantGlass.dispose()
+    embeddedConversations.start(preferences)
+  }
+
+  function updateComposerSurface() {
+    if (preferences.composerGlass || preferences.backgroundMode !== 'off') composerSurface.start()
+    else composerSurface.dispose()
   }
 
   const applyVisualState = ({ themeAlreadyApplied = false } = {}) => {
@@ -219,6 +272,8 @@ export function applyPrtsPlugin(ctx, environment) {
       disposeVisualState()
       return
     }
+    if (operations && !operations.isMounted()) disposeAdapters()
+    startAssets()
     backgroundStore.setEnabled(preferences.backgroundMode !== 'off')
     if (!themeAlreadyApplied) theme.apply(preferences)
     operations ||= createOperationsShell({
@@ -226,7 +281,10 @@ export function applyPrtsPlugin(ctx, environment) {
       onWorkbenchVisibilityChange: theme.setWorkbenchOpen,
       themeTransfer: themeTransfer ||= createThemeTransfer({ window, getPreferences: () => nativePreferences.value,
         savePreferences: (value, revision) => nativePreferences.replace(value, revision),
-        onAvatarConfiguration: value => avatarStore.applySnapshot(value),
+        onAssetConfiguration(kind, value) {
+          const stores = { avatars: avatarStore, backgrounds: backgroundStore, emblems: customEmblemStore }
+          stores[kind]?.applySnapshot(value)
+        },
         checkWritable: () => nativePreferences.checkWritable(), checkExport: () => nativePreferences.checkReadable(), themeVersion: version }),
       onSchemeToggle(next, interaction) {
         return theme.setTheme(next, { ...interaction, animate: true })
@@ -303,41 +361,60 @@ export function applyPrtsPlugin(ctx, environment) {
     }
     particleField.update(preferences)
     composerGlass.start()
-    if (preferences.conversationStyle === 'deck-chat') assistantGlass.start({ groupAvatars: preferences.bakerGroupAvatars, loading: preferences.bakerLoading })
-    else assistantGlass.dispose()
+    updateConversationStyle()
     toBottom.start()
     conversationControls.start()
     missionDispatch.start()
-    embeddedConversations.start(preferences)
     layoutDiagnostics.start()
     sidebarControls.start(preferences)
-    if (preferences.composerGlass || preferences.backgroundMode !== 'off') composerSurface.start()
-    else composerSurface.dispose()
+    updateComposerSurface()
     floatingGlass.start()
   }
 
   function applyVisualPreferences(next) {
-    const changed = JSON.stringify(preferences) !== JSON.stringify(next)
+    const changed = Object.keys(next).filter(key => preferences[key] !== next[key])
     const play = !safeMode && !preferences.enabled && next.enabled && next.bootAnimation
-    preferences = next
-    if (changed) {
+    // Preserve the reference on a persistence-only notification. This also keeps
+    // draft controls intact while the host acknowledges an earlier change.
+    if (changed.length) preferences = next
+    if (changed.includes('enabled') || (operations && !operations.isMounted())) {
       if (play) particleField.setStartupActive(true)
       applyVisualState()
       if (play && !startup.play()) particleField.setStartupActive(false)
-    } else {
-      operations?.update(preferences, status, settingsPersistence)
+      return
     }
+    if (safeMode || !preferences.enabled) return
+    if (changed.some(key => !NON_CSS_KEYS.has(key) && !isPreviewKey(key))) theme.apply(preferences)
+    if (changed.includes('backgroundMode')) backgroundStore?.setEnabled(preferences.backgroundMode !== 'off')
+    // A pending native loader or incomplete host layout will mount with the latest values.
+    if (!operations) return
+    operations.update(preferences, status, settingsPersistence)
+    if (changed.some(key => PARTICLE_KEYS.has(key))) particleField.update(preferences)
+    if (changed.some(key => ASSISTANT_KEYS.has(key))) updateConversationStyle()
+    if (changed.some(isPreviewKey)) sidebarControls.start(preferences)
+    if (changed.includes('composerGlass') || changed.includes('backgroundMode')) updateComposerSurface()
   }
 
+  let initialized = false
   const nativePreferences = createNativePreferences({
     storage,
     onChange(next, persistence) {
       settingsPersistence = persistence
+      if (!initialized) return
       applyVisualPreferences(next)
       sync()
     },
   })
+  // A synchronous host snapshot takes precedence over stale cached permissions
+  // before any visual adapter or asset subscription is started.
+  const bindNativePreferences = settingsCtx => {
+    const forms = contextService(settingsCtx, 'configForms')
+    if (forms) settingsCtx.effect(() => nativePreferences.bind(forms.get('theme-prts')))
+  }
+  if (typeof ctx.inject === 'function') ctx.inject(['configForms'], bindNativePreferences)
+  else bindNativePreferences(ctx)
   preferences = nativePreferences.value
+  initialized = true
   const persistAndApply = next => nativePreferences.update(next)
   const retryPersistence = () => nativePreferences.retry()
   const statusSource = createHarnessStatusSource({
@@ -348,7 +425,6 @@ export function applyPrtsPlugin(ctx, environment) {
       sync()
     },
   })
-
 
   const nativeLoader = !safeMode && preferences.enabled && preferences.bootAnimation
     ? findNativeHarnessLoader(document)
@@ -397,36 +473,16 @@ export function applyPrtsPlugin(ctx, environment) {
   } else {
     applyVisualState()
   }
-  const stopBackgroundRedraw = backgroundStore.subscribe(() => { if (!safeMode) particleField.update(preferences) })
-  const bindNativePreferences = settingsCtx => {
-    const forms = contextService(settingsCtx, 'configForms')
-    if (forms) settingsCtx.effect(() => nativePreferences.bind(forms.get('theme-prts')))
-  }
-  if (typeof ctx.inject === 'function') ctx.inject(['configForms'], bindNativePreferences)
-  else bindNativePreferences(ctx)
   ctx.effect(() => () => {
     if (typeof stopEmblemPreview === 'function') stopEmblemPreview()
     nativePreferences.dispose()
     statusSource.dispose()
-    customEmblemStore.dispose()
-    avatarStore.dispose()
-    stopBackgroundRedraw()
-    backgroundStore.dispose()
     particleField.dispose()
     startup.dispose({ restoreFocus: false })
     stopStartupReadyWatch()
     stopMountWatch()
-    disposeOperations()
-    composerGlass.dispose()
-    assistantGlass.dispose()
-    embeddedConversations.dispose()
-    toBottom.dispose()
-    conversationControls.dispose()
-    missionDispatch.dispose()
-    layoutDiagnostics.dispose()
-    sidebarControls.dispose()
-    composerSurface.dispose()
-    floatingGlass.dispose()
+    disposeAdapters()
+    stopAssets()
     if (typeof stopThemeSync === 'function') stopThemeSync()
     theme.dispose()
     bindings.clear()
@@ -471,18 +527,16 @@ export function applyPrtsPlugin(ctx, environment) {
   }, PrtsSettingsPage))
 }
 
-export function apply(ctx) {
-  const React = require('react')
-  const { defineStore } = require('@deepseek-ai/dsh-client-store')
-  applyPrtsPlugin(ctx, {
-    document,
-    window,
-    React,
-    defineStore,
-    cssText: PRTS_CSS,
-    workbenchCssRange: PRTS_WORKBENCH_CSS_RANGE,
-    sessionPreviewCss: PRTS_SESSION_PREVIEW_CSS,
-    assets: PRTS_ASSETS,
-    version: PRTS_VERSION,
-  })
+export function createPrtsModule(loadHostModule, environment) {
+  return {
+    inject,
+    assets: Object.freeze(environment.assets),
+    cssText: environment.cssText + ' ' + environment.sessionPreviewCss,
+    applyPrtsPlugin,
+    apply(ctx) {
+      const React = loadHostModule('react')
+      const { defineStore } = loadHostModule('@deepseek-ai/dsh-client-store')
+      applyPrtsPlugin(ctx, { ...environment, document, window, React, defineStore })
+    },
+  }
 }

@@ -30,8 +30,10 @@ export function applySpineColors(root, preferences) {
   for (const [key, , property] of SPINE_COLOR_SETTINGS) {
     for (const mode of ['dark', 'light']) {
       const name = property + '-' + mode
-      if (preferences) root.style.setProperty(name, spineColorValue(preferences, key, preferences.spineColorLinked ? preferences.spineColorSource : mode))
-      else root.style.removeProperty(name)
+      if (preferences) {
+        const value = spineColorValue(preferences, key, preferences.spineColorLinked ? preferences.spineColorSource : mode)
+        if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value)
+      } else root.style.removeProperty(name)
     }
   }
 }

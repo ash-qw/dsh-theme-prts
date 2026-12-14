@@ -10,13 +10,6 @@ const currentFixture = await readFile(new URL('./fixtures/rc2-harness.html', imp
 const enabled = { version: 9, enabled: true, preset: 'standard-tactical', texture: 'full', glass: 'standard', motion: 'reduced', bootAnimation: true, railDefaultHidden: false, conversationStyle: 'deck-chat' }
 const status = { connection: 'connected', connectionLabel: '已连接' }
 
-test('updates responsive shell state only at the navigation breakpoint', async () => {
-  const source = await readFile(new URL('../src/client/operations-shell-v2.js', import.meta.url), 'utf8')
-  assert.match(source, /matchMedia\?\.\('\(min-width: 1180px\)'\)/)
-  assert.doesNotMatch(source, /max-width: 1024px/)
-  assert.doesNotMatch(source, /window\.addEventListener\('resize'/)
-})
-
 test('mounts the shell without an operator dossier and restores the host', async t => {
   const dom = new JSDOM(fixture, { url: 'http://localhost/session/op-06', pretendToBeVisual: true })
   Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: 800 })
@@ -169,9 +162,21 @@ test('mounts the shell without an operator dossier and restores the host', async
   document.querySelector('[data-prts-region="operation"]').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
   assert.equal(document.documentElement.hasAttribute('data-prts-rail-open'), false)
 
-  Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: 1440 })
-  for (const query of mediaQueries) query.dispatch()
+  // Only crossing 1180px changes navigation. A resize within a mode must
+  // leave an open overlay alone, including during drag-resizing.
+  const setWidth = width => {
+    const previous = mediaQueries.map(query => query.matches)
+    Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: width })
+    dom.window.dispatchEvent(new dom.window.Event('resize'))
+    mediaQueries.forEach((query, index) => { if (query.matches !== previous[index]) query.dispatch() })
+  }
+  launcher.click()
+  setWidth(1179)
+  assert.equal(document.documentElement.dataset.prtsRailMode, 'overlay')
+  assert.equal(document.documentElement.hasAttribute('data-prts-rail-open'), true)
+  setWidth(1180)
   assert.equal(document.documentElement.dataset.prtsRailMode, 'docked')
+  assert.equal(document.documentElement.hasAttribute('data-prts-rail-open'), false)
   assert.equal(navRail.hasAttribute('aria-hidden'), false)
 
   shell.update({ ...enabled, railDefaultHidden: true }, status)

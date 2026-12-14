@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { JSDOM } from 'jsdom'
+import { createDom } from './helpers/dom.mjs'
 import { createCursorAdapter } from '../src/client/cursor-adapter.js'
 
 function setup() {
-  const dom = new JSDOM('<html><body><button style="cursor:url(data:image/png;base64,AA),pointer">Press</button><input style="cursor:text"></body></html>')
+  const dom = createDom('<html><body><button style="cursor:url(data:image/png;base64,AA),pointer">Press</button><input style="cursor:text"></body></html>', { pretendToBeVisual: false })
   const { window } = dom
   const { document } = window
+  let hitTarget
+  document.elementFromPoint = () => hitTarget?.isConnected ? hitTarget : null
   const timers = new Map()
   let id = 0, now = 0
   Object.defineProperty(window.performance, "now", { value: () => now })
@@ -21,6 +23,7 @@ function setup() {
   const fire = (name, overrides = {}, target = document.querySelector('button')) => {
     const event = new window.Event(name, { bubbles: true })
     Object.assign(event, { pointerType: 'mouse', button: 0, pointerId: 1, isPrimary: true, buttons: 1 }, overrides)
+    if (target.nodeType === 1) hitTarget = target
     target.dispatchEvent(event)
   }
   const tick = () => { const next = timers.entries().next().value; if (next) { timers.delete(next[0]); next[1]() } }

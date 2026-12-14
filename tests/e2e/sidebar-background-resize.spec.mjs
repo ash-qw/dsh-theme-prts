@@ -17,8 +17,11 @@ for (const protectedRegion of [false, true]) {
       const { createHostGeometryAdapter } = await import('/src/client/host-geometry-adapter.js')
       const sidebar = document.querySelector('[data-prts-region="sessions"]')
       const root = document.documentElement
+      root.style.setProperty('--prts-host-top-inset', '12px', 'important')
+      sidebar.style.setProperty('--prts-sidebar-width', '9px', 'important')
       const geometry = createHostGeometryAdapter({ window, document })
       geometry.start(document.querySelector('[data-prts-region="frame"]'))
+      const measuredInset = root.style.getPropertyValue('--prts-host-top-inset')
       const background = createBackgroundLayout({ window, document })
       background.update({ sidebar: { width: 460, height: 1000, region: protectedRegion ? { x:.5, y:0, width:.4, height:1 } : null } })
       background.setEnabled(true)
@@ -46,9 +49,17 @@ for (const protectedRegion of [false, true]) {
       if(protectedRegion && rail.style.getPropertyValue('--prts-protected-sidebar-x')!==sidebar.style.getPropertyValue('--prts-protected-sidebar-x')) violations.push('rail position mismatch')
       background.dispose(); geometry.dispose()
       if(rail.style.getPropertyValue('--prts-sidebar-width') || sidebar.style.getPropertyValue('--prts-protected-sidebar-x')) violations.push('cleanup failed')
-      return { violations, samples }
+      const restored = (node, key) => [node.style.getPropertyValue(key), node.style.getPropertyPriority(key)]
+      return {
+        violations, samples, measuredInset,
+        previousInset: restored(root, '--prts-host-top-inset'),
+        previousWidth: restored(sidebar, '--prts-sidebar-width'),
+      }
     }, protectedRegion)
     expect(result.samples).toBe(8)
     expect(result.violations).toEqual([])
+    expect(result.measuredInset).toBe('0px')
+    expect(result.previousInset).toEqual(['12px', 'important'])
+    expect(result.previousWidth).toEqual(['9px', 'important'])
   })
 }

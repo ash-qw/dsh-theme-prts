@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises'
 import { backgroundTools } from './server/background-tools.js'
 import { avatarTools } from './server/avatar-tools.js'
 import { emblemTools } from './server/tools.js'
-import { registerEmblemApi } from './server/api.js'
+import { registerAssetEvents, registerEmblemApi } from './server/api.js'
 export const PACKAGE_ID = '@ash-qw/dsh-theme-prts'
 export const THEME_PLUGIN_ID = 'dsh-theme-prts'
 export const inject = ['tools', 'attachments', 'connection', 'webServer']
@@ -62,11 +62,14 @@ export async function apply(ctx, config = {}) {
   syncTools()
   // Host volatile fields are updated before this notification; they expose get(), not subscribe().
   const stopConfig=ctx.on('app-boot/config-reload',syncTools)
-  const disposers=[registerEmblemApi(ctx,service),registerAvatarApi(ctx,avatars),registerBackgroundApi(ctx,backgrounds)]
+  const disposers = [
+    registerEmblemApi(ctx, service), registerAvatarApi(ctx, avatars), registerBackgroundApi(ctx, backgrounds),
+    registerAssetEvents(ctx, { backgrounds, avatars, emblems: service }),
+  ]
   ctx.effect(()=>async()=>{
     stopConfig();disposeStatus()
     for(const dispose of toolDisposers.splice(0).reverse())dispose()
     for(const dispose of disposers.reverse())dispose()
-    await service.dispose();await backgrounds.dispose()
+    await Promise.all([service.dispose(), backgrounds.dispose(), avatars.dispose()])
   })
 }

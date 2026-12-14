@@ -91,6 +91,7 @@ export async function createEmblemService(directory) {
   })
   return {
     snapshot,save,draft,
+    get revision() { return state.revision },
     async dispose() {
       disposed=true;clearTimeout(workerIdleTimer);preparedCache=undefined
       const worker=imageWorker;imageWorker=undefined

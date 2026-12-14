@@ -33,7 +33,7 @@ export function mountEmblemReorder({ list, window, status, canStart, onStart, on
     try { if (list.hasPointerCapture?.(current.pointerId)) list.releasePointerCapture(current.pointerId) } catch {}
     const ordered = rows().map(row=>row.dataset.emblemKey)
     const changed = ordered.some((key,index)=>key!==current.original[index].dataset.emblemKey)
-    if (!commit) for (const row of current.original) list.append(row)
+    if (!commit && changed) for (const row of current.original) list.append(row)
     if (current.active) {
       status.textContent = commit ? '徽记顺序未改变' : '已取消排序，原顺序保持不变'
       if (commit && changed) void onCommit(ordered,current.row.dataset.emblemKey)
@@ -73,7 +73,7 @@ export function mountEmblemReorder({ list, window, status, canStart, onStart, on
     if (!current || !canStart() || !current.row.isConnected) {finish();return}
     onStart?.()
     current.active=true
-    suppressClick=true
+    suppressClick=!current.keyboard
     current.handle.setAttribute('aria-pressed','true')
     list.setAttribute('data-prts-emblem-sorting','')
     if (!current.keyboard) {
@@ -129,9 +129,10 @@ export function mountEmblemReorder({ list, window, status, canStart, onStart, on
     if (gesture.scrolling) {finish();return}
     const box=list.getBoundingClientRect(), viewport=(scroller || list).getBoundingClientRect()
     const commit=event.clientX>=box.left && event.clientX<=box.right && event.clientY>=viewport.top && event.clientY<=viewport.bottom
+    // The release can arrive before the next animation frame, even with motion disabled.
+    if (commit && gesture.active) place(event.clientY)
     if (!commit || !gesture.active || reduced() || !gesture.ghost?.animate) {finish(commit);return}
     const current=gesture
-    place(event.clientY)
     current.settling=true;clear()
     current.ghost.style.transform='none'
     const target=current.row.getBoundingClientRect(), floating=current.ghost.getBoundingClientRect()
@@ -172,7 +173,7 @@ export function mountEmblemReorder({ list, window, status, canStart, onStart, on
   }
   const touchmove = event => {if(gesture?.active && !gesture.keyboard)event.preventDefault()}
   const context = event => {if(event.target.closest('[data-emblem-key]')||gesture?.active)event.preventDefault()}
-  const click = event => {if(suppressClick || gesture?.active || event.target.closest('[data-prts-emblem-reorder]')){event.preventDefault();event.stopPropagation()}}
+  const click = event => {if((suppressClick && event.detail>0) || gesture?.active || event.target.closest('[data-prts-emblem-reorder]')){event.preventDefault();event.stopPropagation()}}
   list.addEventListener('touchmove',touchmove,{passive:false})
   list.addEventListener('pointerdown',down)
   list.addEventListener('contextmenu',context)

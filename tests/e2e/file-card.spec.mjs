@@ -46,13 +46,18 @@ for(const scheme of ['light','dark'])test(`all file presentations share rounded 
     await expect(card).toHaveCSS('clip-path','none')
     await expect(card).toHaveCSS('border-style','solid')
     const before=await card.evaluate(e=>getComputedStyle(e).borderTopColor)
-    await card.hover()
+    // A real nested action has its own frame. Only the transparent preview
+    // button delegates the hit area to the outer card.
+    const nested = card.locator('.host_header, .grouped_row')
+    const hitTarget = await nested.count() ? nested.first() : card
+    await hitTarget.hover()
+    await expect(hitTarget).toHaveAttribute('data-prts-corner-target','')
     const highlight=await card.evaluate(e=>getComputedStyle(e).borderTopColor)
     expect(highlight).toBe(before)
     const frame=page.locator('[data-prts-body-target-frame]')
     await expect(frame).toHaveCSS('opacity','1')
     await expect(frame.locator('i')).toHaveCount(4)
-    await expect.poll(async()=>Math.abs((await frameBounds(frame)).x-(await card.boundingBox()).x+5)).toBeLessThan(.55)
+    await expect.poll(async()=>Math.abs((await frameBounds(frame)).x-(await hitTarget.boundingBox()).x+5)).toBeLessThan(.55)
     const button=await card.evaluate(e=>e.tagName==='BUTTON')?card:card.locator('button').first()
     await button.click();await expect(button).toHaveAttribute('data-opened','true')
     await page.mouse.move(0,0);await button.focus()
@@ -132,9 +137,16 @@ test('body corner feedback supports focus and leaves shell controls alone',async
   const between=await next.evaluate(async e=>{
     const box=e.getBoundingClientRect()
     e.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:box.left+box.width/2,clientY:box.top+box.height/2}))
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    // The first paint merges pointer events and the second sets the spring's
+    // initial time. Only subsequent paints advance the position.
     const frame=document.querySelector('[data-prts-body-target-frame]')
-    return {x:frame.firstElementChild.getBoundingClientRect().x,alpha:Number(frame.style.opacity)}
+    const start=frame.firstElementChild.getBoundingClientRect().x
+    for (let i=0;i<6;i++) {
+      await new Promise(requestAnimationFrame)
+      const x=frame.firstElementChild.getBoundingClientRect().x
+      if(x!==start)return {x,alpha:Number(frame.style.opacity)}
+    }
+    throw Error('Feedback did not start moving')
   })
   expect(between.x).toBeGreaterThan(Math.min(oldX,targetX))
   expect(between.x).toBeLessThan(Math.max(oldX,targetX))

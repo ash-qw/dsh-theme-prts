@@ -1,3 +1,5 @@
+import { createButtonMarkers } from './button-markers.js'
+
 export const CONVERSATION_CONTROL_ATTRIBUTE = 'data-prts-conversation-control'
 
 function hasClassSuffix(node, suffix) {
@@ -20,7 +22,7 @@ function isPendingInteractionAction(button) {
   return Boolean(button.closest('[data-plan-review-key]') && closestWithClassSuffix(button, '_actions'))
 }
 
-function classify(button, operation) {
+function classify(button) {
   if (button.closest('[data-composer-quote], [data-quote-preview], [data-quote-popover]')) return null
   // The host's process disclosure owns its transparent, full-width hit area.
   if (button.hasAttribute('data-turn-process')) return null
@@ -34,7 +36,6 @@ function classify(button, operation) {
   if (button.closest('[data-changed-files]')) return null
   // File previews are transparent hit targets; the enclosing card owns its material and outline.
   if (button.closest('[data-presented-file]') && hasClassSuffix(button, '_cardPreview')) return null
-  if (button.tagName !== 'BUTTON' || !operation.contains(button)) return null
   if (hasClassSuffix(button, '_sessionLogButton')) return 'header'
   const tokens=[...(button.classList ?? [])]
   const fileMention=tokens.some(token=>/(?:^|_)fileMention(?:_|$)/.test(token))
@@ -60,95 +61,17 @@ function classify(button, operation) {
 }
 
 export function createConversationControlAdapter({ document, window, root }) {
-  let observer
-  let disposeFrame
-  let operation
-  const owned = new Set()
-  const pending = new Set()
-
-  function collectButtons(node) {
-    if (node?.nodeType !== 1) return
-    if (node.tagName === 'BUTTON') pending.add(node)
-    for (const button of node.querySelectorAll?.('button') ?? []) pending.add(button)
-    const closest = node.closest?.('button')
-    if (closest) pending.add(closest)
-  }
-
-  function process(button) {
-    const kind = button?.isConnected ? classify(button, operation) : null
-    if (!kind) {
-      button?.removeAttribute?.(CONVERSATION_CONTROL_ATTRIBUTE)
-      owned.delete(button)
-      return
-    }
-    if (button.getAttribute(CONVERSATION_CONTROL_ATTRIBUTE) !== kind) {
-      button.setAttribute(CONVERSATION_CONTROL_ATTRIBUTE, kind)
-    }
-    owned.add(button)
-  }
-
-  function scan() {
-    for (const button of pending) process(button)
-    pending.clear()
-    for (const button of [...owned]) {
-      if (!button.isConnected) process(button)
-    }
-  }
-
-  function queueScan() {
-    scan()
-  }
-
-  function onMutations(mutations) {
-    for (const mutation of mutations) {
-      if (mutation.type === 'attributes') collectButtons(mutation.target)
-      for (const node of mutation.addedNodes ?? []) collectButtons(node)
-      for (const node of mutation.removedNodes ?? []) {
-        if (node?.nodeType !== 1) continue
-        for (const button of owned) {
-          if (button === node || node.contains?.(button)) pending.add(button)
-        }
-      }
-    }
-    if (pending.size) queueScan()
-  }
-
-  function clear() {
-    for (const button of owned) button.removeAttribute?.(CONVERSATION_CONTROL_ATTRIBUTE)
-    owned.clear()
-    pending.clear()
-  }
-
-  return {
-    start() {
-      if (!document) return
-      const nextOperation = root ?? document.querySelector('[data-prts-region="operation"]')
-      if(operation && operation!==nextOperation){
-        disposeFrame?.();disposeFrame=undefined;observer?.disconnect();observer=undefined;clear()
-      }
-      operation = nextOperation
-      if (!operation) return
-      // The primary adapter owns the shared document-level pointer frame.
-      if (!root) disposeFrame ||= mountBodyTargetFrame(document, window, operation)
-      collectButtons(operation)
-      scan()
-      if (observer || !window?.MutationObserver) return
-      observer = new window.MutationObserver(onMutations)
-      observer.observe(operation, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeFilter: ['class', 'data-approval-key', 'data-turn-process', 'data-compaction-seq', 'data-submission-echo', 'data-pending-steering', 'data-chat-flow-kind', 'data-message-role'],
-      })
-    },
-    dispose() {
-      disposeFrame?.();disposeFrame=undefined
-      observer?.disconnect()
-      observer = undefined
-      clear()
-      operation = undefined
-    },
-  }
+  return createButtonMarkers({
+    document, window, root, classify,
+    attribute: CONVERSATION_CONTROL_ATTRIBUTE,
+    attributeFilter: [
+      'class', 'data-approval-key', 'data-turn-process', 'data-compaction-seq', 'data-compaction-disclosure',
+      'data-submission-echo', 'data-pending-steering', 'data-chat-flow-kind', 'data-message-role',
+      'role', 'data-tool', 'data-turn-trigger', 'data-changed-files', 'data-presented-file',
+      'data-produced-files-row', 'data-composer-quote', 'data-quote-preview', 'data-quote-popover',
+    ],
+    mount: operation => mountBodyTargetFrame(document, window, operation),
+  })
 }
 
 // One shared frame for card transitions and nearby compact controls.

@@ -110,7 +110,10 @@ test('native settings save background material and Baker loading through the hos
     })),
   }))
   expect(opacityLayout.width).toBeLessThanOrEqual(420)
-  expect(await page.locator('[data-prts-opacity-settings]').evaluate(fieldset => fieldset.getBoundingClientRect().width)).toBeLessThanOrEqual(420)
+  // The explanatory fieldset uses the whole section. Only the control grid is capped.
+  expect(await page.locator('[data-prts-opacity-settings]').evaluate(fieldset =>
+    fieldset.getBoundingClientRect().width <= fieldset.parentElement.clientWidth && fieldset.scrollWidth <= fieldset.clientWidth,
+  )).toBe(true)
   expect(opacityLayout.columns).toBe(1)
   expect(opacityLayout.dialWidth).toBe(96)
   expect(opacityLayout.rows).toHaveLength(4)

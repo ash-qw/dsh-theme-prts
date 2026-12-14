@@ -3,8 +3,7 @@ import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { CARD_HEIGHT_DEFAULTS, CARD_HEIGHT_SETTINGS, applyCardHeights, cardHeightMarkup, mountCardHeights, normalizeCardHeight } from '../src/client/card-heights.js'
 import { DEFAULT_PREFERENCES, applyVisualPreset, loadPreferences, normalizePreferences, resetPreferenceGroup, updatePreferenceValue } from '../src/client/preferences.js'
-import { createThemeController as createController } from '../src/client/theme-controller.js'
-import { createThemeController as createControllerV2 } from '../src/client/theme-controller-v2.js'
+import { createThemeController } from '../src/client/theme-controller-v2.js'
 import { mergeThemePreferences, validateThemePackage } from '../src/client/theme-transfer.js'
 
 const selectHeights = preferences => Object.fromEntries(Object.keys(CARD_HEIGHT_DEFAULTS).map(key => [key, preferences[key]]))
@@ -71,31 +70,29 @@ test('identical previews do not invalidate the root and one changed height write
   dom.window.close()
 })
 
-for (const [name, factory] of [['controller', createController], ['controller-v2', createControllerV2]]) {
-  test(`${name} applies bounded custom sizing and clears overrides on automatic mode, disable and disposal`, () => {
-    const dom = new JSDOM('<html><head></head><body></body></html>', { pretendToBeVisual: true })
-    dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
-    const controller = factory({ document: dom.window.document, window: dom.window, cssText: '', service: { getTheme: () => 'dark', setTheme() {} } })
-    const root = dom.window.document.documentElement
-    const preferences = normalizePreferences({ enabled: true, cardHeightMode: 'custom', workspaceCardHeight: 38, sessionCardHeight: 32 })
-    controller.apply(preferences)
-    assert.equal(root.dataset.prtsCardHeight, 'custom')
-    assert.equal(root.style.getPropertyValue('--prts-workspace-custom-height'), '38px')
-    assert.equal(root.style.getPropertyValue('--prts-session-custom-height'), '32px')
-    controller.apply({ ...preferences, cardHeightMode: 'auto' })
-    assert.equal(root.dataset.prtsCardHeight, 'auto')
-    for (const [, , property] of CARD_HEIGHT_SETTINGS) assert.equal(root.style.getPropertyValue(property), '')
-    controller.apply(preferences)
-    controller.apply({ ...preferences, enabled: false })
-    assert.equal(root.hasAttribute('data-prts-card-height'), false)
-    for (const [, , property] of CARD_HEIGHT_SETTINGS) assert.equal(root.style.getPropertyValue(property), '')
-    controller.apply(preferences)
-    controller.dispose()
-    assert.equal(root.hasAttribute('data-prts-card-height'), false)
-    for (const [, , property] of CARD_HEIGHT_SETTINGS) assert.equal(root.style.getPropertyValue(property), '')
-    dom.window.close()
-  })
-}
+test(`theme controller applies bounded custom sizing and clears overrides on automatic mode, disable and disposal`, () => {
+  const dom = new JSDOM('<html><head></head><body></body></html>', { pretendToBeVisual: true })
+  dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+  const controller = createThemeController({ document: dom.window.document, window: dom.window, cssText: '', service: { getTheme: () => 'dark', setTheme() {} } })
+  const root = dom.window.document.documentElement
+  const preferences = normalizePreferences({ enabled: true, cardHeightMode: 'custom', workspaceCardHeight: 38, sessionCardHeight: 32 })
+  controller.apply(preferences)
+  assert.equal(root.dataset.prtsCardHeight, 'custom')
+  assert.equal(root.style.getPropertyValue('--prts-workspace-custom-height'), '38px')
+  assert.equal(root.style.getPropertyValue('--prts-session-custom-height'), '32px')
+  controller.apply({ ...preferences, cardHeightMode: 'auto' })
+  assert.equal(root.dataset.prtsCardHeight, 'auto')
+  for (const [, , property] of CARD_HEIGHT_SETTINGS) assert.equal(root.style.getPropertyValue(property), '')
+  controller.apply(preferences)
+  controller.apply({ ...preferences, enabled: false })
+  assert.equal(root.hasAttribute('data-prts-card-height'), false)
+  for (const [, , property] of CARD_HEIGHT_SETTINGS) assert.equal(root.style.getPropertyValue(property), '')
+  controller.apply(preferences)
+  controller.dispose()
+  assert.equal(root.hasAttribute('data-prts-card-height'), false)
+  for (const [, , property] of CARD_HEIGHT_SETTINGS) assert.equal(root.style.getPropertyValue(property), '')
+  dom.window.close()
+})
 
 test('range drags preview only sizing, persist once on completion and clean up listeners', () => {
   const dom = new JSDOM(`<html><body><div id="panel">${cardHeightMarkup()}</div></body></html>`)

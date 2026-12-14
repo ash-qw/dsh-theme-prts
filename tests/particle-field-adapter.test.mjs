@@ -65,11 +65,29 @@ test('scales pointer repulsion with the current emblem size inside a local inter
   assert.equal(pointerRadiusForFieldSize(580), 96)
 })
 
-test('uses ResizeObserver as the particle field\'s only viewport size source', async () => {
-  const source = await readFile(new URL('../src/client/particle-field-adapter.js', import.meta.url), 'utf8')
-  assert.match(source, /new window\.ResizeObserver\(onOperationResize\)/)
-  assert.doesNotMatch(source, /addEventListener\?\.\('resize'/)
-  assert.doesNotMatch(source, /addEventListener\('resize'/)
+test('particle field follows operation size changes and releases its resize subscription', () => {
+  const { dom, step } = fixture()
+  const { window } = dom, { document } = window
+  const operation = document.querySelector('[data-prts-region="operation"]')
+  const watched = new Set()
+  let resized
+  window.ResizeObserver = class {
+    constructor(callback) { resized = callback }
+    observe(node) { watched.add(node) }
+    disconnect() { watched.clear() }
+  }
+  const adapter = createParticleFieldAdapter({ window, document, emblem: '<svg />', emblemMasks: masksFor() })
+  adapter.update({ enabled: true, texture: 'full', motion: 'full' })
+  assert.ok(watched.has(operation))
+  window.dispatchEvent(new window.Event('resize'))
+  step()
+  assert.equal(adapter.inspect().resizing, false)
+  resized([{ target: operation, contentRect: { width: 900, height: 800 } }])
+  step()
+  assert.equal(adapter.inspect().resizing, true)
+  adapter.dispose()
+  assert.equal(watched.size, 0)
+  window.close()
 })
 
 test('mounts one ambient field and particle canvas, then removes every owned layer', () => {

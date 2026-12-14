@@ -229,7 +229,8 @@ export function createOperationsShell({
       '[data-chat-flow-kind]:not([hidden]):not([aria-hidden="true"]), [data-message-role]:not([hidden]):not([aria-hidden="true"])',
     )
     const active = Boolean(candidate)
-    root.dataset.prtsConversationState = active ? 'active' : 'idle'
+    const state = active ? 'active' : 'idle'
+    if (root.dataset.prtsConversationState !== state) root.dataset.prtsConversationState = state
   }
 
   function toggleScheme(event) {
@@ -490,7 +491,7 @@ export function createOperationsShell({
       onRetrySave,
     })
     conversationObserver = new window.MutationObserver(syncConversationState)
-    conversationObserver.observe(operationRegion, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-chat-flow-kind', 'data-message-role'] })
+    conversationObserver.observe(operationRegion, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'data-chat-flow-kind', 'data-message-role'] })
     schemeObserver = new window.MutationObserver(syncSchemeToggle)
     schemeObserver.observe(root, { attributes: true, attributeFilter: ['data-prts-scheme'] })
     railLauncher.addEventListener('click', onRailClick)
@@ -563,6 +564,7 @@ export function createOperationsShell({
   }
 
   return {
+    isMounted: () => Boolean(shell?.isConnected && operationRegion?.isConnected),
     update(preferences, status, persistenceState) {
       if (!preferences?.enabled) {
         dispose()
@@ -576,12 +578,12 @@ export function createOperationsShell({
       setRailViewport(window.innerWidth, { forceClose: railPreferenceChanged })
       const connection = status?.connection || 'unknown'
       const connectionLabel = status?.connectionLabel || '未知'
-      connectionIndicator.dataset.state = connection
-      connectionIndicator.setAttribute('aria-label', `Harness 主机连接状态：${connectionLabel}`)
+      if (connectionIndicator.dataset.state !== connection) connectionIndicator.dataset.state = connection
+      const label = `Harness 主机连接状态：${connectionLabel}`
+      if (connectionIndicator.getAttribute('aria-label') !== label) connectionIndicator.setAttribute('aria-label', label)
       setText(connectionIndicator, '[data-prts-connection-label]', connectionLabel)
+      // Mount and the host observers own conversation and scheme synchronization.
       settingsOverlay.update(preferences, status, persistenceState)
-      syncConversationState()
-      syncSchemeToggle()
       return true
     },
     dispose,

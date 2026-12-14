@@ -55,7 +55,13 @@ DSH `0.2.2` 历史验证记录见 [rc.2](https://github.com/ash-qw/dsh-theme-prt
 
 ## 开发与许可
 
-需要 Node.js 20.9 或更高版本，推荐 Node.js 24。克隆仓库后运行 `npm ci` 和 `npm run check`。参见[发布流程](https://github.com/ash-qw/dsh-theme-prts/blob/main/RELEASING.md)和[代码许可](LICENSE)。
+需要 Node.js 20.9 或更高版本，推荐 Node.js 24。克隆仓库后运行 `npm ci` 安装依赖。以下命令都会先构建一次客户端。
+
+- `npm run check` 运行 Node.js 单元与集成测试，包含实际加载构建产物的检查。
+- `npm run test:coverage` 使用 Node.js 24 统计 `src` 下的代码覆盖率。行、分支和函数覆盖率下限分别为 90%、83% 和 85%。如果有 JavaScript 模块没有出现在报告里，检查也会失败并列出这些文件。
+- `npx playwright install chromium` 安装浏览器后，运行 `npm run test:e2e` 在隔离的测试页面验证交互和截图。连接真实 DSH 的 `@live` 用例由 `npm run test:e2e:live` 单独运行。
+
+参见[发布流程](https://github.com/ash-qw/dsh-theme-prts/blob/main/RELEASING.md)和[代码许可](LICENSE)。
 
 > [!IMPORTANT]
 > 本项目是个人制作的非官方《明日方舟》同人主题，与上海鹰角网络科技有限公司及相关发行方不存在隶属、合作、授权或背书关系。

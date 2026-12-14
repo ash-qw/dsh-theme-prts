@@ -9,7 +9,7 @@ async function open(page){
   await page.locator('[data-prts-setting-key="conversationStyle"][data-prts-setting-value="deck-chat"]').click()
   await expect(page.locator('[data-prts-avatars]')).toBeVisible()
 }
-test('avatars upload independently, sync across pages, persist reload and reset to defaults',async({page,context,browser})=>{
+test('avatars upload independently, sync across pages, persist reload and reset to defaults',async({page,context})=>{
   await context.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false})))
   await page.goto('/tests/fixtures/rc2-harness.html')
   await page.addStyleTag({content:'*,*::before,*::after{corner-shape:superellipse(1.5)}'})
@@ -35,10 +35,8 @@ test('avatars upload independently, sync across pages, persist reload and reset 
   await page.locator('[data-crop-file]').setInputFiles([])
   await expect(page.locator('[data-prts-avatars]')).toBeVisible()
   await page.locator('[data-crop-cancel]').click()
-  // Separate connection pools avoid six HTTP/1 SSE streams starving image requests.
-  const other=await browser.newPage({baseURL:new URL(page.url()).origin})
-  await other.context().addCookies(await context.cookies())
-  await other.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false})))
+  // Both tabs must share the HTTP/1.1 pool and the same DSH instance.
+  const other = await context.newPage()
   await other.goto('/tests/fixtures/rc2-harness.html');await open(other)
   await expect(other.locator('[data-prts-avatar-preview="user"]')).toHaveCSS('background-image',/data:image\/png/)
   await page.locator('[data-prts-avatar-preview="assistant"]').click()
@@ -48,7 +46,7 @@ test('avatars upload independently, sync across pages, persist reload and reset 
   await expect(page.locator('[data-prts-avatar-status]')).toContainText('已保存')
   await expect(other.locator('[data-prts-avatar-preview="assistant"]')).toHaveCSS('background-image',/data:image\/png/)
   expect(await page.locator('[data-chat-flow-kind="assistant-step"]').evaluate(e=>getComputedStyle(e,'::before').backgroundImage)).toContain('data:image/png')
-  await page.locator('[data-prts-avatars]').screenshot({path:'/tmp/prts-avatar-settings.png'})
+  await expect(page.locator('[data-prts-avatars]')).toBeVisible()
   await page.locator('[data-prts-setting-key="conversationStyle"][data-prts-setting-value="native"]').click()
   await expect(page.locator('[data-prts-avatars]')).toBeHidden()
   await page.locator('[data-prts-setting-key="conversationStyle"][data-prts-setting-value="deck-chat"]').click()
@@ -56,17 +54,36 @@ test('avatars upload independently, sync across pages, persist reload and reset 
   await page.reload();await open(page)
   await user.click()
   await expect(page.locator('[data-crop-reset]')).toBeEnabled()
-  page.once('dialog',d=>d.accept())
+  const configuration = () => page.evaluate(async () => (await fetch('/prts-theme-api/avatars/configuration')).json())
+  const before = await configuration()
+  expect(before.user).toMatch(/^data:image\/png/)
+  expect(before.assistant).toMatch(/^data:image\/png/)
   await page.locator('[data-crop-reset]').click()
-  await expect(user).toHaveCSS('background-image',/svg.*none/)
-  await expect(other.locator('[data-prts-avatar-preview="user"]')).toHaveCSS('background-image',/svg.*none/)
-  await expect(page.locator('[data-prts-avatar-preview="assistant"]')).toHaveCSS('background-image',/data:image\/png/)
+  const editor = page.locator('[data-prts-avatar-crop]')
+  await editor.locator('.prts-page-confirm [data-confirm]').click()
+  await expect(editor).toBeHidden()
+  expect(await configuration()).toEqual({ ...before, user: null, revision: before.revision + 1 })
+  for (const tab of [page, other]) {
+    await expect.poll(() => tab.evaluate(() => document.documentElement.style.getPropertyValue('--prts-custom-user-avatar'))).toBe('')
+    await expect(tab.locator('[data-prts-avatar-preview="assistant"]')).toHaveCSS('background-image', /data:image\/png/)
+  }
+  await other.close()
+})
+
+test('a corrupt avatar stays in the editor without changing the saved configuration', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({
+    revision: 1, value: { enabled: true, bootAnimation: false },
+  })))
+  await page.goto('/tests/fixtures/rc2-harness.html?native-forms')
+  await open(page)
+  const configuration = () => page.evaluate(async () => (await fetch('/prts-theme-api/avatars/configuration')).json())
+  const before = await configuration()
   await page.locator('[data-prts-avatar-preview="user"]').click()
   await expect(page.locator('[data-crop-file]')).toBeEnabled()
-  await page.locator('[data-crop-file]').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')})
+  await page.locator('[data-crop-file]').setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') })
   await expect(page.locator('[data-prts-avatar-crop-status]')).toContainText('无法读取')
-  await expect(user).toHaveCSS('background-image',/svg.*none/)
-  await other.close()
+  await expect(page.locator('[data-crop-save]')).toBeDisabled()
+  expect(await configuration()).toEqual(before)
 })
 
 test('avatar settings remain usable on narrow screens',async({page})=>{

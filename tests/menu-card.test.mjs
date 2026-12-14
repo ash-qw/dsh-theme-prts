@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { loadBrowserModule } from './helpers/browser-module.mjs'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { applyMenuLettering, createMenuLettering } from '../scripts/menu-lettering.mjs'
 
 const css = applyMenuLettering(await readFile(new URL('../src/styles/menu-card.css', import.meta.url), 'utf8'))
-const build = await readFile(new URL('../scripts/build.mjs', import.meta.url), 'utf8')
 const refinement = await readFile(new URL('../src/styles/refinement.css', import.meta.url), 'utf8')
 
 test('composer layering preserves the native zero-height absolute command-menu anchor', () => {
@@ -16,9 +16,13 @@ test('composer layering preserves the native zero-height absolute command-menu a
   assert.match(refinement, /\[data-prts-composer-fallback\] > \[data-composer-overlay\]\s*\{\s*z-index: 2;\s*\}/)
 })
 
-test('credential menus are bundled after the existing shared glass materials', () => {
-  assert.match(build, /readFile\(resolve\(root, 'src\/styles\/menu-card.css'\), 'utf8'\)/)
-  assert.match(build, /\$\{backgroundCss\}\\n\$\{menuCardCss\}/)
+test('compiled credential menus follow shared materials with fully embedded graphics', t => {
+  const { client: { cssText } } = loadBrowserModule(t)
+  const background = cssText.indexOf('--prts-background-wash:')
+  const menu = cssText.indexOf('--prts-menu-card-soft:')
+  assert.ok(background >= 0 && menu > background)
+  assert.ok(cssText.includes('--prts-menu-card-caption-mask:'))
+  assert.doesNotMatch(cssText, /__PRTS_MENU_(RAIL|CAPTIONS)__/)
 })
 
 test('sidebar panel actions use the stable native slot for their ACTION category', () => {

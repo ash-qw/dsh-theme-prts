@@ -5,6 +5,10 @@ import { applySandColors, normalizePreferences } from './preferences.js'
 
 export const SCHEME_COMMIT_PROGRESS = .15
 
+const SURFACES = {
+  sidebar: 'sidebar', rightSidebar: 'right-sidebar', rail: 'rail', baker: 'baker', classicUser: 'classic-user',
+}
+
 const ROOT_ATTRIBUTES = [
   'data-dsh-prts',
   'data-prts-scheme',
@@ -125,15 +129,23 @@ export function createThemeController({ document, window, cssText = '', workbenc
     if (!keepPaused) setTransitionState(false)
   }
 
+  function setDataset(key, value) {
+    if (root.dataset[key] !== value) root.dataset[key] = value
+  }
+
+  function setProperty(key, value) {
+    if (root.style.getPropertyValue(key) !== value) root.style.setProperty(key, value)
+  }
+
   function clearThemeState() {
     setWorkbenchOpen(false)
     setSessionPreviewOpen(false)
     root.removeAttribute('data-prts-baker-loading')
     root.style.removeProperty('--prts-background-shade')
-    for (const name of ['sidebar', 'rail', 'baker']) root.style.removeProperty(`--prts-${name}-opacity`)
-    root.style.removeProperty('--prts-classic-user-opacity')
-    for (const name of ['sidebar', 'rail', 'baker']) root.style.removeProperty(`--prts-${name}-blur`)
-    root.style.removeProperty('--prts-classic-user-blur')
+    for (const name of Object.values(SURFACES)) {
+      root.style.removeProperty(`--prts-${name}-opacity`)
+      root.style.removeProperty(`--prts-${name}-blur`)
+    }
     for (const attribute of ROOT_ATTRIBUTES) root.removeAttribute(attribute)
     applySandColors(root)
     for (const property of Object.keys(SESSION_FLOW_COLOR_PROPERTIES)) root.style.removeProperty(property)
@@ -186,7 +198,7 @@ export function createThemeController({ document, window, cssText = '', workbenc
       document.head.append(sessionPreviewStyle)
     }
     if (style.textContent !== firstCss) style.textContent = firstCss
-    root.setAttribute('data-dsh-prts-settings', '')
+    root.toggleAttribute('data-dsh-prts-settings', true)
   }
 
   function setWorkbenchOpen(open) {
@@ -200,8 +212,9 @@ export function createThemeController({ document, window, cssText = '', workbenc
   }
 
   function applyScheme(value) {
-    if (disposed) return
+    if (disposed || !root.hasAttribute('data-dsh-prts')) return
     const next = resolveScheme(value)
+    if (root.dataset.prtsScheme === next) return next
     root.dataset.prtsScheme = next
     onSchemeChange(next)
     return next
@@ -803,36 +816,36 @@ export function createThemeController({ document, window, cssText = '', workbenc
       ensureStyle()
       cursor.update(preferences)
       if (!preferences.enabled) {
+        refreshRevision++
+        setRevision++
         cancelActiveTransition()
         clearThemeState()
         return
       }
-      root.setAttribute('data-dsh-prts', '')
-      root.dataset.prtsTexture = preferences.texture
-      root.dataset.prtsGlass = preferences.glass
-      root.dataset.prtsMotion = preferences.motion
-      root.dataset.prtsCursor = preferences.cursor
-      root.dataset.prtsParticlePattern = 'orthogonal'
-      root.dataset.prtsSessionFlow = preferences.sessionFlow ? 'on' : 'off'
-      root.dataset.prtsSessionFlowStyle = preferences.sessionFlowStyle
-      root.dataset.prtsSessionGlow = preferences.sessionGlow ? 'on' : 'off'
-      root.dataset.prtsSessionFlowPalette = preferences.sessionFlowPalette
+      root.toggleAttribute('data-dsh-prts', true)
+      setDataset('prtsTexture', preferences.texture)
+      setDataset('prtsGlass', preferences.glass)
+      setDataset('prtsMotion', preferences.motion)
+      setDataset('prtsCursor', preferences.cursor)
+      setDataset('prtsParticlePattern', 'orthogonal')
+      setDataset('prtsSessionFlow', preferences.sessionFlow ? 'on' : 'off')
+      setDataset('prtsSessionFlowStyle', preferences.sessionFlowStyle)
+      setDataset('prtsSessionGlow', preferences.sessionGlow ? 'on' : 'off')
+      setDataset('prtsSessionFlowPalette', preferences.sessionFlowPalette)
       applySandColors(root, preferences)
-      root.dataset.prtsSessionFlowSpeed = String(preferences.sessionFlowSpeed)
-      for (const [property, key] of Object.entries(SESSION_FLOW_COLOR_PROPERTIES)) root.style.setProperty(property, preferences.cornerColorLinked && (key === 'cornerColor' || key === 'cornerColorLight') ? preferences[preferences.cornerColorSource === 'light' ? 'cornerColorLight' : 'cornerColor'] : preferences[key])
+      setDataset('prtsSessionFlowSpeed', String(preferences.sessionFlowSpeed))
+      for (const [property, key] of Object.entries(SESSION_FLOW_COLOR_PROPERTIES)) setProperty(property, preferences.cornerColorLinked && (key === 'cornerColor' || key === 'cornerColorLight') ? preferences[preferences.cornerColorSource === 'light' ? 'cornerColorLight' : 'cornerColor'] : preferences[key])
       applySpineColors(root, preferences)
       applyCardHeights(root, preferences)
-      root.dataset.prtsConversationStyle = preferences.conversationStyle
+      setDataset('prtsConversationStyle', preferences.conversationStyle)
       root.toggleAttribute('data-prts-baker-individual-avatars', preferences.conversationStyle === 'deck-chat' && !preferences.bakerGroupAvatars)
       root.toggleAttribute('data-prts-baker-loading', preferences.bakerLoading === true)
-      root.dataset.prtsBackgroundMode = preferences.backgroundMode
-      root.style.setProperty('--prts-background-shade', `${preferences.backgroundDim * 100}%`)
-      for (const name of ['sidebar', 'rail', 'baker']) root.style.setProperty(`--prts-${name}-opacity`, `${preferences[`${name}Opacity`] * 100}%`)
-      root.style.setProperty('--prts-right-sidebar-opacity', `${preferences.rightSidebarOpacity * 100}%`)
-      root.style.setProperty('--prts-classic-user-opacity', `${preferences.classicUserOpacity * 100}%`)
-      for (const name of ['sidebar', 'rail', 'baker']) root.style.setProperty(`--prts-${name}-blur`, `${preferences[`${name}Blur`]}px`)
-      root.style.setProperty('--prts-right-sidebar-blur', `${preferences.rightSidebarBlur}px`)
-      root.style.setProperty('--prts-classic-user-blur', `${preferences.classicUserBlur}px`)
+      setDataset('prtsBackgroundMode', preferences.backgroundMode)
+      setProperty('--prts-background-shade', `${preferences.backgroundDim * 100}%`)
+      for (const [key, name] of Object.entries(SURFACES)) {
+        setProperty(`--prts-${name}-opacity`, `${preferences[key + 'Opacity'] * 100}%`)
+        setProperty(`--prts-${name}-blur`, `${preferences[key + 'Blur']}px`)
+      }
       refresh()
     },
     sync,

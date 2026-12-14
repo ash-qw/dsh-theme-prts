@@ -94,7 +94,7 @@ test('0.1.7 reasoning and response fragments keep distinct presentation', async 
   expect(presentation.reasoningAvatar).toBe('none')
   expect(presentation.responseAvatar).toBe('""')
   expect(presentation.reasoningPadding).toBe('0px')
-  expect(presentation.responsePadding).toBe('56px')
+  expect(presentation.responsePadding).toBe('80px')
 })
 
 test('0.1.7 session menu leaves the pickup visible while the title remains scrollable', async ({ page }) => {

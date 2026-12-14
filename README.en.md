@@ -55,7 +55,13 @@ See the DSH `0.2.2` compatibility reports for [rc.2](https://github.com/ash-qw/d
 
 ## Development and licensing
 
-Use Node.js 20.9 or newer. We recommend Node.js 24. After cloning the repository, run `npm ci` and `npm run check`. See the [release process](https://github.com/ash-qw/dsh-theme-prts/blob/main/RELEASING.md) and [code license](LICENSE).
+Use Node.js 20.9 or newer. We recommend Node.js 24. Run `npm ci` after cloning. Each of the following checks builds the client once before running.
+
+- `npm run check` runs the Node.js unit and integration tests, including loading the built plugin.
+- `npm run test:coverage` measures coverage of `src` with Node.js 24. The minimums are 90% for lines, 83% for branches, and 85% for functions. The check also fails and lists any JavaScript modules missing from the report.
+- Install Chromium with `npx playwright install chromium`, then run `npm run test:e2e` for interaction and screenshot tests on isolated fixtures. Use `npm run test:e2e:live` separately for `@live` tests against a real DSH instance.
+
+See the [release process](https://github.com/ash-qw/dsh-theme-prts/blob/main/RELEASING.md) and [code license](LICENSE).
 
 > [!IMPORTANT]
 > This is an unofficial, personal Arknights fan theme. It is not affiliated with, sponsored by, authorized by, or endorsed by Shanghai Hypergryph Network Technology Co., Ltd. or any regional publisher.

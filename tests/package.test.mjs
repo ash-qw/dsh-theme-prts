@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { promisify } from 'node:util'
+import { loadBrowserModule } from './helpers/browser-module.mjs'
+import { PARTICLE_DENSITY_PROFILES } from '../src/client/particle-field-adapter.js'
 import { decodePngAlpha } from '../scripts/png-alpha.mjs'
-
-const execFileAsync = promisify(execFile)
 
 async function readText(path) {
   try {
@@ -86,26 +84,20 @@ test('declares support only for DSH 0.3.0 RC 1 and RC 2', async () => {
   assert.match(readmeEn, /`@ash-qw\/dsh-theme-prts@3\.2\.1`/)
 })
 
-test('build writes Host and browser module-loader entries', async () => {
-  await execFileAsync(process.execPath, ['scripts/build.mjs'], {
-    cwd: new URL('..', import.meta.url),
-  })
-  const host = await readText('../lib/index.js')
-  const client = await readText('../lib/client.js')
-  const pkg = JSON.parse(await readText('../package.json'))
-  const packageId = (await import('../lib/index.js')).PACKAGE_ID
-  assert.equal(packageId, pkg.name, 'Host PACKAGE_ID must match package.json')
-  assert.match(host, /from '\.\.\/src\/index\.js'/)
-  assert.match(client, /window\.__ModuleLoader__\.load/)
-  const moduleLoaderId = client.match(/window\.__ModuleLoader__\.load\(\{\s*id:\s*"([^"]+)"/)?.[1]
-  assert.equal(moduleLoaderId, pkg.name, 'client ModuleLoader ID must match package.json')
+test('the DSH factory registers the package ID and isolates module instances', async t => {
+  const { id, factory, client, imports } = loadBrowserModule(t)
+  assert.equal(id, JSON.parse(await readText('../package.json')).name)
+  assert.deepEqual([...client.inject], ['slots', 'theme'])
+  assert.equal(typeof client.applyPrtsPlugin, 'function')
+  assert.deepEqual(imports, [], 'host dependencies are resolved only when applying the plugin')
+  const other = factory(() => assert.fail('unexpected eager import'))
+  assert.notEqual(other.assets, client.assets)
+  assert.notEqual(other.applyPrtsPlugin, client.applyPrtsPlugin)
+  assert.ok(Object.isFrozen(client.assets))
 })
 
 test('Host entry imports under the package ESM contract used by the supported dsh release', async () => {
-  await execFileAsync(process.execPath, ['scripts/build.mjs'], {
-    cwd: new URL('..', import.meta.url),
-  })
-  const host = await import(`../lib/index.js?host-contract=${Date.now()}`)
+  const host = await import('../lib/index.js')
   const pkg = JSON.parse(await readText('../package.json'))
   assert.equal(host.PACKAGE_ID, pkg.name)
   assert.equal(host.THEME_PLUGIN_ID, 'dsh-theme-prts')
@@ -155,88 +147,63 @@ test('removed cursor experiment has no implementation or dependency left in the 
   }
 })
 
-test('build embeds local CSS, emblems, and particle-field assets', async () => {
-  await execFileAsync(process.execPath, ['scripts/build.mjs'], {
-    cwd: new URL('..', import.meta.url),
-  })
-  await execFileAsync(process.execPath, ['--check', 'lib/client.js'], {
-    cwd: new URL('..', import.meta.url),
-  })
-  const client = await readText('../lib/client.js')
-  assert.match(client, /html\[data-dsh-prts\]/)
-  assert.match(client, /emblem: "<svg/)
-  const settingsImage = client.match(/settingsEmblem: "data:image\/png;base64,([^"]+)"/)
-  assert.ok(settingsImage, 'native settings must use the original raster emblem, not the rail SVG')
-  const originalEmblem = decodePngAlpha(await readBytes('../src/assets/faction-emblems/rhodes-island.png'))
-  const embeddedEmblem = decodePngAlpha(Buffer.from(settingsImage[1], 'base64'))
-  assert.equal(embeddedEmblem.width, originalEmblem.width)
-  assert.equal(embeddedEmblem.height, originalEmblem.height)
-  assert.deepEqual(embeddedEmblem.alpha, originalEmblem.alpha)
-  assert.match(client, /data-prts-rail-brand/)
-  assert.doesNotMatch(client, /aria-hidden="true">△/)
-  for (const key of ['rhodes-island', 'lungmen', 'penguin-logistics', 'rhine-lab', 'reunion']) {
-    assert.match(client, new RegExp(`"key":"${key}"`))
+test('the built module provides intact images, particle masks, cursor frames and notices', async t => {
+  const { client: { assets, cssText }, source } = loadBrowserModule(t)
+  assert.match(cssText, /html\[data-dsh-prts\]/)
+  assert.match(assets.emblem, /^<svg/)
+  assert.match(assets.settingsEmblem, /^data:image\/png;base64,/)
+  const original = decodePngAlpha(await readBytes('../src/assets/faction-emblems/rhodes-island.png'))
+  const embedded = decodePngAlpha(Buffer.from(assets.settingsEmblem.split(',')[1], 'base64'))
+  assert.equal(embedded.width, original.width)
+  assert.equal(embedded.height, original.height)
+  assert.deepEqual(embedded.alpha, original.alpha)
+  assert.equal(assets.prtsEmblem, 'data:image/png;base64,' + (await readBytes('../src/assets/prts-original-avatar.png')).toString('base64'))
+  assert.deepEqual(Array.from(assets.emblemMasks, mask => mask.key), Array.from(assets.emblems, item => item.key))
+  assert.equal(assets.heroEmblemMask.key, 'rhodes-island-hero')
+  assert.equal(assets.heroEmblemMask.opticalScale, .94)
+  for (const mask of [...assets.emblemMasks, assets.heroEmblemMask]) {
+    assert.equal(mask.encoding, 'binary-rle-v1')
+    assert.ok(mask.width > 0 && mask.height > 0 && Buffer.from(mask.alpha, 'base64').length > 0)
+    assert.deepEqual(Object.keys(mask.latticeHints), Object.keys(PARTICLE_DENSITY_PROFILES))
+    for (const hint of Object.values(mask.latticeHints)) assert.ok(hint.pitch > 0)
   }
-  assert.match(client, /data:image\/png;base64,/)
-  assert.match(client, /data-prts-ambient-layer/)
-  assert.match(client, /data-prts-particle-layer/)
-  assert.match(client, /function createParticleFieldAdapter\(/)
-  assert.match(client, /function createHostGeometryAdapter\(/)
-  assert.match(client, /function createLayoutStabilityDiagnostics\(/)
-  assert.match(client, /emblemMasks:/)
-  assert.match(client, /heroEmblemMask:/)
-  assert.match(client, /"key":"rhodes-island-hero"/)
-  assert.match(client, /"opticalScale":0\.94/)
-  assert.match(client, /binary-rle-v1/)
-  assert.match(client, /latticeHints/)
-  assert.match(client, /function findOrthogonalLayout\(/)
-  assert.doesNotMatch(client, /createBlueNoiseTargets|createLatticeTargets/)
-  assert.equal((client.match(/data:image\/png;base64,/g) || []).length, 53, 'only native PRTS cursor assets, one cached radial refraction map, the original Rhodes Island settings emblem and the task-register heading stamp should be embedded')
-  assert.ok(Buffer.byteLength(client) < 1490 * 1024, 'browser bundle including compiled RC styles and session animations must fit within 1490 KiB')
-  assert.doesNotMatch(client, /PrtsFollower|MouseFollower|createFollowerCursorAdapter|createCursorSemantics|data-prts-follower-visible|prts-cursor-follower|--prts-source-cursor/)
-  assert.match(client, /const createCursorAdapter = PrtsNativeCursor\.createCursorAdapter/)
-  assert.doesNotMatch(client, /function indexCssSelectors\(/)
-  assert.doesNotMatch(client, /createRhodesFallbackTargets/)
-  assert.doesNotMatch(client, /topographic-map\.svg|topographic-tech\.svg|data-prts-terrain-layer/)
-  assert.doesNotMatch(client, /Amiya|阿米娅|dossier|data-prts-details-toggle/i)
+  for (const cursor of [assets.cursor, assets.cursor.link]) {
+    for (const frame of [...cursor.press, ...cursor.release]) {
+      assert.match(frame.url, /^data:image\/png;base64,/)
+      assert.ok(frame.duration > 0)
+    }
+  }
+  assert.equal(((cssText + JSON.stringify(assets)).match(/data:image\/png;base64,/g) || []).length, 53)
+  assert.ok(Buffer.byteLength(source) < 1490 * 1024, 'browser bundle must fit within 1490 KiB')
+  for (const path of ['src/vendor/react-bits/LICENSE.md', 'node_modules/markdown-it/LICENSE',
+    'node_modules/entities/LICENSE', 'node_modules/linkify-it/LICENSE', 'node_modules/mdurl/LICENSE',
+    'node_modules/punycode.js/LICENSE-MIT.txt', 'node_modules/uc.micro/LICENSE.txt']) {
+    assert.ok(source.includes(await readText('../' + path)), path)
+  }
+  assert.doesNotMatch(cssText, /--turn-natural-height|data-prts-follower-visible|prts-cursor-follower|--prts-source-cursor|data-prts-details-toggle/)
 })
 
-test('build bundles the real browser plugin and settings modules', async () => {
-  await execFileAsync(process.execPath, ['scripts/build.mjs'], {
-    cwd: new URL('..', import.meta.url),
+for (const version of ['0.3.0-rc.1', '0.3.0-rc.2']) {
+  test(`built client mounts and removes the shell under DSH ${version}`, t => {
+    const { client, ctx, document, slots, imports, dispose } = loadBrowserModule(t, version)
+    client.apply(ctx)
+    assert.deepEqual(imports, ['react', '@deepseek-ai/dsh-client-store'])
+    const { options, component } = slots.get('prts-appearance')
+    assert.equal(options.name, 'settings.section')
+    const state = options.store.init()
+    assert.equal(state.preferences.enabled, true)
+    const page = component({ useStore: select => select(state) })
+    assert.match(JSON.stringify(page), /启用 P.R.T.S. 主题/)
+    assert.equal(document.documentElement.dataset.prtsScheme, 'dark')
+    assert.equal(document.querySelectorAll('[data-prts-shell]').length, 1)
+    assert.ok(document.querySelector('[data-prts-rail-brand] svg'))
+    document.querySelector('[data-prts-rail-brand]').click()
+    assert.ok(document.querySelector('[data-prts-theme-settings][open]'))
+    dispose()
+    assert.equal(document.querySelector('[data-prts-shell], [data-prts-theme-settings], [data-prts-cursor-feedback]'), null)
+    assert.equal(document.documentElement.hasAttribute('data-dsh-prts'), false)
   })
-  const client = await readText('../lib/client.js')
-  assert.match(client, /const inject = \['slots', 'theme'\]/)
-  assert.match(client, /function applyPrtsPlugin\(ctx, environment\)/)
-  assert.match(client, /function resolveRc7Regions\(document, report = \(\) => \{\}\)/)
-  assert.match(client, /function projectHarnessStatus\(\{/)
-  assert.match(client, /function createHarnessStatusSource\(/)
-  assert.match(client, /function mountFileDrop\(/)
-  assert.match(client, /function createComposerGlassAdapter\(/)
-  assert.match(client, /function createComposerGlassSurface\(/)
-  assert.doesNotMatch(client, /PrtsGlassSurface|generateDisplacementMap/)
-  assert.match(client, /function createAssistantGlassAdapter\(/)
-  assert.match(client, /function createConversationControlAdapter\(/)
-  assert.doesNotMatch(client, /function createConversationScaleAdapter\(/)
-  assert.doesNotMatch(client, /--turn-natural-height/)
-  assert.match(client, /function createSidebarControlAdapter\(/)
-  assert.match(client, /function createPrtsUiStore\(/)
-  assert.match(client, /function createSettingsPage\(React, meta/)
-  assert.match(client, /function createOperationsShell\(/)
-  assert.match(client, /function createPrtsStartupSequence\(/)
-  assert.match(client, /data-prts-startup-progress/)
-  assert.doesNotMatch(client, /function createDetailsPanel\(React/)
-  assert.doesNotMatch(client, /function createDrawerController\(/)
-  assert.doesNotMatch(client, /function createTacticalShell\(/)
-  assert.match(client, /function createParticleFieldAdapter\(/)
-  assert.match(client, /require\('@deepseek-ai\/dsh-client-store'\)/)
-  assert.doesNotMatch(client, /@deepseek-ai\/dsh-client-runtime/)
-  assert.doesNotMatch(client, /settings\.general\.item/)
-  assert.doesNotMatch(client, /ctx\.slots\.inject\(['"]settings\.general\.item['"]/)
-  assert.doesNotMatch(client, /^import /m)
-  assert.doesNotMatch(client, /watchHarnessStatus|data-prts-source/)
-  assert.doesNotMatch(client, /^export /m)
-})
+}
 
 test('package manifest exposes only the installable plugin and user-facing documentation', async () => {
   const pkg = JSON.parse(await readText('../package.json'))

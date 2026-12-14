@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { JSDOM } from 'jsdom'
+import { createDom, manualFrames } from './helpers/dom.mjs'
 
 import {
   ASSISTANT_STATE_ATTRIBUTE,
@@ -10,14 +10,18 @@ import {
   resolveAssistantSurface,
 } from '../src/client/assistant-glass-adapter.js'
 
-function domWith(body) {
-  return new JSDOM(`<!doctype html><html><body><main data-prts-region="operation">${body}</main></body></html>`, {
-    pretendToBeVisual: true,
-  })
-}
-
-function flush(window) {
-  return new Promise(resolve => window.setTimeout(resolve, 24))
+function domWith(body, readCost = 0) {
+  const { window } = createDom(`<!doctype html><html><body><main data-prts-region="operation">${body}</main></body></html>`)
+  const { frames, advance } = manualFrames(window, readCost)
+  return {
+    window, frames, advance,
+    async flush() {
+      // Deliver MutationObserver records, then run one animation frame.
+      await Promise.resolve()
+      advance()
+      await Promise.resolve()
+    },
+  }
 }
 
 test('crosses the rc.7 display-contents slot and marks the real assistant body', () => {
@@ -74,11 +78,11 @@ test('leaves 0.1.7 reasoning fragments native and marks only the answer', async 
   assert.equal(response.querySelector('.fixture_body').getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
 
   response.setAttribute('data-chat-group-part', 'reasoning')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(response.querySelector('.fixture_body').hasAttribute(ASSISTANT_SURFACE_ATTRIBUTE), false)
 
   reasoning.setAttribute('data-chat-group-part', 'response')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(reasoning.querySelector('.fixture_body').getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
   adapter.dispose()
 })
@@ -89,19 +93,8 @@ test('marks the newest screenful before yielding an older history backlog', () =
     '\n      <div class="fixture_root"><div class="fixture_body"><div data-markdown>回复 ' + index + '</div></div></div>' +
     '\n    </div>'
   ).join('')
-  const dom = domWith(turns)
+  const dom = domWith(turns, 5)
   const { document } = dom.window
-  let clock = 0
-  Object.defineProperty(dom.window.performance, 'now', {
-    configurable: true,
-    value: () => (clock += 5),
-  })
-  const queuedFrames = []
-  dom.window.requestAnimationFrame = callback => {
-    queuedFrames.push(callback)
-    return queuedFrames.length
-  }
-  dom.window.cancelAnimationFrame = () => {}
 
   const adapter = createAssistantGlassAdapter({ document, window: dom.window })
   adapter.start()
@@ -111,7 +104,7 @@ test('marks the newest screenful before yielding an older history backlog', () =
     assert.equal(step.querySelector('.fixture_body').getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
   }
   assert.equal(steps[0].querySelector('.fixture_body').hasAttribute(ASSISTANT_SURFACE_ATTRIBUTE), false)
-  assert.equal(queuedFrames.length, 1)
+  assert.equal(dom.frames.size, 1)
   adapter.dispose()
 })
 
@@ -128,7 +121,7 @@ test('marks a streamed assistant body added after startup', async () => {
   root.className = 'Sxvs8a_root'
   root.innerHTML = '<div class="Sxvs8a_body"><p>流式回复</p></div>'
   step.append(root)
-  await flush(dom.window)
+  await dom.flush()
 
   const body = root.firstElementChild
   assert.equal(body.getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
@@ -159,7 +152,7 @@ test('keeps a resolved body stable while streamed content grows inside it', asyn
   for (let index = 0; index < 40; index += 1) {
     body.firstElementChild.append(document.createElement('span'))
   }
-  await flush(dom.window)
+  await dom.flush()
 
   assert.equal(body.getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
   assert.equal(fullStepScans, 0, 'streamed descendants must not invalidate an already resolved body')
@@ -201,7 +194,7 @@ test('moves a stale marker when the runtime replaces an assistant body', async (
     className: 'Sxvs8a_body',
     textContent: '第二版',
   }))
-  await flush(dom.window)
+  await dom.flush()
 
   assert.equal(oldBody.hasAttribute(ASSISTANT_SURFACE_ATTRIBUTE), false)
   assert.equal(step.querySelector('[class$="_body"]').getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
@@ -222,7 +215,7 @@ test('reclassifies a stable surface when its own identity attributes change', as
   adapter.start()
 
   body.className = 'future_runtime_wrapper'
-  await flush(dom.window)
+  await dom.flush()
 
   assert.equal(body.hasAttribute(ASSISTANT_SURFACE_ATTRIBUTE), false)
   assert.equal(markdown.getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
@@ -311,13 +304,13 @@ test('restores the same glass surface after a virtualized final reply is removed
   assert.equal(body.getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
 
   step.remove()
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(body.hasAttribute(ASSISTANT_SURFACE_ATTRIBUTE), false)
 
   flow.append(step)
   body.classList.add('completed')
   step.prepend(Object.assign(document.createElement('span'), { className: 'viewport_sentinel' }))
-  await flush(dom.window)
+  await dom.flush()
 
   assert.equal(body.getAttribute(ASSISTANT_SURFACE_ATTRIBUTE), 'body')
   assert.equal(step.getAttribute(ASSISTANT_STATE_ATTRIBUTE), 'body')
@@ -341,21 +334,21 @@ test('Baker avatars follow the first unfolded response per turn and restore afte
   assert.equal(shown('answer'),false)
   assert.equal(shown('next'),true)
   const process=document.getElementById('process')
-  process.setAttribute('hidden','until-found');await flush(dom.window)
+  process.setAttribute('hidden','until-found');await dom.flush()
   assert.equal(shown('first'),false)
   assert.equal(shown('answer'),true)
-  process.removeAttribute('hidden');await flush(dom.window)
+  process.removeAttribute('hidden');await dom.flush()
   assert.equal(shown('first'),true)
   assert.equal(shown('answer'),false)
-  document.getElementById('first').setAttribute('data-turn-process-hidden','true');await flush(dom.window)
+  document.getElementById('first').setAttribute('data-turn-process-hidden','true');await dom.flush()
   assert.equal(shown('second'),true)
-  const second=document.getElementById('second');second.remove();await flush(dom.window)
+  const second=document.getElementById('second');second.remove();await dom.flush()
   assert.equal(shown('answer'),true)
-  process.append(second);await flush(dom.window)
+  process.append(second);await dom.flush()
   assert.equal(shown('second'),true)
   assert.equal(shown('answer'),false)
   document.getElementById('answer').insertAdjacentHTML('beforebegin','<div data-chat-flow-kind="steering">补充要求</div>')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(shown('answer'),true)
   adapter.start({groupAvatars:false})
   assert.equal(shown('first'),true)
@@ -374,8 +367,8 @@ test('an empty streaming step does not consume the avatar before it has content'
   const adapter=createAssistantGlassAdapter({document,window:dom.window});adapter.start()
   assert.equal(document.querySelector('#answer').hasAttribute('data-prts-avatar-hidden'),false)
   const text=document.createTextNode('')
-  document.querySelector('#empty .host_body').append(text);await flush(dom.window)
-  text.data='开始回复';await flush(dom.window)
+  document.querySelector('#empty .host_body').append(text);await dom.flush()
+  text.data='开始回复';await dom.flush()
   assert.equal(document.querySelector('#empty').hasAttribute('data-prts-avatar-hidden'),false)
   assert.equal(document.querySelector('#answer').hasAttribute('data-prts-avatar-hidden'),true)
   adapter.dispose();dom.window.close()
@@ -395,7 +388,7 @@ test('reveals only a previously streaming response and cancels animations on dis
   adapter.start({loading:true})
   assert.equal(calls.length,0)
   document.querySelector('[data-streaming]').removeAttribute('data-streaming')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(calls.length,2)
   assert.equal(calls[0].frames[1].height,'140px')
   adapter.start({loading:false})
@@ -447,28 +440,28 @@ for (const marker of ['data-turn-trigger', 'data-chat-flow-kind="turn-trigger"']
     const scans = trackAvatarScans(document)
     boundary.firstElementChild.setAttribute('aria-expanded', 'true')
     boundary.insertAdjacentHTML('beforeend', '<div><p>请求正文</p></div>')
-    await flush(dom.window)
+    await dom.flush()
     boundary.lastElementChild.remove()
-    await flush(dom.window)
+    await dom.flush()
     assert.equal(scans(), 0, 'request disclosure must not regroup avatars')
     boundary.setAttribute('hidden', '')
-    await flush(dom.window)
+    await dom.flush()
     assert.deepEqual(visibleAvatarIds(document), ['previous-first', 'second-first'])
     boundary.removeAttribute('hidden')
-    await flush(dom.window)
+    await dom.flush()
     assert.deepEqual(visibleAvatarIds(document), expected)
     const attribute = marker.startsWith('data-turn-trigger') ? 'data-turn-trigger' : 'data-chat-flow-kind'
     boundary.removeAttribute(attribute)
-    await flush(dom.window)
+    await dom.flush()
     assert.deepEqual(visibleAvatarIds(document), ['previous-first', 'second-first'])
     boundary.setAttribute(attribute, attribute === 'data-turn-trigger' ? '' : 'turn-trigger')
-    await flush(dom.window)
+    await dom.flush()
     assert.deepEqual(visibleAvatarIds(document), expected)
     boundary.remove()
-    await flush(dom.window)
+    await dom.flush()
     assert.deepEqual(visibleAvatarIds(document), ['previous-first', 'second-first'])
     document.getElementById('request-first').before(boundary)
-    await flush(dom.window)
+    await dom.flush()
     assert.deepEqual(visibleAvatarIds(document), expected)
     adapter.dispose()
     assert.equal(document.querySelectorAll('[data-prts-avatar-hidden]').length, 0)
@@ -483,7 +476,7 @@ test('avatar groups remain independent across simultaneous conversation scroll s
   adapter.start()
   assert.deepEqual(visibleAvatarIds(document), ['left-first', 'left-next', 'right-first'])
   document.getElementById('right-first').setAttribute('hidden', '')
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['left-first', 'left-next', 'right-final'])
   adapter.dispose()
   dom.window.close()
@@ -496,15 +489,15 @@ test('history prepending and virtualized removal move a partial turn avatar with
   adapter.start()
   const scope = document.querySelector('[data-conversation-scroll]')
   scope.insertAdjacentHTML('afterbegin', avatarReply('older-first'))
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['older-first'])
   const older = document.getElementById('older-first')
   older.remove()
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['loaded-first'])
   assert.equal(older.hasAttribute('data-prts-avatar-hidden'), false)
   scope.prepend(older)
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['older-first'])
   adapter.dispose()
   dom.window.close()
@@ -518,10 +511,10 @@ test('legacy message-role rows and nested aliases share the same avatar grouping
   assert.deepEqual(visibleAvatarIds(document), ['legacy-first', 'dual-first'])
   document.getElementById('native-final').removeAttribute('data-chat-flow-kind')
   document.getElementById('native-final').setAttribute('data-message-role', 'assistant')
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['legacy-first', 'dual-first'])
   document.getElementById('native-final').setAttribute('data-message-role', 'user')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(document.getElementById('native-final').hasAttribute('data-prts-avatar-hidden'), false)
   adapter.start({groupAvatars:false})
   assert.equal(document.querySelectorAll('[data-prts-avatar-hidden]').length, 0)
@@ -538,10 +531,10 @@ test('empty legacy streaming rows acquire the avatar when their text arrives', a
   adapter.start()
   assert.deepEqual(visibleAvatarIds(document), ['answer'])
   text.data = '开始回复'
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['legacy-empty'])
   text.data = ''
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['answer'])
   adapter.dispose()
   dom.window.close()
@@ -554,10 +547,10 @@ test('clearing a visible native body transfers the avatar and subsequent streami
   adapter.start()
   const body = document.querySelector('#first .host_body')
   body.replaceChildren()
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['final'])
   body.append(document.createTextNode('重新收到内容'))
-  await flush(dom.window)
+  await dom.flush()
   assert.deepEqual(visibleAvatarIds(document), ['first'])
   adapter.dispose()
   dom.window.close()
@@ -600,7 +593,7 @@ test('all-replies tool and reasoning folds never rescan avatar groups', async ()
     reasoning.setAttribute('data-turn-process-hidden', String(folded))
     document.getElementById('tool-body').textContent = folded ? '折叠结果' : '展开结果'
     reasoning.querySelector('p').textContent = folded ? '推理折叠' : '推理展开'
-    await flush(dom.window)
+    await dom.flush()
   }
   assert.equal(scans(), 0)
   assert.equal(document.getElementById('first').hasAttribute('data-prts-avatar-hidden'), false)
@@ -617,13 +610,13 @@ test('tool-only rows and popup classes do not invalidate avatar grouping', async
   const scans = trackAvatarScans(document)
   const tools = document.getElementById('tools')
   tools.innerHTML = '<button class="tool-button">工具详情</button><div data-chat-flow-kind="tool-call">子步骤</div>'
-  await flush(dom.window)
+  await dom.flush()
   tools.querySelector('button').classList.add('open')
   tools.setAttribute('data-streaming', '')
   document.querySelector('[data-prts-region="operation"]').classList.add('menu-open')
-  await flush(dom.window)
+  await dom.flush()
   tools.replaceChildren()
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 0)
   adapter.dispose()
   dom.window.close()
@@ -638,12 +631,12 @@ test('final-only reply visibility changes still regroup avatars once per frame',
   const process = document.getElementById('process')
   process.setAttribute('hidden', '')
   process.setAttribute('data-turn-process-hidden', 'true')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 1)
   assert.equal(document.getElementById('final').hasAttribute('data-prts-avatar-hidden'), false)
   process.removeAttribute('hidden')
   process.removeAttribute('data-turn-process-hidden')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 2)
   assert.deepEqual(visibleAvatarIds(document), ['first'])
   adapter.dispose()
@@ -661,14 +654,14 @@ test('nonempty streaming whitespace does not rescan but clearing the body does',
   adapter.start()
   const scans = trackAvatarScans(document)
   whitespace.data = '\n'
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 0)
   body.replaceChildren()
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 1)
   assert.equal(document.getElementById('final').hasAttribute('data-prts-avatar-hidden'), false)
   body.innerHTML = '<p>重新收到正文</p>'
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 2)
   assert.deepEqual(visibleAvatarIds(document), ['first'])
   adapter.dispose()
@@ -683,15 +676,15 @@ test('input visibility and role changes still invalidate avatar boundaries', asy
   const scans = trackAvatarScans(document)
   const boundary = document.getElementById('boundary')
   boundary.setAttribute('hidden', '')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 1)
   assert.deepEqual(visibleAvatarIds(document), ['first'])
   boundary.removeAttribute('hidden')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 2)
   assert.deepEqual(visibleAvatarIds(document), ['first', 'next'])
   boundary.setAttribute('data-chat-flow-kind', 'tool-call')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 3)
   assert.deepEqual(visibleAvatarIds(document), ['first'])
   adapter.dispose()
@@ -705,7 +698,7 @@ test('disabled avatar merging does not scan on folds and catches up when reenabl
   adapter.start({ groupAvatars: false })
   const scans = trackAvatarScans(document)
   document.getElementById('first').setAttribute('hidden', '')
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 0)
   adapter.start({ groupAvatars: true })
   assert.equal(scans(), 1)
@@ -724,7 +717,7 @@ test('removing reasoning-only rows releases hidden markers without rescanning re
   const reasoning = document.getElementById('reasoning')
   assert.equal(reasoning.hasAttribute('data-prts-avatar-hidden'), true)
   reasoning.remove()
-  await flush(dom.window)
+  await dom.flush()
   assert.equal(scans(), 0)
   assert.equal(reasoning.hasAttribute('data-prts-avatar-hidden'), false)
   assert.equal(document.getElementById('first').hasAttribute('data-prts-avatar-hidden'), false)
@@ -733,15 +726,9 @@ test('removing reasoning-only rows releases hidden markers without rescanning re
   dom.window.close()
 })
 
-test('marks newly mounted bodies and groups avatars before the next animation frame', async () => {
+test('marks newly mounted bodies and groups avatars before the next animation frame when within budget', async () => {
   const dom = domWith('<div data-conversation-scroll></div>')
   const { document } = dom.window
-  const queuedFrames = []
-  dom.window.requestAnimationFrame = callback => {
-    queuedFrames.push(callback)
-    return queuedFrames.length
-  }
-  dom.window.cancelAnimationFrame = () => {}
   const adapter = createAssistantGlassAdapter({ document, window: dom.window })
   adapter.start()
   const scroll = document.querySelector('[data-conversation-scroll]')
@@ -761,24 +748,13 @@ test('marks newly mounted bodies and groups avatars before the next animation fr
   }
   assert.equal(steps[0].hasAttribute('data-prts-avatar-hidden'), false)
   assert.equal(steps[1].hasAttribute('data-prts-avatar-hidden'), true)
-  assert.equal(queuedFrames.length, 0)
+  assert.equal(dom.frames.size, 0)
   adapter.dispose()
 })
 
 test('keeps mutation scans bounded and schedules the remaining backlog', async () => {
-  const dom = domWith('<div data-conversation-scroll></div>')
+  const dom = domWith('<div data-conversation-scroll></div>', 5)
   const { document } = dom.window
-  let clock = 0
-  Object.defineProperty(dom.window.performance, 'now', {
-    configurable: true,
-    value: () => (clock += 5),
-  })
-  const queuedFrames = []
-  dom.window.requestAnimationFrame = callback => {
-    queuedFrames.push(callback)
-    return queuedFrames.length
-  }
-  dom.window.cancelAnimationFrame = () => {}
   const adapter = createAssistantGlassAdapter({ document, window: dom.window })
   adapter.start({ groupAvatars: false })
   document.querySelector('[data-conversation-scroll]').innerHTML = Array.from({ length: 96 }, () =>
@@ -787,11 +763,32 @@ test('keeps mutation scans bounded and schedules the remaining backlog', async (
   await Promise.resolve()
 
   assert.equal(document.querySelectorAll('[' + ASSISTANT_SURFACE_ATTRIBUTE + ']').length, 1)
-  assert.equal(queuedFrames.length, 1)
-  queuedFrames.shift()()
+  assert.equal(dom.frames.size, 1)
+  dom.advance()
   assert.equal(document.querySelectorAll('[' + ASSISTANT_SURFACE_ATTRIBUTE + ']').length, 2)
-  assert.equal(queuedFrames.length, 1)
+  assert.equal(dom.frames.size, 1)
   adapter.dispose()
+})
+
+test('even cheap scans yield after 64 rows and disposal cancels the remaining frame', async t => {
+  const dom = domWith('<div data-conversation-scroll></div>')
+  const { document } = dom.window
+  const adapter = createAssistantGlassAdapter({ document, window: dom.window })
+  t.after(() => { adapter.dispose(); dom.window.close() })
+  adapter.start({ groupAvatars: false })
+  document.querySelector('[data-conversation-scroll]').innerHTML =
+    '<div data-chat-flow-kind="assistant-step"><div class="fixture_body"><div data-markdown>回答</div></div></div>'.repeat(129)
+  const count = () => document.querySelectorAll('[' + ASSISTANT_SURFACE_ATTRIBUTE + ']').length
+  await Promise.resolve()
+  assert.equal(count(), 64)
+  assert.equal(dom.frames.size, 1)
+  dom.advance()
+  assert.equal(count(), 128)
+  assert.equal(dom.frames.size, 1)
+  adapter.dispose()
+  assert.equal(dom.frames.size, 0)
+  dom.advance()
+  assert.equal(count(), 0)
 })
 
 test('does not rewrite unchanged surface markers when streaming state changes', async () => {
@@ -814,7 +811,7 @@ test('does not rewrite unchanged surface markers when streaming state changes', 
   root.setAttribute('data-streaming', '')
   await Promise.resolve()
   root.removeAttribute('data-streaming')
-  await flush(dom.window)
+  await dom.flush()
 
   assert.equal(writes.length, 0)
   observer.disconnect()

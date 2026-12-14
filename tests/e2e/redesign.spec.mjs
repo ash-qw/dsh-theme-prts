@@ -42,7 +42,7 @@ test('@redesign facility cards keep fixed-left spines, equal heights, and sequen
   const sessionTreeClientHeight = await sessionTree.evaluate(node => node.clientHeight)
   const face = workspace.locator('[data-prts-facility-face="workspace"]')
   const workspaceSpine = await workspace.evaluate(row => getComputedStyle(row, "::before").backgroundColor)
-  expect(workspaceSpine).toBe("rgb(92, 205, 219)")
+  expect(workspaceSpine).toBe("rgb(51, 204, 255)")
   const expandedX = await face.evaluate(node => node.getBoundingClientRect().x)
   await workspace.evaluate(row => row.setAttribute('aria-expanded', 'false'))
   await expect.poll(async () => Math.round(expandedX - await face.evaluate(node => node.getBoundingClientRect().x))).toBe(6)
@@ -82,7 +82,7 @@ test('@redesign facility cards keep fixed-left spines, equal heights, and sequen
     spine: getComputedStyle(row, '::before').backgroundColor,
     face: getComputedStyle(row.querySelector('[data-prts-facility-face]')).backgroundColor,
   }))
-  expect(colors.spine).toBe('rgb(240, 200, 0)')
+  expect(colors.spine).toBe('rgb(255, 204, 0)')
   expect(colors.face).not.toBe(colors.spine)
 
   await expect(session.locator('[data-prts-row-projection]')).toHaveCount(0)

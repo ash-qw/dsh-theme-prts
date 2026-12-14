@@ -78,6 +78,7 @@ export function mountPageControls({panel,window,onColorPreview=()=>{}}){
       cleanups.push(()=>{label.append(...row.childNodes);row.replaceWith(label)})
     }
     const isSelect=control.tagName==='SELECT'
+    const selectedOption = () => control.options[control.selectedIndex]
     const button=document.createElement('button')
     button.type='button';button.className='prts-page-control'
     button.setAttribute('role',isSelect?'combobox':'button')
@@ -95,28 +96,32 @@ export function mountPageControls({panel,window,onColorPreview=()=>{}}){
       cleanups.push(()=>{if(name)control.parentElement.prepend(name);if(value)control.parentElement.append(value)})
     }
     if(isSelect && Array.from(control.options).some(o=>o.dataset.description)){
-      const describe=()=>{if(!restoringFocus && active?.button!==button)showTip(button,control.selectedOptions[0]?.dataset.description)}
+      const describe=()=>{if(!restoringFocus && active?.button!==button)showTip(button,selectedOption()?.dataset.description)}
       button.addEventListener('pointerenter',describe);button.addEventListener('focus',describe)
       button.addEventListener('pointerleave',hideTip);button.addEventListener('blur',hideTip)
       button.addEventListener('pointerdown',hideTip)
     }
+    const attributes = ['data-prts-native-model', 'aria-hidden', 'tabindex'].map(name => [name, control.getAttribute(name)])
+    const ownValue = Object.getOwnPropertyDescriptor(control, 'value')
     control.before(button)
     control.setAttribute('data-prts-native-model','');control.tabIndex=-1
     control.setAttribute('aria-hidden','true')
     const sync=()=>{
       button.disabled=control.disabled
-      const text=isSelect?(control.selectedOptions[0]?.textContent || ''):(control.dataset.prtsColorCaption || '')
-      if(caption.textContent!==text){caption.textContent=text;if(tipTarget===button)showTip(button,control.selectedOptions[0]?.dataset.description)}
+      const text=isSelect?(selectedOption()?.textContent || ''):(control.dataset.prtsColorCaption || '')
+      if(caption.textContent!==text){caption.textContent=text;if(tipTarget===button)showTip(button,selectedOption()?.dataset.description)}
       if(!isSelect){button.classList.add('prts-page-color');button.style.setProperty('--sample',control.value);button.title=control.value.toUpperCase()}
     }
     // Host updates use .value assignments, which do not emit change events.
-    const descriptor=Object.getOwnPropertyDescriptor(isSelect?window.HTMLSelectElement.prototype:window.HTMLInputElement.prototype,'value')
+    const descriptor = ownValue?.get && ownValue.set ? ownValue
+      : Object.getOwnPropertyDescriptor(isSelect ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype, 'value')
     Object.defineProperty(control,'value',{configurable:true,get(){return descriptor.get.call(this)},set(value){descriptor.set.call(this,value);sync()}})
     const observer=new window.MutationObserver(()=>{sync();if(control.disabled && active?.button===button)close()})
     observer.observe(control,{attributes:true,childList:true,subtree:true})
     control.addEventListener('change',sync)
     const commit=value=>{
-      control.value=value
+      descriptor.set.call(control, value)
+      sync()
       control.dispatchEvent(new window.Event('input',{bubbles:true}))
       control.dispatchEvent(new window.Event('change',{bubbles:true}))
     }
@@ -173,7 +178,17 @@ export function mountPageControls({panel,window,onColorPreview=()=>{}}){
       if(isSelect && ['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation();if(active?.button!==button)show()}
     })
     sync()
-    cleanups.push(()=>{observer.disconnect();control.removeEventListener('change',sync);delete control.value;button.remove();control.removeAttribute('data-prts-native-model');control.removeAttribute('aria-hidden');control.removeAttribute('tabindex')})
+    cleanups.push(() => {
+      observer.disconnect()
+      control.removeEventListener('change', sync)
+      if (ownValue) Object.defineProperty(control, 'value', ownValue)
+      else delete control.value
+      button.remove()
+      for (const [name, previous] of attributes) {
+        if (previous === null) control.removeAttribute(name)
+        else control.setAttribute(name, previous)
+      }
+    })
   }
   const outside=e=>{if(active&&!active.popup.contains(e.target)&&!active.button.contains(e.target))close()}
   const scroll=event=>{
@@ -187,5 +202,5 @@ export function mountPageControls({panel,window,onColorPreview=()=>{}}){
   window.addEventListener('resize',dismiss)
   document.addEventListener('scroll',scroll,true)
   panel.addEventListener('close',dismiss,true)
-  return {dispose(){close();cleanups.forEach(fn=>fn());document.removeEventListener('pointerdown',outside,true);document.removeEventListener('focusin',outside,true);window.removeEventListener('resize',dismiss);document.removeEventListener('scroll',scroll,true);panel.removeEventListener('close',dismiss,true)}}
+  return {dispose(){close();cleanups.splice(0).reverse().forEach(fn=>fn());document.removeEventListener('pointerdown',outside,true);document.removeEventListener('focusin',outside,true);window.removeEventListener('resize',dismiss);document.removeEventListener('scroll',scroll,true);panel.removeEventListener('close',dismiss,true)}}
 }

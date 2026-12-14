@@ -404,3 +404,56 @@ test('reserves Baker reply spacing only for individual avatars and clears the st
   controller.dispose()
   assert.equal(root.hasAttribute(attribute), false)
 })
+
+test('disabling and unloading the production controller release every owned root property', t => {
+  const dom = createDom()
+  t.after(() => dom.window.close())
+  const { document } = dom.window
+  const controller = createThemeController({ document, window: dom.window })
+  const root = document.documentElement
+  root.style.setProperty('--host-color', 'pink')
+  const active = { ...enabled, rightSidebarOpacity: .54, rightSidebarBlur: 11, bakerLoading: true }
+  for (const stop of [() => controller.apply({ ...active, enabled: false }), () => controller.dispose()]) {
+    controller.apply(active)
+    assert.equal(root.style.getPropertyValue('--prts-right-sidebar-opacity'), '54%')
+    assert.equal(root.style.getPropertyValue('--prts-right-sidebar-blur'), '11px')
+    stop()
+    assert.deepEqual(Array.from(root.style), ['--host-color'])
+    assert.equal(root.style.getPropertyValue('--host-color'), 'pink')
+    assert.equal(root.hasAttribute('data-prts-baker-loading'), false)
+  }
+})
+
+test('reapplying an unchanged theme does not rewrite root attributes or repaint the scheme', () => {
+  const dom = createDom()
+  const { window } = dom
+  const { document } = window
+  const schemes = []
+  const controller = createThemeController({ document, window, onSchemeChange: value => schemes.push(value) })
+  controller.apply(enabled)
+  const observer = new window.MutationObserver(() => {})
+  observer.observe(document.documentElement, { attributes: true })
+  controller.apply({ ...enabled })
+  assert.deepEqual(observer.takeRecords().map(record => record.attributeName), [])
+  assert.equal(schemes.length, 1)
+  observer.disconnect()
+  controller.dispose()
+  window.close()
+})
+
+test('late host reads and scheme events cannot resurrect a disabled theme', async () => {
+  const dom = createDom()
+  const { window } = dom
+  const { document } = window
+  const pending = deferred()
+  const controller = createThemeController({ document, window, service: { getTheme: () => pending.promise } })
+  controller.apply(enabled)
+  controller.apply({ enabled: false })
+  pending.resolve('dark')
+  await pending.promise
+  assert.equal(document.documentElement.dataset.prtsScheme, undefined)
+  controller.sync('light')
+  assert.equal(document.documentElement.dataset.prtsScheme, undefined)
+  controller.dispose()
+  window.close()
+})

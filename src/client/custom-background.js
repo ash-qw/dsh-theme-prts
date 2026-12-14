@@ -8,12 +8,12 @@ function backgroundImageUrl(entry) {
   return /^[a-f0-9-]{36}$/.test(entry?.id ?? '') ? `${BACKGROUND_ENDPOINT}/image/${entry.id}` : null
 }
 export function createBackgroundStore({ window, document }) {
-  let state = { revision: -1, sidebar: null, conversation: null, full: null }, disposed = false, events, refreshing
+  let state = { revision: -1, sidebar: null, conversation: null, full: null }, disposed = false, refreshing
   const listeners = new Set()
   const layout = createBackgroundLayout({window,document})
   const abort = window.AbortController ? new window.AbortController() : null
   const apply = value => {
-    if (disposed || value.revision < state.revision) return
+    if (disposed || !Number.isSafeInteger(value.revision) || value.revision <= state.revision) return
     state = value
     layout.update(state)
     for (const slot of Object.keys(backgroundLabels)) {
@@ -37,22 +37,9 @@ export function createBackgroundStore({ window, document }) {
     apply(value); return state
   }
   const refresh = () => refreshing ?? (refreshing = request().finally(() => { refreshing = null }))
-  if (window.fetch) void refresh().catch(() => {}).then(() => {
-    if (disposed || !window.EventSource) return
-    events = new window.EventSource(BACKGROUND_ENDPOINT + '/events')
-    events.onmessage = event => {
-      try {
-        const revision = JSON.parse(event.data).revision
-        if (revision > state.revision) void refresh().then(() => {
-          if (!disposed && revision > state.revision) return refresh()
-        }).catch(() => {})
-      } catch {}
-    }
-  })
-  const focus = () => { if (window.fetch) void refresh().catch(() => {}) }
-  window.addEventListener('focus', focus)
   return {
-    snapshot: () => state, refresh,
+    get revision() { return state.revision },
+    snapshot: () => state, refresh, applySnapshot: apply,
     setEnabled: value => layout.setEnabled(value),
     subscribe(fn) { listeners.add(fn); fn(state); return () => listeners.delete(fn) },
     async save(slot, image, revision = state.revision) {
@@ -66,7 +53,7 @@ export function createBackgroundStore({ window, document }) {
     dispose() {
       layout.dispose()
       document.documentElement.style.removeProperty('--prts-sidebar-image-ratio')
-      disposed = true; abort?.abort(); events?.close(); listeners.clear(); window.removeEventListener('focus', focus)
+      disposed = true; abort?.abort(); listeners.clear()
       for (const slot of Object.keys(backgroundLabels)) {
         document.documentElement.removeAttribute(`data-prts-background-${slot}`)
         document.documentElement.style.removeProperty(`--prts-background-${slot}`)

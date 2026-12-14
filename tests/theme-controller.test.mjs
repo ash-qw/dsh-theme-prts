@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import test from 'node:test'
 
-import { createThemeController } from '../src/client/theme-controller.js'
+import { createThemeController } from '../src/client/theme-controller-v2.js'
 
 const enabled = {
   version: 2,
@@ -20,10 +20,10 @@ const enabled = {
 
 function setup(initial = 'dark') {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { pretendToBeVisual: true })
-  const calls = { get: 0, set: [], media: 0 }
+  const calls = { get: 0, set: [], media: [] }
   let current = initial
-  dom.window.matchMedia = () => {
-    calls.media += 1
+  dom.window.matchMedia = query => {
+    calls.media.push(query)
     return { matches: false, addEventListener() {}, removeEventListener() {} }
   }
   const service = {
@@ -45,7 +45,7 @@ test('uses the Harness theme service as the sole light and dark authority', () =
   const root = dom.window.document.documentElement
   assert.equal(root.dataset.prtsScheme, 'dark')
   assert.equal(calls.get, 1)
-  assert.equal(calls.media, 0)
+  assert.ok(calls.media.every(query => !query.includes('prefers-color-scheme')))
 
   controller.setTheme('light')
   assert.equal(root.dataset.prtsScheme, 'light')

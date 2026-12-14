@@ -3,14 +3,17 @@ import { createAvatarService, registerAvatarApi, AVATAR_API } from '../../src/se
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { createEmblemService, API } from '../../src/server/emblems.js'
-import { registerEmblemApi } from '../../src/server/api.js'
+import { registerEmblemApi, registerAssetEvents, ASSET_EVENTS_API } from '../../src/server/api.js'
 import { createServer } from 'node:http'
+import { rmSync } from 'node:fs'
 import { readFile, stat, mkdtemp } from 'node:fs/promises'
-import { extname, resolve, sep } from 'node:path'
+import { extname, join, resolve, sep } from 'node:path'
 
-const emblemFixtures = new Map()
-const avatarFixtures = new Map()
-const backgroundFixtures = new Map()
+const fixtures = new Map()
+const fixtureRoot = await mkdtemp(join(tmpdir(), 'prts-fixtures-'))
+// Keep all per-browser assets under one private root, including on an interrupted run.
+process.once('exit', () => rmSync(fixtureRoot, { recursive: true, force: true }))
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => process.exit(0))
 const root = process.cwd()
 const port = Number(process.env.PORT || 4173)
 const fixturePath = '/tests/fixtures/rc7-harness.html'
@@ -406,41 +409,43 @@ const mime = {
   '.png': 'image/png',
 }
 
+function fixtureId(request, response) {
+  const id = request.headers.cookie?.match(/(?:^|;\s*)prtsFixture=([a-z0-9-]+)/)?.[1]
+  if (id) return id
+  const next = randomUUID()
+  response.setHeader('set-cookie', `prtsFixture=${next}; Path=/; SameSite=Strict`)
+  return next
+}
+
+async function createAssetFixture() {
+  const directory = await mkdtemp(join(fixtureRoot, 'context-'))
+  const [backgrounds, avatars, emblems] = await Promise.all([
+    createBackgroundService(resolve(directory, 'backgrounds')),
+    createAvatarService(resolve(directory, 'avatars')),
+    createEmblemService(resolve(directory, 'emblems')),
+  ])
+  const routes = new Map()
+  const ctx = {
+    connection: { admit: () => ({ peer: {} }) },
+    webServer: { register(route) { routes.set(route.path, route.handler); return () => routes.delete(route.path) } },
+  }
+  registerBackgroundApi(ctx, backgrounds)
+  registerAvatarApi(ctx, avatars)
+  registerEmblemApi(ctx, emblems)
+  registerAssetEvents(ctx, { backgrounds, avatars, emblems })
+  return routes
+}
+
 createServer(async (request, response) => {
   try {
     const url = new URL(request.url, `http://127.0.0.1:${port}`)
-    if (url.pathname.startsWith(BACKGROUND_API)) {
-      let id=request.headers.cookie?.match(/prtsBackgroundFixture=([a-z0-9-]+)/)?.[1]
-      if(!id){id=randomUUID();response.setHeader('set-cookie',`prtsBackgroundFixture=${id}; Path=/; SameSite=Strict`)}
-      if(!backgroundFixtures.has(id))backgroundFixtures.set(id,(async()=>{
-        const service=await createBackgroundService(await mkdtemp(`${tmpdir()}/prts-background-fixture-`))
-        let handler
-        registerBackgroundApi({connection:{admit:()=>({peer:{}})},webServer:{register:route=>{handler=route.handler;return()=>{}}}},service)
-        return handler
-      })())
-      await (await backgroundFixtures.get(id))(request,response);return
-    }
-    if (url.pathname.startsWith(AVATAR_API)) {
-      let id=request.headers.cookie?.match(/prtsAvatarFixture=([a-z0-9-]+)/)?.[1]
-      if(!id){id=randomUUID();response.setHeader('set-cookie',`prtsAvatarFixture=${id}; Path=/; SameSite=Strict`)}
-      if(!avatarFixtures.has(id))avatarFixtures.set(id,(async()=>{
-        const service=await createAvatarService(await mkdtemp(`${tmpdir()}/prts-avatar-fixture-`))
-        let handler
-        registerAvatarApi({connection:{admit:()=>({peer:{}})},webServer:{register:route=>{handler=route.handler;return()=>{}}}},service)
-        return handler
-      })())
-      await (await avatarFixtures.get(id))(request,response);return
-    }
-    if (url.pathname.startsWith(API)) {
-      let id = request.headers.cookie?.match(/prtsFixture=([a-z0-9-]+)/)?.[1]
-      if (!id) { id=randomUUID();response.setHeader('set-cookie',`prtsFixture=${id}; Path=/; SameSite=Strict`) }
-      if (!emblemFixtures.has(id)) emblemFixtures.set(id,(async()=>{
-        const service=await createEmblemService(await mkdtemp(`${tmpdir()}/prts-fixture-`))
-        let handler
-        registerEmblemApi({connection:{admit:()=>({peer:{}})},webServer:{register:route=>{handler=route.handler;return()=>{}}}},service)
-        return handler
-      })())
-      await (await emblemFixtures.get(id))(request,response);return
+    const route = [BACKGROUND_API, AVATAR_API, API, ASSET_EVENTS_API].find(path => url.pathname === path || url.pathname.startsWith(path + '/'))
+    if (route) {
+      const id = fixtureId(request, response)
+      if (!fixtures.has(id)) fixtures.set(id, createAssetFixture())
+      const handlers = await fixtures.get(id)
+      await handlers.get(route)(request, response)
+      return
     }
     if (url.pathname === '/__fixture_bootstrap.js') {
       response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
@@ -454,6 +459,7 @@ createServer(async (request, response) => {
     if (!(await stat(path)).isFile()) throw new Error('Not a file')
     let content = await readFile(path)
     if (injectedFixturePaths.has(relative)) {
+      fixtureId(request, response)
       content = Buffer.from(content.toString('utf8').replace(
         '</body>',
         '<script src="/__fixture_bootstrap.js"></script><script src="/lib/client.js"></script></body>',

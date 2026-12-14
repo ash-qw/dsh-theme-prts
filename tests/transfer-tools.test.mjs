@@ -131,6 +131,8 @@ test('full preview detects material changes before import',async t=>{
 test('cancelling after a confirmed material write rolls it back and returns backup',async t=>{
   const f=await setup(t),file=(await f.invoke('export')).file
   f.add(file)
+  const original = await f.backgrounds.save({ slot: 'full', image: f.png.toString('base64'), revision: 0 })
+  const bytes = await f.backgrounds.image(original.full.id)
   const p=await f.invoke('import_preview',{attachmentId:file.attachmentId})
   const controller=new AbortController();f.exec.signal=controller.signal
   const save=f.backgrounds.save.bind(f.backgrounds);let writes=0
@@ -138,6 +140,7 @@ test('cancelling after a confirmed material write rolls it back and returns back
   const result=await f.invoke('import',{previewId:p.previewId})
   assert.equal(result.applied,false);assert.match(result.error,/取消/)
   assert.ok(result.backup);assert.equal(writes,2);assert.equal(f.descriptor.revision,1)
+  assert.deepEqual(await f.backgrounds.image(f.backgrounds.snapshot().full.id), bytes)
 })
 test('oversized files and overlapping transfer operations are rejected',async t=>{
   const f=await setup(t)

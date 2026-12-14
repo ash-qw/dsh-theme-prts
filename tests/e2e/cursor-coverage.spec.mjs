@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { loadCursorStyles, startCursor } from '../helpers/cursor-browser.mjs'
 
 test('cursor covers workspace trees, companion card contents and menu items without changing editing or resizing', async ({ page }) => {
   await page.setContent(`<html data-dsh-prts data-prts-cursor="prts"><body>
@@ -10,9 +10,7 @@ test('cursor covers workspace trees, companion card contents and menu items with
     <div id="resize" style="cursor:ew-resize">Resize</div><textarea></textarea>
   </body></html>`)
   await page.addStyleTag({ content: '.projectRow,.sessionRow,.dsh-partner-sidebar-row,[role="menuitem"],[role="option"]{cursor:pointer}' })
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
+  await loadCursorStyles(page)
   for (const selector of ['.projectRow > span', '.sessionRow > span', '.dsh-partner-sidebar-row strong', '.dsh-partner-sidebar-row svg', '[role="menuitem"]', '[role="option"]']) {
     await page.locator(selector).hover()
     expect(await page.locator(selector).evaluate(e => getComputedStyle(e).cursor)).toContain('data:image/png')
@@ -28,11 +26,8 @@ test('cursor covers workspace trees, companion card contents and menu items with
 
 test('static text cursor preserves focus, typing and selection', async ({ page }) => {
   await page.setContent('<html data-dsh-prts data-prts-cursor="prts"><body><textarea style="width:400px;height:100px">Hello world</textarea><div contenteditable="plaintext-only">Editable</div><button>Other</button></body></html>')
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
-  const source = (await readFile(new URL('../../src/client/cursor-adapter.js', import.meta.url), 'utf8')).replace('export function', 'function')
-  await page.addScriptTag({ content: `${source}\nwindow.cursorAdapter = createCursorAdapter({ document, window, assets: window.prtsTest.assets.cursor }); window.cursorAdapter.update({ enabled: true, cursor: 'prts' });` })
+  await loadCursorStyles(page)
+  await startCursor(page)
   const textFrame = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--prts-text-frame'))
   const input = page.locator('textarea')
   await input.click()
@@ -60,11 +55,8 @@ test('static text cursor preserves focus, typing and selection', async ({ page }
 
 test('rapid session switches retain click feedback across internal focus changes', async ({ page }) => {
   await page.setContent('<html data-dsh-prts data-prts-cursor="prts"><body><div role="treeitem" tabindex="0">Session A</div><div role="treeitem" tabindex="0">Session B</div><input></body></html>')
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
-  const source = (await readFile(new URL('../../src/client/cursor-adapter.js', import.meta.url), 'utf8')).replace('export function', 'function')
-  await page.addScriptTag({ content: `${source}\nwindow.cursorAdapter = createCursorAdapter({ document, window, assets: window.prtsTest.assets.cursor }); window.cursorAdapter.update({ enabled: true, cursor: 'prts' });` })
+  await loadCursorStyles(page)
+  await startCursor(page)
   const frame = () => page.evaluate(() => document.querySelector('[data-prts-hand-active]')?.style.cursor ?? '')
   await page.locator('input').focus()
   for (const index of [0, 1, 0, 1, 0, 1]) {
@@ -95,11 +87,8 @@ test('conversation output uses text cursors while links and copy controls retain
     <article data-chat-flow-kind="user"><div class="hashed_bubble">User message</div></article>
     <div id="outside">Outside conversation</div><div id="pendant" style="cursor:grab!important">Pendant</div>
   </body></html>`)
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
-  const source = (await readFile(new URL('../../src/client/cursor-adapter.js', import.meta.url), 'utf8')).replace('export function', 'function')
-  await page.addScriptTag({ content: `${source}\nwindow.cursorAdapter = createCursorAdapter({ document, window, assets: window.prtsTest.assets.cursor }); window.cursorAdapter.update({ enabled: true, cursor: 'prts' });` })
+  await loadCursorStyles(page)
+  await startCursor(page)
   for (const selector of ['#prose', 'strong', 'h2', 'li', 'td', 'code', '[data-slot="markdown"] p', '.markdown-body p', '.hashed_bubble']) {
     const point = await page.locator(selector).evaluate(e => {
       const range = document.createRange()
@@ -162,11 +151,8 @@ test('CSS conversation cursors handle zoom, wrapped text, controls and scrolling
       <div id="scroller" style="height:40px;overflow:auto"><p id="scroll-text">Scrollable text</p><div style="height:300px"></div></div>
     </div></article><div class="host_userRow" data-submission-echo><div class="host_bubble" id="echo-text">临时消息文字</div></div><div data-pending-steering><div class="host_bubble" id="pending-text">待发送插话</div></div><div data-chat-flow-kind="steering"><div class="host_bubble" id="steering-text">正式插话</div></div><div data-chat-flow-kind="user"><div data-message-bubble data-text-interaction-source class="_bubble_1sgyj_1 extra" id="semantic-user-text">新版用户正文</div></div><div data-phase="hero"><span class="host_titleGroup"><span id="hero-title">探索未至之境</span></span></div><div id="outside" style="height:60px">Outside</div>
   </body></html>`)
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
-  const source = (await readFile(new URL('../../src/client/cursor-adapter.js', import.meta.url), 'utf8')).replace('export function', 'function')
-  await page.addScriptTag({ content: `${source}\nwindow.cursorAdapter = createCursorAdapter({ document, window, assets: window.prtsTest.assets.cursor }); window.cursorAdapter.update({ enabled: true, cursor: 'prts' });` })
+  await loadCursorStyles(page)
+  await startCursor(page)
   async function hoverCharacter(selector, offset = 0) {
     const point = await page.locator(selector).evaluate((e, offset) => {
       const range = document.createRange(); range.setStart(e.firstChild, offset); range.setEnd(e.firstChild, offset + 1)
@@ -234,11 +220,8 @@ test('link gestures use link frames and resize cursors preserve native dragging 
     <div id="blank" style="height:40px">Background</div><button id="link">Workspace</button>
     ${['ns', 'ew', 'nesw', 'nwse', 'n', 's', 'e', 'w', 'ne', 'sw', 'nw', 'se', 'col', 'row'].map(d => `<div id="resize-${d}" style="cursor:${d}-resize;width:200px;height:25px">${d}</div>`).join('')}
   </body></html>`)
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
-  const source = (await readFile(new URL('../../src/client/cursor-adapter.js', import.meta.url), 'utf8')).replace('export function', 'function')
-  await page.addScriptTag({ content: `${source}\nwindow.cursorAdapter = createCursorAdapter({ document, window, assets: window.prtsTest.assets.cursor }); window.cursorAdapter.update({ enabled: true, cursor: 'prts' });` })
+  await loadCursorStyles(page)
+  await startCursor(page)
   const normal = await page.locator('#blank').evaluate(e => getComputedStyle(e).cursor)
   const link = await page.locator('#link').evaluate(e => getComputedStyle(e).cursor)
   expect(normal).not.toBe(link)
@@ -279,9 +262,7 @@ test('known horizontal dividers have the resize cursor before pointer movement',
     <div class="dsh-ssh-workbench-resizer"><span><span id="ssh-hit">SSH</span></span></div>
     <button id="other">Unrelated action</button>
   </body></html>`)
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
+  await loadCursorStyles(page)
   for (const id of ['chat-hit', 'legacy-handle', 'legacy-hit', 'trajectory-handle', 'trajectory-hit', 'ssh-hit']) {
     await expect(page.locator(`#${id}`)).toHaveCSS('cursor', /data:image\/png.*col-resize$/)
   }

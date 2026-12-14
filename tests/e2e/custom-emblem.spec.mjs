@@ -293,6 +293,8 @@ for (const width of [1280,390]) test(`emblem modals preserve scroll and retain e
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('tab',{name:'会话背景',exact:true})).toBeFocused()
   await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab',{name:'侧栏卡片',exact:true})).toBeFocused()
+  await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('tab',{name:'交互',exact:true})).toBeFocused()
   await expect(page.getByRole('combobox',{name:'光标模式'})).toBeVisible()
   await page.keyboard.press('Tab')

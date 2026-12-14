@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {registerAvatarApi,AVATAR_API} from '../src/server/avatars.js'
 import {registerBackgroundApi,BACKGROUND_API} from '../src/server/backgrounds.js'
-import {registerEmblemApi} from '../src/server/api.js'
+import {registerEmblemApi, registerAssetEvents, ASSET_EVENTS_API} from '../src/server/api.js'
 import {API} from '../src/server/emblems.js'
 import {apply} from '../src/index.js'
 import {mkdtemp,rm} from 'node:fs/promises'
@@ -36,7 +36,7 @@ for (const [register, api] of [[registerAvatarApi, AVATAR_API], [registerBackgro
     let route, revision = 0, closed
     const listeners = new Set()
     const dispose = register({ connection: {}, webServer: { register(value) { route = value; return () => {} } } }, {
-      snapshot: () => ({ revision }),
+      get revision() { return revision },
       subscribe(listener) {
         listeners.add(listener)
         return () => { listeners.delete(listener); closed?.() }
@@ -119,7 +119,7 @@ for(const enabled of [undefined,false,true])test(`AI tool registration follows t
       effect:body=>{cleanups.push(body());return()=>{}}},enabled===undefined?undefined:{aiToolsEnabled:enabled})
     assert.equal(registered.size,enabled===false?1:13)
     if(enabled!==false)assert.deepEqual([...registered].sort(),['prts_avatar_apply','prts_avatar_inspect','prts_background_apply','prts_background_configure','prts_background_inspect','prts_background_preview','prts_emblem_apply','prts_emblem_inspect','prts_emblem_preview','prts_theme_export','prts_theme_import','prts_theme_import_preview','prts_theme_status'])
-    assert.ok(routes.has(AVATAR_API));assert.ok(routes.has(API));assert.equal(routes.size,3)
+    assert.deepEqual(routes, new Set([AVATAR_API, BACKGROUND_API, API, ASSET_EVENTS_API]))
     for(const dispose of cleanups)await dispose()
     assert.equal(registered.size,0);assert.equal(routes.size,0)
   }finally{
@@ -142,12 +142,12 @@ for(const enabled of [undefined,false,true])test(`AI tool registration follows t
       webServer:{register:route=>{routes.add(route.path);return()=>routes.delete(route.path)}},effect:body=>{cleanups.push(body());return()=>{}}},
       {aiToolsEnabled:{get:()=>enabled}})
     assert.equal(tools.size,13);notify();assert.equal(tools.size,13)
-    enabled=false;notify();assert.equal(tools.size,1);assert.equal(routes.size,3)
+    enabled=false;notify();assert.equal(tools.size,1);assert.deepEqual(routes, new Set([AVATAR_API, BACKGROUND_API, API, ASSET_EVENTS_API]))
     assert.equal((await statusTool.execute()).enabled,false)
     assert.match(prompt.text(),/当前已关闭/);assert.equal(prompt.required,true)
     assert.throws(()=>oldApply.execute({},{}),/手动打开/)
     assert.ok(tools.has('prts_theme_status'))
-    enabled=true;notify();assert.equal(tools.size,13);assert.equal(routes.size,3)
+    enabled=true;notify();assert.equal(tools.size,13);assert.deepEqual(routes, new Set([AVATAR_API, BACKGROUND_API, API, ASSET_EVENTS_API]))
     assert.equal((await statusTool.execute()).enabled,true)
     assert.match(prompt.text(),/当前已开启/)
     for(const dispose of cleanups)await dispose()
@@ -157,3 +157,71 @@ for(const enabled of [undefined,false,true])test(`AI tool registration follows t
     await rm(directory,{recursive:true,force:true})
   }
  })
+
+test('one authenticated SSE connection reports only asset revisions and releases all three subscriptions', { timeout: 10000 }, async t => {
+  const services = {}
+  for (const key of ['backgrounds', 'avatars', 'emblems']) {
+    const listeners = new Set()
+    services[key] = {
+      revision: 0, listeners,
+      snapshot() { assert.fail('large asset snapshots are not needed for a version event') },
+      subscribe(callback) { listeners.add(callback); return () => listeners.delete(callback) },
+      save() { this.revision++; for (const callback of listeners) callback(this.revision) },
+    }
+  }
+  let route, peer = new AbortController()
+  const dispose = registerAssetEvents({
+    connection: { admit() { assert.fail('required routes already have an authenticated peer') } },
+    webServer: { register(value) { route = value; return () => {} } },
+  }, services)
+  assert.equal(route.auth, 'required')
+  assert.equal(route.kind, 'exact')
+  assert.equal(route.path, '/prts-theme-api/events')
+  const server = createServer((req, res) => route.handler(req, res, peer))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => { dispose(); server.closeAllConnections(); server.close() })
+  const url = `http://127.0.0.1:${server.address().port}${route.path}`
+  const count = n => {
+    for (const service of Object.values(services)) assert.equal(service.listeners.size, n)
+  }
+  const connect = async () => {
+    const response = await fetch(url)
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type'), /text\/event-stream/)
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ''
+    return { reader, async next() {
+      while (!buffer.includes('\n\n')) {
+        const { value, done } = await reader.read()
+        assert.equal(done, false)
+        buffer += value
+      }
+      const index = buffer.indexOf('\n\n')
+      const data = buffer.slice(0, index)
+      buffer = buffer.slice(index + 2)
+      assert.match(data, /^data: /)
+      return JSON.parse(data.slice(6))
+    } }
+  }
+  assert.equal((await fetch(url, { method: 'POST' })).status, 405)
+  assert.deepEqual(await (await fetch(url + '?once=1')).json(), { avatars: 0, backgrounds: 0, emblems: 0 })
+  count(0)
+  const first = await connect()
+  count(1)
+  assert.deepEqual(await first.next(), { backgrounds: 0, avatars: 0, emblems: 0 })
+  services.avatars.save()
+  assert.deepEqual(await first.next(), { backgrounds: 0, avatars: 1, emblems: 0 })
+  peer.abort()
+  assert.equal((await first.reader.read()).done, true)
+  count(0)
+  assert.equal((await fetch(url)).status, 401)
+  services.emblems.save()
+  peer = new AbortController()
+  const second = await connect()
+  assert.deepEqual(await second.next(), { backgrounds: 0, avatars: 1, emblems: 1 })
+  count(1)
+  dispose()
+  assert.equal((await second.reader.read()).done, true)
+  count(0)
+  assert.equal((await fetch(url)).status, 503)
+})

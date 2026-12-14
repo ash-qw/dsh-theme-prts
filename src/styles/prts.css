@@ -1117,11 +1117,11 @@ html[data-dsh-prts] [data-prts-session-actions] button:is(:hover, :focus-visible
     animation: var(--prts-row-button-animation, prts-facility-button-dock 520ms both);
   }
 
-  html[data-dsh-prts] [data-prts-workspace-row]:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) [data-prts-workspace-menu] {
+  html[data-dsh-prts] [data-prts-workspace-row]:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) button[data-prts-workspace-menu] {
     animation-delay: 55ms;
   }
 
-  html[data-dsh-prts] [data-prts-workspace-row]:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) [data-prts-workspace-create] {
+  html[data-dsh-prts] [data-prts-workspace-row]:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) button[data-prts-workspace-create] {
     animation-delay: 125ms;
   }
 }

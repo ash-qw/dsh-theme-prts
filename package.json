@@ -62,9 +62,12 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "pretest": "npm run build",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
-    "test:e2e": "playwright test",
-    "check": "npm run build && npm test",
+    "pretest:e2e": "npm run build",
+    "test:e2e": "playwright test --grep-invert @live",
+    "test:coverage": "npm run build && node scripts/test-coverage.mjs",
+    "check": "npm test",
     "pack:plugin": "npm run check && npm pack",
     "test:e2e:live": "playwright test -g @live",
     "prepublishOnly": "npm run check"

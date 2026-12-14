@@ -158,7 +158,7 @@ export function validEmblemConfiguration(value, emblems) {
 export function createCustomEmblemStore({ window, emblems = [], preview = () => null, onChange = () => {} }) {
   const api = '/prts-theme-api/emblems'
   const defaults = () => defaultEmblemConfiguration(emblems)
-  let current = defaults(), revision = -1, disposed = false, events, refreshing = null, announced = -1, reconnectTimer
+  let current = defaults(), revision = -1, disposed = false, refreshing = null
   const subscribers = new Set(), controller = new window.AbortController()
   const request = async (path, data, signal = controller.signal) => {
     const response = await window.fetch(`${api}${path}`, { credentials:'same-origin', signal,
@@ -187,7 +187,7 @@ export function createCustomEmblemStore({ window, emblems = [], preview = () => 
     return pending
   }
   const accept = state => {
-    if (disposed || state.revision <= revision) return
+    if (disposed || !Number.isSafeInteger(state.revision) || state.revision <= revision) return
     if (!validEmblemConfiguration(state.configuration,emblems)) throw new Error('徽记配置无效')
     const previous = new Map([current.hero,...current.conversation].filter(Boolean).map(e=>[e.key,e]))
     const reuse = entry => {
@@ -199,24 +199,11 @@ export function createCustomEmblemStore({ window, emblems = [], preview = () => 
     revision = state.revision; current = state.configuration
     onChange(current); for (const fn of subscribers) fn(current)
   }
-  const refresh = () => refreshing ||= request('/configuration').then(accept).finally(()=>{refreshing=null;if(!disposed && announced>revision) { announced=-1; refresh().catch(()=>{}) }})
-  const connect = () => {
-    if (disposed || !window.EventSource) return
-    events?.close()
-    events = new window.EventSource(`${api}/events`)
-    events.onmessage = event => {
-      try { announced=JSON.parse(event.data).revision;if(announced>revision)refresh().catch(()=>{}) } catch {}
-    }
-    events.onerror = () => {
-      if (disposed) return
-      events.close();window.clearTimeout(reconnectTimer);reconnectTimer=window.setTimeout(connect,3000)
-    }
-  }
-  const ready = refresh().catch(()=>{}).then(connect)
-  const focus = () => { if (!disposed) refresh().catch(()=>{}) }
-  window.addEventListener('focus',focus)
+  const refresh = () => refreshing ||= request('/configuration').then(accept).finally(() => { refreshing = null })
   return {
-    ready, defaults, preview, get: () => current,
+    get revision() { return revision },
+    get ready() { return revision < 0 && !disposed ? refresh().catch(() => {}) : Promise.resolve() },
+    refresh, applySnapshot: accept, defaults, preview, get: () => current,
     subscribe(fn) { subscribers.add(fn); fn(current); return () => subscribers.delete(fn) },
     async save(value) {
       if (!validEmblemConfiguration(value,emblems)) throw new Error('徽记数据无效')
@@ -238,7 +225,7 @@ export function createCustomEmblemStore({ window, emblems = [], preview = () => 
       })
       return request('/preview',{image,draftId,params,label:file?.name},signal).then(remember)
     },
-    dispose() { disposed=true; drafts.clear(); controller.abort(); window.clearTimeout(reconnectTimer);events?.close();subscribers.clear();window.removeEventListener('focus',focus) },
+    dispose() { disposed=true; drafts.clear(); controller.abort(); subscribers.clear() },
   }
 }
 
@@ -562,20 +549,38 @@ export function mountCustomEmblemEditor({ panel, window, store }) {
 
   }
   const unsubscribe = store.subscribe(() => {
+    if (!loaded && store.revision >= 0) {
+      loaded = true
+      status.textContent = '新会话与正文徽记独立保存；正文至少保留一张'
+    }
     closeReset()
     if (destination !== null && !saving) { cancel();status.textContent='徽记设置已在其他页面或会话更新，请重新选择要编辑的徽记' }
     renderList()
     if (prefetchEnabled) void prefetch()
   })
-  store.ready.then(() => { if (!disposed) { loaded = true; renderList(); status.textContent = '新会话与正文徽记独立保存；正文至少保留一张' } })
+  // The built-in list is only a placeholder until a versioned snapshot arrives.
+  store.ready.then(() => {
+    if (!disposed && !loaded) status.textContent = '暂时无法读取徽记设置，请检查连接后重新打开此页'
+  })
   const persist = async value => {
+    const revision = store.revision
     saving = true
     for (const input of root.querySelectorAll('input,select,button')) input.disabled = true
     try {
       await store.save(value)
       if (disposed) return
       cancel(); status.textContent = '已保存徽记设置 · 刷新后仍然保留'
-    } catch (error) { if (!disposed) status.textContent = `${error.message}，原徽记保持不变` }
+    } catch (error) {
+      if (disposed) return
+      // A failed write refreshes the store. A retry by index could otherwise
+      // overwrite another entry after a reorder in a different tab.
+      if (store.revision !== revision) {
+        cancel()
+        status.textContent = '徽记设置已在其他页面或会话更新，请重新选择要编辑的徽记'
+      } else {
+        status.textContent = `${error.message}，原徽记保持不变`
+      }
+    }
     finally {
       saving = false
       if (!disposed) {

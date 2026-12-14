@@ -25,6 +25,14 @@ export const THEME_PACKAGE_LIMIT = 160 * 1024 * 1024
 const transferSlots = ['full', 'sidebar', 'conversation']
 const transferRoles = ['user', 'assistant']
 const transferBuiltins = ['rhodes-island', 'lungmen', 'penguin-logistics', 'rhine-lab', 'reunion']
+const revisionsOf = states => Object.fromEntries(Object.entries(states).map(([key, state]) => [key, state.revision]))
+const sameRegion = (a, b) => a === b || (a && b && ['x', 'y', 'width', 'height'].every(key => a[key] === b[key]))
+const sameAvatar = (a, b) => a === b || (a && b && a.image === b.image && ['zoom', 'x', 'y'].every(key => a.crop[key] === b.crop[key]))
+function sameBuiltinOrder(a, b) {
+  return !a.hero && !b.hero && a.conversation.length === b.conversation.length
+    && a.conversation.every((entry, index) => entry.kind === 'builtin'
+      && b.conversation[index].kind === 'builtin' && entry.key === b.conversation[index].key)
+}
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const encodedImage = (value, limit) => typeof value === 'string' && value.length > 0 && value.length <= Math.ceil(limit / 3) * 4 && value.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value)
 const unknownFields = (value, known, prefix) => record(value)
@@ -106,7 +114,7 @@ export function describeThemePackage(value) {
   return `${count} 项主题设置、${transferSlots.filter(k => a.backgrounds[k]).length} 张背景、${transferRoles.filter(k => a.avatars[k]).length} 个头像、${a.emblems.items.length} 个自定义徽记。将替换当前素材及徽记排列，空项恢复为默认。`
 }
 
-export function createThemeTransfer({ window, getPreferences, savePreferences, checkWritable, checkExport = checkWritable, themeVersion, onAvatarConfiguration = () => {}, onDownload, readImage = (blob, signal) => readTransferFile(window, blob, signal, undefined, true), backupNotice = '导入前备份已发起下载，可重新导入恢复。' }) {
+export function createThemeTransfer({ window, getPreferences, savePreferences, checkWritable, checkExport = checkWritable, themeVersion, onAssetConfiguration = () => {}, onDownload, readImage = (blob, signal) => readTransferFile(window, blob, signal, undefined, true), backupNotice = '导入前备份已发起下载，可重新导入恢复。' }) {
   let busy = false, backup
   const request = async (path, data, signal) => {
     checkTransferCancelled(signal)
@@ -115,6 +123,12 @@ export function createThemeTransfer({ window, getPreferences, savePreferences, c
     const result = await response.json()
     if (!response.ok) throw Error(result.error || '无法连接主题素材服务')
     return result
+  }
+  const checkRevisions = async (expected, signal) => {
+    const current = await request('events?once=1', undefined, signal)
+    if (Object.keys(expected).some(kind => current[kind] !== expected[kind])) {
+      throw Error('素材在操作期间发生变化，请重试')
+    }
   }
   async function capture(includeAssets, progress = () => {}, signal) {
     checkTransferCancelled(signal)
@@ -158,9 +172,7 @@ export function createThemeTransfer({ window, getPreferences, savePreferences, c
       for (const entry of states.emblems.configuration.conversation) conversation.push(await reference(entry))
       value.assets = { backgrounds, backgroundRegions, avatars, emblems: { items, hero, conversation } }
       progress({ value: 0.85, label: '正在核对素材…' })
-      for (const kind of ['backgrounds', 'avatars', 'emblems']) {
-        if ((await request(kind + '/configuration', undefined, signal)).revision !== states[kind].revision) throw Error('素材在导出期间发生变化，请重试')
-      }
+      await checkRevisions(revisionsOf(states), signal)
     }
     if (JSON.stringify(value.preferences) !== JSON.stringify(getPreferences())) throw Error('设置在导出期间发生变化，请重试')
     checkTransferCancelled(signal)
@@ -195,7 +207,7 @@ export function createThemeTransfer({ window, getPreferences, savePreferences, c
     let completed = 0
     const total = value.assets ? value.assets.emblems.items.length + 7 : 1
     const step = label => progress({ value: 0.35 + 0.65 * completed / total, label })
-    const undo = [], revisions = Object.fromEntries(Object.entries(before.states).map(([key, state]) => [key, state.revision]))
+    const undo = [], revisions = revisionsOf(before.states)
     const write = async (kind, data, previous) => {
       checkTransferCancelled(signal)
       // Await writes without aborting: their confirmed revision is needed for rollback.
@@ -204,10 +216,10 @@ export function createThemeTransfer({ window, getPreferences, savePreferences, c
       undo.push(async () => {
         const restored = await request(kind + '/configuration', { ...previous, revision: revisions[kind] })
         revisions[kind] = restored.revision
-        if (kind === 'avatars') onAvatarConfiguration(restored)
+        onAssetConfiguration(kind, restored)
       })
-      // Apply the acknowledged images locally; SSE remains for other pages.
-      if (kind === 'avatars') onAvatarConfiguration(result)
+      // Apply acknowledgements locally even when server events are unavailable.
+      onAssetConfiguration(kind, result)
     }
     try {
       if (value.assets) {
@@ -220,10 +232,33 @@ export function createThemeTransfer({ window, getPreferences, savePreferences, c
         }
         const entry = (ref, index) => ref === null ? null : ref.kind === 'builtin' ? ref : { kind: 'custom', key: 'import-' + index + '-' + drafts[ref.asset].draftId, label: ref.label, draftId: drafts[ref.asset].draftId }
         const configuration = { version: 2, hero: entry(a.emblems.hero, 'hero'), conversation: a.emblems.conversation.map(entry) }
-        for (const slot of transferSlots) { step('正在应用背景…'); await write('backgrounds', { slot, image: a.backgrounds[slot], region: a.backgroundRegions?.[slot] ?? null }, { slot, image: old.backgrounds[slot], region: old.backgroundRegions?.[slot] ?? null }); completed++ }
-        for (const role of transferRoles) { step('正在应用头像…'); await write('avatars', { role, image: a.avatars[role]?.image ?? null, crop: a.avatars[role]?.crop }, { role, image: old.avatars[role]?.image ?? null, crop: old.avatars[role]?.crop }); completed++ }
+        for (const slot of transferSlots) {
+          step('正在应用背景…')
+          const image = a.backgrounds[slot], original = old.backgrounds[slot]
+          const region = a.backgroundRegions?.[slot] ?? null, previous = old.backgroundRegions[slot]
+          if (image !== original) {
+            await write('backgrounds', { slot, image, region }, { slot, image: original, region: previous })
+          } else if (image && !sameRegion(region, previous)) {
+            await write('backgrounds', { slot, region }, { slot, region: previous })
+          }
+          completed++
+        }
+        for (const role of transferRoles) {
+          step('正在应用头像…')
+          const avatar = a.avatars[role], previous = old.avatars[role]
+          if (!sameAvatar(avatar, previous)) {
+            await write('avatars', { role, image: avatar?.image ?? null, crop: avatar?.crop },
+              { role, image: previous?.image ?? null, crop: previous?.crop })
+          }
+          completed++
+        }
         step('正在应用徽记排列…')
-        await write('emblems', { configuration }, { configuration: before.states.emblems.configuration }); completed++
+        if (!sameBuiltinOrder(configuration, old.emblems)) {
+          await write('emblems', { configuration }, { configuration: before.states.emblems.configuration })
+        }
+        completed++
+        // Unchanged slots have no write-time revision check of their own.
+        await checkRevisions(revisions, signal)
       }
       step('正在保存主题设置…')
       checkTransferCancelled(signal)

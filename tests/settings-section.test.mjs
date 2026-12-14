@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { JSDOM } from 'jsdom'
+import { createDom } from './helpers/dom.mjs'
 import test from 'node:test'
+import { DEFAULT_PREFERENCES } from '../src/client/preferences.js'
+import { applyPrtsPlugin } from '../src/client/index.js'
 
 const fixture = await readFile(new URL('./fixtures/rc7-harness.html', import.meta.url), 'utf8')
-
-async function load(path) {
-  try { return await import(path) } catch { return null }
-}
 
 async function waitFor(predicate, timeout = 800) {
   const deadline = Date.now() + timeout
@@ -51,8 +49,7 @@ function createCtx(calls) {
 }
 
 test('shared store synchronizes preferences and status while ignoring stale revisions', async () => {
-  const api = await load('../src/client/ui-store.js')
-  assert.ok(api, 'shared UI store module should exist')
+  const api = await import('../src/client/ui-store.js')
   let spec
   const store = api.createPrtsUiStore(value => { spec = value; return value })
   assert.equal(store, spec)
@@ -67,7 +64,7 @@ test('shared store synchronizes preferences and status while ignoring stale revi
 })
 
 test('seeds a new scope store from the current runtime state', async () => {
-  const api = await load('../src/client/ui-store.js')
+  const api = await import('../src/client/ui-store.js')
   const preferences = { version: 1, enabled: true, preset: 'standard-tactical',  texture: 'full', glassEnabled: true,
     glass: 'standard', glassHighlight: true, motion: 'reduced', density: 'tactical', panelOpen: true }
   const status = { operation: 'OP-06', doctor: '未提供' }
@@ -83,8 +80,7 @@ test('seeds a new scope store from the current runtime state', async () => {
 
 
 test('plugin settings tab exposes only theme and startup switches', async () => {
-  const api = await load('../src/client/settings-page.js')
-  assert.ok(api, 'settings page module should exist')
+  const api = await import('../src/client/settings-page.js')
   const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat() }) }
   const Page = api.createSettingsPage(React, { safeMode: false })
   const preferences = { version: 4, enabled: true, bootAnimation: true }
@@ -134,8 +130,7 @@ test('plugin settings tab exposes only theme and startup switches', async () => 
 
 for (const version of ['0.3.0-rc.1', '0.3.0-rc.2']) {
   test(`${version} registers the settings section and subscribes to the standalone session status service`, async t => {
-    const { applyPrtsPlugin } = await import('../src/client/index.js')
-    const dom = new JSDOM(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
+    const dom = createDom(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
     const { window } = dom
     const calls = { cleanups: [], injected: [], registrations: [] }
     t.after(() => {
@@ -143,7 +138,6 @@ for (const version of ['0.3.0-rc.1', '0.3.0-rc.2']) {
       window.close()
     })
     window.__DSH_BOOT__ = { release: { version } }
-    window.HTMLCanvasElement.prototype.getContext = () => null
     window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
     window.localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({ version: 1, enabled: true, bootAnimation: false }))
     const ctx = createCtx(calls)
@@ -170,9 +164,7 @@ for (const version of ['0.3.0-rc.1', '0.3.0-rc.2']) {
 }
 
 test('registers a Settings → Plugins tab and applies updates immediately', async t => {
-  const api = await load('../src/client/index.js')
-  assert.ok(api, 'client assembly module should exist')
-  const dom = new JSDOM(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
+  const dom = createDom(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
   Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: 1440 })
   dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
   const calls = { cleanups: [], injected: [], registrations: [] }
@@ -191,7 +183,7 @@ test('registers a Settings → Plugins tab and applies updates immediately', asy
     },
   }) }
   const React = { createElement() {} }
-  api.applyPrtsPlugin(ctx, { document: dom.window.document, window: dom.window, React, defineStore: spec => spec, cssText: 'html[data-dsh-prts]{}', assets: {} })
+  applyPrtsPlugin(ctx, { document: dom.window.document, window: dom.window, React, defineStore: spec => spec, cssText: 'html[data-dsh-prts]{}', assets: {} })
   assert.deepEqual(calls.injected, ['tool.call.toolview', 'settings.plugins.tab'])
   assert.equal(calls.locale, undefined)
   const [options] = calls.registrations.find(([value]) => value.id === 'prts-appearance')
@@ -243,8 +235,7 @@ test('registers a Settings → Plugins tab and applies updates immediately', asy
 })
 
 test('keeps the base theme active while a partial host defers the operations shell', async t => {
-  const api = await load('../src/client/index.js')
-  const dom = new JSDOM('<!doctype html><html><head></head><body><div data-slot="root"></div></body></html>', { url: 'http://localhost/' })
+  const dom = createDom('<!doctype html><html><head></head><body><div data-slot="root"></div></body></html>', { url: 'http://localhost/' })
   dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
   const warnings = []
   dom.window.console.warn = (...args) => warnings.push(args)
@@ -254,7 +245,7 @@ test('keeps the base theme active while a partial host defers the operations she
   const calls = { cleanups: [], injected: [], registrations: [] }
   t.after(() => calls.cleanups.splice(0).reverse().forEach(cleanup => cleanup()))
 
-  api.applyPrtsPlugin(createCtx(calls), {
+  applyPrtsPlugin(createCtx(calls), {
     document: dom.window.document,
     window: dom.window,
     React: { createElement() {} },
@@ -272,17 +263,18 @@ test('keeps the base theme active while a partial host defers the operations she
   assert.ok(warnings.some(([message]) => message.includes('required layout slots are unavailable')))
   assert.ok(warnings.some(([message]) => message.includes('operations shell mount deferred; base theme remains active')))
 
-  const complete = new JSDOM(fixture)
+  const complete = createDom(fixture)
   complete.window.document.querySelector('[data-session-code]').remove()
   dom.window.document.body.innerHTML = complete.window.document.body.innerHTML
-  await new Promise(resolve => dom.window.setTimeout(resolve, 40))
+  complete.window.close()
+  assert.ok(await waitFor(() => dom.window.document.querySelector('[data-prts-shell]')))
   assert.equal(dom.window.document.querySelectorAll('[data-prts-shell]').length, 1)
+  assert.ok(dom.window.document.querySelector('[data-prts-session-row]'))
   assert.equal(dom.window.document.documentElement.getAttribute('data-dsh-prts'), '')
 })
 
 test('takes over a persisted-theme refresh only while the native Harness boot surface exists', async t => {
-  const api = await load('../src/client/index.js')
-  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"><div data-dsh-boot><span data-dsh-boot-spinner></span></div></div></body></html>', { url: 'http://localhost/', pretendToBeVisual: true })
+  const dom = createDom('<!doctype html><html><head></head><body><div id="root"><div data-dsh-boot><span data-dsh-boot-spinner></span></div></div></body></html>', { url: 'http://localhost/', pretendToBeVisual: true })
   dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
   dom.window.localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
     version: 2, enabled: true, scheme: 'dark',  texture: 'full', motion: 'reduced', density: 'tactical', panelOpen: true, bootAnimation: true,
@@ -290,7 +282,7 @@ test('takes over a persisted-theme refresh only while the native Harness boot su
   const calls = { cleanups: [], injected: [], registrations: [] }
   t.after(() => calls.cleanups.splice(0).reverse().forEach(cleanup => cleanup()))
 
-  api.applyPrtsPlugin(createCtx(calls), {
+  applyPrtsPlugin(createCtx(calls), {
     document: dom.window.document,
     window: dom.window,
     React: { createElement() {} },
@@ -315,20 +307,19 @@ test('takes over a persisted-theme refresh only while the native Harness boot su
   assert.equal(dom.window.document.querySelector('[data-prts-startup]'), null)
   assert.equal(dom.window.document.documentElement.hasAttribute('data-dsh-prts'), true)
 
-  const disabledBoot = new JSDOM('<!doctype html><html><body><div data-dsh-boot></div></body></html>', { url: 'http://localhost/', pretendToBeVisual: true })
+  const disabledBoot = createDom('<!doctype html><html><body><div data-dsh-boot></div></body></html>', { url: 'http://localhost/', pretendToBeVisual: true })
   disabledBoot.window.matchMedia = dom.window.matchMedia
   disabledBoot.window.localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({ version: 2, enabled: true, bootAnimation: false }))
   const disabledCalls = { cleanups: [], injected: [], registrations: [] }
-  api.applyPrtsPlugin(createCtx(disabledCalls), { document: disabledBoot.window.document, window: disabledBoot.window, React: { createElement() {} }, defineStore: spec => spec })
+  applyPrtsPlugin(createCtx(disabledCalls), { document: disabledBoot.window.document, window: disabledBoot.window, React: { createElement() {} }, defineStore: spec => spec })
   assert.equal(disabledBoot.window.document.querySelector('[data-prts-startup]'), null, 'disabled boot animation must leave the native loader untouched')
   disabledCalls.cleanups.splice(0).reverse().forEach(cleanup => cleanup())
 })
 
 
 test('mounts the visual shell when native boot finishes after startup fail-open', async t => {
-  const api = await load('../src/client/index.js')
   const bootFixture = fixture.replace('<body>', '<body><div data-dsh-boot><span data-dsh-boot-spinner></span></div>')
-  const dom = new JSDOM(bootFixture, { url: 'http://localhost/', pretendToBeVisual: true })
+  const dom = createDom(bootFixture, { url: 'http://localhost/', pretendToBeVisual: true })
   dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
   dom.window.localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
     version: 2, enabled: true, scheme: 'dark',  texture: 'full', motion: 'reduced', density: 'tactical', panelOpen: true, bootAnimation: true,
@@ -336,7 +327,7 @@ test('mounts the visual shell when native boot finishes after startup fail-open'
   const calls = { cleanups: [], injected: [], registrations: [] }
   t.after(() => calls.cleanups.splice(0).reverse().forEach(cleanup => cleanup()))
 
-  api.applyPrtsPlugin(createCtx(calls), {
+  applyPrtsPlugin(createCtx(calls), {
     document: dom.window.document,
     window: dom.window,
     React: { createElement() {} },
@@ -363,8 +354,7 @@ test('mounts the visual shell when native boot finishes after startup fail-open'
 })
 
 test('disabling the theme disconnects every visual mutation observer', async t => {
-  const api = await load('../src/client/index.js')
-  const dom = new JSDOM(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
+  const dom = createDom(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
   dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
   dom.window.localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
     version: 1, enabled: true, scheme: 'dark',  texture: 'full', motion: 'reduced', density: 'tactical', panelOpen: true,
@@ -387,7 +377,7 @@ test('disabling the theme disconnects every visual mutation observer', async t =
   }
   const calls = { cleanups: [], injected: [], registrations: [] }
   t.after(() => calls.cleanups.splice(0).reverse().forEach(cleanup => cleanup()))
-  api.applyPrtsPlugin(createCtx(calls), { document: dom.window.document, window: dom.window, React: { createElement() {} }, defineStore: spec => spec, cssText: 'html[data-dsh-prts]{}', assets: {} })
+  applyPrtsPlugin(createCtx(calls), { document: dom.window.document, window: dom.window, React: { createElement() {} }, defineStore: spec => spec, cssText: 'html[data-dsh-prts]{}', assets: {} })
   assert.ok(observers.filter(observer => observer.active).length >= 2)
 
   const [settings] = calls.registrations.find(([value]) => value.id === 'prts-appearance')
@@ -398,13 +388,11 @@ test('disabling the theme disconnects every visual mutation observer', async t =
 })
 
 test('safe mode keeps the plugin settings tab but blocks every visual mount', async () => {
-  const api = await load('../src/client/index.js')
-  assert.ok(api, 'client assembly module should exist')
-  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: 'http://localhost/?prts-safe=1' })
+  const dom = createDom('<!doctype html><html><head></head><body></body></html>', { url: 'http://localhost/?prts-safe=1' })
   const enabled = { version: 1, enabled: true, scheme: 'dark',  texture: 'full', motion: 'full', density: 'tactical', panelOpen: true }
   dom.window.localStorage.setItem('dsh.ui.prts.v1', JSON.stringify(enabled))
   const calls = { cleanups: [], injected: [], registrations: [] }
-  api.applyPrtsPlugin(createCtx(calls), { document: dom.window.document, window: dom.window, React: { createElement() {} }, defineStore: spec => spec, cssText: 'html[data-dsh-prts]{}', assets: {} })
+  applyPrtsPlugin(createCtx(calls), { document: dom.window.document, window: dom.window, React: { createElement() {} }, defineStore: spec => spec, cssText: 'html[data-dsh-prts]{}', assets: {} })
   assert.deepEqual(calls.injected, ['settings.plugins.tab'])
   assert.equal(calls.registrations[0][0].id, 'prts-appearance')
   assert.equal(dom.window.document.documentElement.hasAttribute('data-dsh-prts'), false)
@@ -414,8 +402,8 @@ test('safe mode keeps the plugin settings tab but blocks every visual mount', as
 })
 
 test('Rhodes mark overlay owns the complete visual controls without retired options', async () => {
-  const api = await load('../src/client/theme-settings-workbench.js')
-  const dom = new JSDOM(`<!doctype html><body>${api.themeSettingsMarkup()}</body>`)
+  const api = await import('../src/client/theme-settings-workbench.js')
+  const dom = createDom(`<!doctype html><body>${api.themeSettingsMarkup()}</body>`)
   const document = dom.window.document
   assert.equal(document.querySelector('[data-prts-theme-settings]').tagName, 'DIALOG')
   assert.equal(document.querySelectorAll('[data-prts-preset-card]').length, 0)
@@ -499,8 +487,8 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
 
 
 test('particle traversal speed previews live and persists only when range interaction completes', async () => {
-  const api = await load('../src/client/theme-settings-workbench.js')
-  const dom = new JSDOM(`<!doctype html><html><body>
+  const api = await import('../src/client/theme-settings-workbench.js')
+  const dom = createDom(`<!doctype html><html><body>
     <button type="button" data-trigger></button>
     ${api.themeSettingsMarkup()}
   </body></html>`, { pretendToBeVisual: true })
@@ -549,8 +537,8 @@ test('particle traversal speed previews live and persists only when range intera
 })
 
 test('session flow speed previews live and persists only when range interaction completes', async () => {
-  const api = await load('../src/client/theme-settings-workbench.js')
-  const dom = new JSDOM(`<!doctype html><html><body>
+  const api = await import('../src/client/theme-settings-workbench.js')
+  const dom = createDom(`<!doctype html><html><body>
     <button type="button" data-trigger></button>
     ${api.themeSettingsMarkup()}
   </body></html>`, { pretendToBeVisual: true })
@@ -588,8 +576,8 @@ test('session flow speed previews live and persists only when range interaction 
 })
 
 test('three session-flow color pickers update the optical preview and persist as a custom palette', async () => {
-  const api = await load('../src/client/theme-settings-workbench.js')
-  const dom = new JSDOM(`<!doctype html><html><body>
+  const api = await import('../src/client/theme-settings-workbench.js')
+  const dom = createDom(`<!doctype html><html><body>
     <button type="button" data-trigger></button>
     ${api.themeSettingsMarkup()}
   </body></html>`, { pretendToBeVisual: true })
@@ -617,6 +605,7 @@ test('three session-flow color pickers update the optical preview and persist as
     sessionFlowColorFront: '#ee8f42',
   }, {})
 
+  overlay.open()
   const preview = document.querySelector('[data-prts-session-flow-preview]')
   assert.equal(preview.dataset.prtsSessionFlowPreviewPalette, 'amber')
   assert.equal(document.querySelector('[data-prts-setting-color][data-prts-setting-key="sessionFlowColorCore"]').value, '#f0c800')
@@ -635,8 +624,8 @@ test('three session-flow color pickers update the optical preview and persist as
 })
 
 test('workbench uses inline reset confirmation and exposes persistence recovery', async () => {
-  const api = await load('../src/client/theme-settings-workbench.js')
-  const dom = new JSDOM(`<!doctype html><html><body>
+  const api = await import('../src/client/theme-settings-workbench.js')
+  const dom = createDom(`<!doctype html><html><body>
     <button type="button" data-trigger></button>
     ${api.themeSettingsMarkup()}
   </body></html>`, { pretendToBeVisual: true })
@@ -728,8 +717,8 @@ test('workbench uses inline reset confirmation and exposes persistence recovery'
 })
 
 test('workbench prefers the native modal top layer when available', async () => {
-  const api = await load('../src/client/theme-settings-workbench.js')
-  const dom = new JSDOM(`<!doctype html><html><body><button data-trigger></button>${api.themeSettingsMarkup()}</body></html>`)
+  const api = await import('../src/client/theme-settings-workbench.js')
+  const dom = createDom(`<!doctype html><html><body><button data-trigger></button>${api.themeSettingsMarkup()}</body></html>`)
   dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
   const { document } = dom.window
   const panel = document.querySelector('[data-prts-theme-settings]')
@@ -754,8 +743,8 @@ test('workbench prefers the native modal top layer when available', async () => 
 })
 
 test('workbench keeps system overrides contextual and success feedback transient', async () => {
-  const api = await load('../src/client/theme-settings-workbench.js')
-  const dom = new JSDOM(`<!doctype html><html><body>
+  const api = await import('../src/client/theme-settings-workbench.js')
+  const dom = createDom(`<!doctype html><html><body>
     <button type="button" data-trigger></button>
     ${api.themeSettingsMarkup()}
   </body></html>`, { pretendToBeVisual: true })
@@ -781,6 +770,7 @@ test('workbench keeps system overrides contextual and success feedback transient
     conversationParticleDensity: 'light',
     heroParticleDensity: 'standard',
   }, {}, { phase: 'saved', revision: 1 })
+  overlay.open()
 
   assert.equal(document.querySelector('[data-prts-effective-motion]').hidden, false)
   assert.equal(document.querySelector('[data-prts-transparency-status]'), null)
@@ -806,7 +796,7 @@ test('workbench keeps system overrides contextual and success feedback transient
 
 test('conversation theme and background have separate tabs with material controls in background', async () => {
   const { themeSettingsMarkup } = await import('../src/client/theme-settings-workbench.js')
-  const dom = new JSDOM(themeSettingsMarkup())
+  const dom = createDom(themeSettingsMarkup())
   const doc = dom.window.document
   assert.equal(doc.querySelector('[data-prts-settings-jump="appearance"]').textContent, '会话主题')
   assert.equal(doc.querySelector('[data-prts-settings-jump="background"]').textContent, '会话背景')
@@ -814,4 +804,91 @@ test('conversation theme and background have separate tabs with material control
   assert.ok(doc.querySelector('[data-prts-settings-section="appearance"] [data-prts-setting-switch="bakerLoading"]'))
   assert.equal(doc.querySelector('[data-prts-settings-section="appearance"] [data-prts-background-settings]'), null)
   dom.window.close()
+})
+
+test('host preference changes leave unrelated controls, chat history and closed settings untouched', async t => {
+  const { window } = createDom(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
+  const { document } = window
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+  const calls = { cleanups: [], injected: [], registrations: [] }
+  t.after(() => { calls.cleanups.reverse().forEach(fn => fn()); window.close() })
+  const ctx = createCtx(calls)
+  let state = {
+    revision: 1, writable: true, status: 'ready',
+    value: { ...DEFAULT_PREFERENCES, enabled: true, bootAnimation: false, preferencesInitialized: true },
+  }
+  let listener
+  ctx.configForms = { get: () => ({
+    getSnapshot: () => state,
+    subscribe(fn) { listener = fn; return () => { listener = undefined } },
+    async mutate(ops, revision) {
+      assert.equal(revision, state.revision)
+      const patch = Object.fromEntries(ops.map(op => [op.path[0], op.value]))
+      state = { ...state, revision: revision + 1, value: { ...state.value, ...patch } }
+      listener()
+      return true
+    },
+  }) }
+  applyPrtsPlugin(ctx, { document, window, React: { createElement() {} }, defineStore: spec => spec })
+  const [settings] = calls.registrations.find(([entry]) => entry.id === 'prts-appearance')
+  const snapshots = []
+  const actions = settings.inject({ sync: (preferences, status) => snapshots.push({ preferences, status }) })
+  const chat = document.querySelector('[data-prts-region="operation"]')
+  const panel = document.querySelector('[data-prts-theme-settings]')
+  const observe = (node, options) => {
+    const records = []
+    const observer = new window.MutationObserver(batch => records.push(...batch))
+    observer.observe(node, options)
+    t.after(() => observer.disconnect())
+    return records
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  const rootWrites = observe(document.documentElement, { attributes: true })
+  const panelWrites = observe(panel, { attributes: true, childList: true, subtree: true })
+  const scans = []
+  for (const name of ['querySelector', 'querySelectorAll']) {
+    const original = chat[name].bind(chat)
+    chat[name] = selector => { scans.push(selector); return original(selector) }
+  }
+  actions.updatePreference('aiToolsEnabled', false)
+  actions.updatePreference('bootAnimation', true)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.value.aiToolsEnabled, false)
+  assert.equal(state.value.bootAnimation, true)
+  assert.equal(snapshots.at(-1).preferences.aiToolsEnabled, false)
+  assert.equal(snapshots.at(-1).status.settingsPersistence.phase, 'saved')
+  assert.equal(scans.length, 0, scans.join(', '))
+  assert.equal(rootWrites.length, 0, rootWrites.map(record => record.attributeName).join(', '))
+  assert.equal(panelWrites.length, 0)
+  actions.updatePreference('rightSidebarOpacity', .35)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(document.documentElement.style.getPropertyValue('--prts-right-sidebar-opacity'), '35%')
+  assert.equal(scans.length, 0)
+  assert.equal(panelWrites.length, 0)
+  document.querySelector('[data-prts-rail-brand]').click()
+  const permission = panel.querySelector('[data-prts-setting-switch="aiToolsEnabled"]')
+  assert.equal(permission.getAttribute('aria-checked'), 'false')
+  permission.click()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(permission.getAttribute('aria-checked'), 'true')
+  assert.equal(state.value.aiToolsEnabled, true)
+})
+
+test('a ready disabled host overrides an enabled browser cache before asset startup', t => {
+  const { window } = createDom(fixture, { url: 'http://localhost/' })
+  const calls = { cleanups: [], injected: [], registrations: [] }
+  t.after(() => { calls.cleanups.reverse().forEach(fn => fn()); window.close() })
+  window.localStorage.setItem('dsh.ui.prts.host-cache.v1', JSON.stringify({ enabled: true, bootAnimation: false }))
+  const requests = []
+  window.fetch = async url => { requests.push(url); throw Error('unexpected asset read') }
+  window.EventSource = class { constructor(url) { requests.push(url) } close() {} }
+  const ctx = createCtx(calls)
+  ctx.configForms = { get: () => ({
+    getSnapshot: () => ({ status: 'ready', writable: false, value: { enabled: false, preferencesInitialized: true } }),
+    subscribe: () => () => {},
+  }) }
+  applyPrtsPlugin(ctx, { window, document: window.document, React: { createElement() {} }, defineStore: spec => spec })
+  assert.deepEqual(requests, [])
+  assert.equal(window.document.querySelector('[data-prts-shell]'), null)
+  assert.ok(calls.registrations.some(([options]) => options.id === 'prts-appearance'))
 })

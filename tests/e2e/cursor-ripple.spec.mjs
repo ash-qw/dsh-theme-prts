@@ -1,15 +1,10 @@
 import { test, expect } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { loadCursorStyles, startCursor } from '../helpers/cursor-browser.mjs'
 import sharp from 'sharp'
-
-const adapterSource = (await readFile(new URL('../../src/client/cursor-adapter.js', import.meta.url), 'utf8')).replace('export function', 'function')
-const clientSource = await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8')
 
 async function mount(page, content = '', scheme = 'dark') {
   await page.setContent(`<html data-dsh-prts data-prts-cursor="prts" data-prts-motion="system" data-prts-scheme="${scheme}"><body><main id="passive"></main>${content}</body></html>`)
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: clientSource })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
+  await loadCursorStyles(page)
   await page.addStyleTag({ content: 'body{min-height:1600px;margin:0}#passive{position:absolute;left:0;top:0;box-sizing:border-box;width:600px;height:800px;padding:160px 40px 40px;overflow:auto;font:12px/16px monospace;background:linear-gradient(135deg,var(--prts-panel),var(--prts-canvas))}.controls{position:absolute;left:800px;top:100px;width:400px}' })
   await page.evaluate(() => {
     const original = HTMLCanvasElement.prototype.getContext
@@ -20,7 +15,21 @@ async function mount(page, content = '', scheme = 'dark') {
       return original.call(this, kind, ...args)
     }
   })
-  await page.addScriptTag({ content: `${adapterSource}\nwindow.cursorAdapter = createCursorAdapter({ document, window, assets: window.prtsTest.assets.cursor }); window.cursorAdapter.update({ enabled: true, cursor: 'prts' });` })
+  await startCursor(page)
+}
+
+// Pause in the same event as creation so slow screenshot and locator calls
+// cannot race the 560 ms Web Animations lifetime.
+async function freezeNextRipple(page) {
+  await page.evaluate(() => {
+    window.addEventListener('pointerdown', () => {
+      const ripple = window.rippleFeedback().querySelector('[data-prts-click-ripple]')
+      for (const animation of ripple.getAnimations({ subtree: true })) {
+        animation.pause()
+        animation.currentTime = 220
+      }
+    }, { once: true })
+  })
 }
 
 for (const scheme of ['dark', 'light']) test('large passive content keeps a fixed ripple without inherited cursor writes: ' + scheme, async ({ page }) => {
@@ -36,12 +45,12 @@ for (const scheme of ['dark', 'light']) test('large passive content keeps a fixe
     window.cursorMutationObserver = observer
   })
   await page.mouse.move(260, 100)
+  await freezeNextRipple(page)
   await page.mouse.down()
   const ripple = page.locator('[data-prts-click-ripple]')
   await expect(ripple).toHaveCount(1)
   await expect(ripple.locator(':scope > span')).toHaveCount(3)
   const before = await ripple.evaluate(node => {
-    for (const animation of node.getAnimations({ subtree: true })) { animation.pause(); animation.currentTime = 220 }
     return { left: node.getBoundingClientRect().left, top: node.getBoundingClientRect().top, transform: node.style.transform, pointerEvents: getComputedStyle(node).pointerEvents, background: getComputedStyle(node).backgroundColor }
   })
   expect(before.left + 80).toBe(260)
@@ -61,6 +70,10 @@ for (const scheme of ['dark', 'light']) test('large passive content keeps a fixe
 
 test('background feedback has no per-frame JS cursor, timer or rAF updates', async ({ page }) => {
   await mount(page)
+  // The first hover installs a ResizeObserver for text hit testing. Settle its
+  // initial observation before measuring the work caused by the ripple.
+  await page.mouse.move(260, 100)
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   const result = await page.evaluate(async () => {
     const frame = window.requestAnimationFrame.bind(window)
     const timer = window.setTimeout.bind(window)
@@ -133,7 +146,7 @@ test('rapid background clicks keep at most three effects and do not cancel unrel
 })
 
 test('prose I-beams suppress ripples while blank hand-cursor space still receives feedback', async ({ page }) => {
-  await mount(page, '<article data-chat-flow-kind="assistant-step" class="controls"><div data-markdown><p id="prose" style="padding-bottom:50px">Select these readable words without changing the native text cursor.</p></div></article>')
+  await mount(page, '<article data-chat-flow-kind="assistant-step" class="controls"><div data-markdown style="padding-bottom:50px"><p id="prose">Select these readable words without changing the native text cursor.</p></div></article>')
   const point = await page.locator('#prose').evaluate(node => {
     const range = document.createRange()
     range.setStart(node.firstChild, 0)
@@ -149,9 +162,12 @@ test('prose I-beams suppress ripples while blank hand-cursor space still receive
   await page.mouse.up()
   expect(await page.evaluate(() => getSelection().toString().length)).toBeGreaterThan(0)
   await expect(page.locator('[data-prts-hand-active]')).toHaveCount(0)
-  const blank = await page.locator('#prose').boundingBox()
-  await page.mouse.click(blank.x + blank.width - 4, blank.y + blank.height - 4)
-  expect(await page.locator('#prose').evaluate(node => getComputedStyle(node).cursor)).toMatch(/, default$/)
+  const area = page.locator('[data-markdown]')
+  const blank = await area.boundingBox()
+  const position = { x: blank.width - 4, y: blank.height - 4 }
+  await area.hover({ position })
+  await expect(area).toHaveCSS('cursor', /, default$/)
+  await area.click({ position })
   await expect(page.locator('[data-prts-click-ripple]')).toHaveCount(1)
 })
 
@@ -170,6 +186,7 @@ for (const kind of ['dialog', 'popover']) test('ripple stays visible in a native
     document.querySelector('#focused-input').focus()
     window.addEventListener('pointerdown', () => { window.focusDuringFeedback = document.activeElement.id }, true)
   }, kind)
+  await freezeNextRipple(page)
   await page.locator('#top-blank').click({ position: { x: 80, y: 80 } })
   const ripple = page.locator('[data-prts-click-ripple]')
   await expect(ripple).toHaveCount(1)

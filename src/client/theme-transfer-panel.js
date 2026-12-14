@@ -43,6 +43,11 @@ export function mountThemeTransfer({ panel, window, transfer }) {
   const cancel = event => { if (event.target === dialog) { event.preventDefault(); event.stopPropagation(); close() } }
   const get = name => section.querySelector(`[data-prts-transfer-${name}]`)
   let choosing = false, activeOperation, pending, busy = false, disposed = false, generation = 0, controller, cancellable = true
+  const lockedPages = new Set()
+  function unlockSettings() {
+    for (const page of lockedPages) page.inert = false
+    lockedPages.clear()
+  }
   const render = () => {
     if (disposed) return
     for (const card of section.querySelectorAll('[data-prts-transfer-card]')) card.toggleAttribute('data-prts-transfer-active', card.dataset.prtsTransferCard === (busy ? activeOperation : pending || choosing ? 'import' : undefined))
@@ -52,8 +57,6 @@ export function mountThemeTransfer({ panel, window, transfer }) {
     for (const control of section.querySelectorAll('button,input')) control.disabled = busy
     get('stop').hidden = !busy
     get('stop').disabled = !busy || !cancellable || controller?.signal.aborted
-    // Prevent local editors from racing a multi-service import; other clients use revision checks.
-    for (const page of panel.querySelectorAll('[data-prts-settings-section]')) if (!page.contains(section)) page.inert = busy
   }
   const progress = ({ value, label, cancellable: allowed }) => {
     if (disposed) return
@@ -69,6 +72,12 @@ export function mountThemeTransfer({ panel, window, transfer }) {
     if (busy) return
     controller = new window.AbortController(); cancellable = true
     activeOperation = kind
+    // Only release locks acquired here. The host can already have inert pages.
+    for (const page of panel.querySelectorAll('[data-prts-settings-section]')) {
+      if (page.contains(section) || page.inert) continue
+      page.inert = true
+      lockedPages.add(page)
+    }
     busy = true; section.setAttribute('aria-busy', 'true'); get('status').textContent = ''; get('progress').hidden = true; render()
     progress({ value: null, label: '正在准备…' })
     try {
@@ -78,7 +87,13 @@ export function mountThemeTransfer({ panel, window, transfer }) {
       if (!disposed) { progress({ value: 1, label: '处理完成' }); get('status').textContent = message }
     }
     catch (error) { if (!disposed) { get('progress').hidden = true; get('status').textContent = error.name === 'AbortError' ? '操作已取消。' : error.message } }
-    finally { busy = false; if (!pending && !disposed) get('file').value = '';  if (!disposed) section.setAttribute('aria-busy', 'false'); render() }
+    finally {
+      busy = false
+      unlockSettings()
+      if (!pending && !disposed) get('file').value = ''
+      if (!disposed) section.setAttribute('aria-busy', 'false')
+      render()
+    }
   }
   const change = event => {
     if (event.target !== get('file')) return
@@ -135,5 +150,22 @@ export function mountThemeTransfer({ panel, window, transfer }) {
   trigger?.addEventListener('click', open)
   dialog.addEventListener('keydown', keydown); dialog.addEventListener('cancel', cancel)
   section.addEventListener('change', change); section.addEventListener('click', click); render()
-  return { dispose() { get('file').removeEventListener('cancel', cancelChoice); drop.dispose(); disposed = true; controller?.abort(); generation++; if (dialog.open) dialog.close(); trigger?.removeEventListener('click', open); dialog.removeEventListener('keydown', keydown); dialog.removeEventListener('cancel', cancel); section.removeEventListener('change', change); section.removeEventListener('click', click) } }
+  return {
+    dispose() {
+      if (disposed) return
+      disposed = true
+      controller?.abort()
+      generation++
+      unlockSettings()
+      if (dialog.open) dialog.close()
+      trigger?.setAttribute('aria-expanded', 'false')
+      get('file').removeEventListener('cancel', cancelChoice)
+      drop.dispose()
+      trigger?.removeEventListener('click', open)
+      dialog.removeEventListener('keydown', keydown)
+      dialog.removeEventListener('cancel', cancel)
+      section.removeEventListener('change', change)
+      section.removeEventListener('click', click)
+    },
+  }
 }

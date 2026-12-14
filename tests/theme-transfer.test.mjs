@@ -1,15 +1,19 @@
 import { createAvatarStore } from '../src/client/custom-avatar.js'
+import { createBackgroundStore } from '../src/client/custom-background.js'
+import { createCustomEmblemStore } from '../src/client/custom-emblem.js'
+import { createDom } from './helpers/dom.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import sharp from 'sharp'
 import { createBackgroundService, registerBackgroundApi } from '../src/server/backgrounds.js'
 import { createAvatarService, registerAvatarApi } from '../src/server/avatars.js'
-import { createEmblemService } from '../src/server/emblems.js'
-import { registerEmblemApi } from '../src/server/api.js'
+import { createEmblemService, EMBLEMS } from '../src/server/emblems.js'
+import { registerEmblemApi, registerAssetEvents } from '../src/server/api.js'
 import { DEFAULT_PREFERENCES } from '../src/client/preferences.js'
 import { readTransferFile, createThemeTransfer, validateThemePackage, mergeThemePreferences, ignoredThemePackageFields } from '../src/client/theme-transfer.js'
 
@@ -51,18 +55,18 @@ async function fixture(t) {
   const emblems=await createEmblemService(join(directory,'emblems'))
   const routes=[]
   const ctx={connection:{admit:()=>({})},webServer:{register:route=>{routes.push(route);return()=>{}}}}
-  const dispose=[registerBackgroundApi(ctx,backgrounds),registerAvatarApi(ctx,avatars),registerEmblemApi(ctx,emblems)]
+  const dispose=[registerBackgroundApi(ctx,backgrounds),registerAvatarApi(ctx,avatars),registerEmblemApi(ctx,emblems),registerAssetEvents(ctx,{backgrounds,avatars,emblems})]
   const server=createServer((req,res)=>{const route=routes.find(r=>req.url.startsWith(r.path));if(route)void route.handler(req,res);else {res.statusCode=404;res.end()}})
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
-  t.after(async()=>{for(const fn of dispose)fn();await emblems.dispose();await backgrounds.dispose();await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true})})
-  let preferences={...DEFAULT_PREFERENCES,enabled:true,bootAnimation:false},revision=1,reject=false,onSave,onResponse,onAvatarConfiguration
+  t.after(async()=>{for(const fn of dispose)fn();await Promise.all([emblems.dispose(), backgrounds.dispose(), avatars.dispose()]);await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true})})
+  let preferences={...DEFAULT_PREFERENCES,enabled:true,bootAnimation:false},revision=1,reject=false,onSave,onResponse,onAssetConfiguration
   const calls=[],downloads=[]
   const window={fetch:async(path,options)=>{calls.push({path,options});const response=await fetch(`http://127.0.0.1:${server.address().port}`+path,options);await onResponse?.(path,options);return response},
     Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test'},revokeObjectURL(){}},setTimeout:fn=>{fn()},
     document:{body:{append(){}},createElement:()=>({click(){},remove(){}})},
     FileReader:class {readAsDataURL(blob){blob.arrayBuffer().then(bytes=>{this.result='data:image/webp;base64,'+Buffer.from(bytes).toString('base64');this.onload()})}}}
-  const transfer=createThemeTransfer({window,onAvatarConfiguration:value=>onAvatarConfiguration?.(value),getPreferences:()=>preferences,checkWritable:()=>revision,themeVersion:'test',savePreferences:async(next,expected)=>{if(onSave)await onSave();if(reject||revision!==expected)throw Error('模拟设置冲突');preferences=next;revision++}})
-  return {backgrounds,avatars,emblems,transfer,calls,downloads,window,onAvatarConfiguration:fn=>{onAvatarConfiguration=fn},get preferences(){return preferences},reject:()=>{reject=true},onSave:fn=>{onSave=fn},onResponse:fn=>{onResponse=fn}}
+  const transfer=createThemeTransfer({window,onAssetConfiguration:(kind,value)=>onAssetConfiguration?.(kind,value),getPreferences:()=>preferences,checkWritable:()=>revision,themeVersion:'test',savePreferences:async(next,expected)=>{if(onSave)await onSave();if(reject||revision!==expected)throw Error('模拟设置冲突');preferences=next;revision++}})
+  return {directory,backgrounds,avatars,emblems,transfer,calls,downloads,window,onAssetConfiguration:fn=>{onAssetConfiguration=fn},get preferences(){return preferences},reject:()=>{reject=true},onSave:fn=>{onSave=fn},onResponse:fn=>{onResponse=fn}}
 }
 
 test('configuration-only import and restore never touch asset services',async t=>{
@@ -117,6 +121,7 @@ test('rollback refuses to overwrite an avatar changed by another client during i
   const f=await fixture(t)
   const value=await f.transfer.export(true)
   const image=await sharp({create:{width:16,height:16,channels:4,background:'#123456'}}).png().toBuffer()
+  value.assets.avatars.user = { image: image.toString('base64'), crop: { zoom: 2, x: .5, y: .5 } }
   f.onSave(async()=>{
     await f.avatars.save({role:'user',image:image.toString('base64'),revision:f.avatars.snapshot().revision})
     throw Error('设置冲突')
@@ -199,6 +204,7 @@ test('cancel rollback conflict preserves the concurrent change and warns about i
   const f=await fixture(t), value=await f.transfer.export(true), controller=new AbortController()
   let intercepted=false
   const image=await sharp({create:{width:16,height:16,channels:4,background:'#123456'}}).png().toBuffer()
+  value.assets.backgrounds.sidebar = image.toString('base64')
   f.onResponse(async(path,options)=>{
     if(options.method==='POST' && !intercepted){
       intercepted=true
@@ -212,23 +218,122 @@ test('cancel rollback conflict preserves the concurrent change and warns about i
 })
 
 
-test('import and rollback update current avatar display without server events or focus',async t=>{
-  const f=await fixture(t)
-  const properties=new Map()
-  const store=createAvatarStore({window:{...f.window,addEventListener(){},removeEventListener(){}},document:{documentElement:{style:{setProperty:(k,v)=>properties.set(k,v),removeProperty:k=>properties.delete(k)}}}})
-  t.after(()=>store.dispose())
-  await store.refresh()
-  f.onAvatarConfiguration(value=>store.applySnapshot(value))
-  const image=await sharp({create:{width:32,height:32,channels:4,background:'#eecc22'}}).png().toBuffer()
-  for(const role of ['user','assistant'])await f.avatars.save({role,image:image.toString('base64'),revision:f.avatars.snapshot().revision})
-  const value=await f.transfer.export(true)
-  for(const role of ['user','assistant'])await f.avatars.save({role,image:null,revision:f.avatars.snapshot().revision})
-  await store.refresh()
-  assert.equal(properties.has('--prts-custom-user-avatar'),false)
-  await f.transfer.import(value)
-  for(const role of ['user','assistant'])assert.equal(properties.get('--prts-custom-'+role+'-avatar'),'url("'+f.avatars.snapshot()[role]+'")')
-  const cleared=structuredClone(value);cleared.assets.avatars={user:null,assistant:null}
+test('import and rollback synchronize all three stores without server events or focus', async t => {
+  const f = await fixture(t)
+  const { window } = createDom('', { url: 'http://localhost/' })
+  const { document } = window
+  // Use the AbortSignal implementation belonging to the real Node HTTP client.
+  window.AbortController = AbortController
+  window.fetch = f.window.fetch
+  const stores = {
+    avatars: createAvatarStore({ window, document }),
+    backgrounds: createBackgroundStore({ window, document }),
+    emblems: createCustomEmblemStore({ window, emblems: EMBLEMS }),
+  }
+  t.after(() => {
+    for (const store of Object.values(stores)) store.dispose()
+    window.close()
+  })
+  await Promise.all(Object.values(stores).map(store => store.refresh()))
+  f.onAssetConfiguration((kind, value) => stores[kind].applySnapshot(value))
+  const empty = await f.transfer.export(true)
+  const next = structuredClone(empty)
+  const image = (await sharp({ create: { width: 32, height: 32, channels: 4, background: '#eecc22' } }).png().toBuffer()).toString('base64')
+  const roles = ['user', 'assistant']
+  for (const role of roles) next.assets.avatars[role] = { image, crop: { x: .5, y: .5, zoom: 1 } }
+  next.assets.backgrounds.sidebar = image
+  next.assets.emblems.conversation.reverse()
+  const root = document.documentElement
+  const assertDisplayed = () => {
+    for (const role of roles) {
+      const src = f.avatars.snapshot()[role]
+      assert.ok(src)
+      assert.equal(root.style.getPropertyValue('--prts-custom-' + role + '-avatar'), 'url("' + src + '")')
+    }
+    assert.ok(root.style.getPropertyValue('--prts-background-sidebar').includes(f.backgrounds.snapshot().sidebar.id))
+    assert.deepEqual(stores.emblems.get().conversation.map(item => item.key), next.assets.emblems.conversation.map(item => item.key))
+    for (const [kind, store] of Object.entries(stores)) assert.equal(store.revision, f[kind].revision)
+  }
+  assert.equal(root.style.getPropertyValue('--prts-custom-user-avatar'), '')
+  assert.equal(root.hasAttribute('data-prts-background-sidebar'), false)
+  await f.transfer.import(next)
+  assertDisplayed()
   f.reject()
-  await assert.rejects(f.transfer.import(cleared),/模拟设置冲突/)
-  for(const role of ['user','assistant'])assert.equal(properties.get('--prts-custom-'+role+'-avatar'),'url("'+f.avatars.snapshot()[role]+'")')
+  await assert.rejects(f.transfer.import(empty), /模拟设置冲突/)
+  assertDisplayed()
+})
+
+const digest = buffer => createHash('sha256').update(buffer).digest('hex')
+
+for (const channels of [3, 4]) {
+  test(`round trip and failed import preserve the exact ${channels}-channel WebP and region after restart`, async t => {
+    const f = await fixture(t)
+    const raw = Buffer.alloc(256 * 144 * channels)
+    for (let i = 0; i < raw.length; i++) raw[i] = (i * 73 + Math.floor(i / 79)) % 256
+    const png = await sharp(raw, { raw: { width: 256, height: 144, channels } }).png().toBuffer()
+    const region = { x: .15, y: .1, width: .5, height: .4 }
+    const initial = await f.backgrounds.save({ slot: 'full', image: png.toString('base64'), region, revision: 0 })
+    const original = digest(await f.backgrounds.image(initial.full.id))
+    const value = await f.transfer.export(true)
+    assert.equal(digest(Buffer.from(value.assets.backgrounds.full, 'base64')), original)
+    await f.backgrounds.save({ slot: 'full', image: null, revision: 1 })
+    await f.transfer.import(value)
+    assert.equal(digest(await f.backgrounds.image(f.backgrounds.snapshot().full.id)), original)
+    value.assets.backgrounds.full = null
+    value.assets.backgroundRegions.full = null
+    f.reject()
+    await assert.rejects(f.transfer.import(value), /模拟设置冲突/)
+    const reopened = await createBackgroundService(join(f.directory, 'backgrounds'))
+    t.after(() => reopened.dispose())
+    const restored = reopened.snapshot().full
+    assert.deepEqual(restored.region, region)
+    assert.equal(digest(await reopened.image(restored.id)), original)
+    const backup = JSON.parse(await f.downloads.at(-1).text())
+    assert.equal(digest(Buffer.from(backup.assets.backgrounds.full, 'base64')), original)
+  })
+}
+
+test('identical assets create no writes and a region-only import and restore reuse the image', async t => {
+  const f = await fixture(t)
+  const image = (await sharp({ create: { width: 64, height: 32, channels: 3, background: '#246' } }).png().toBuffer()).toString('base64')
+  const initial = await f.backgrounds.save({ slot: 'sidebar', image, revision: 0 })
+  await f.avatars.save({ role: 'user', image, revision: 0, crop: { zoom: 2, x: .4, y: .6 } })
+  const value = await f.transfer.export(true)
+  value.preferences.rightSidebarBlur = 12
+  const writes = () => f.calls.filter(call => call.options.method === 'POST')
+  await f.transfer.import(value)
+  assert.equal(f.preferences.rightSidebarBlur, 12)
+  assert.equal(writes().length, 0)
+  assert.deepEqual(f.backgrounds.snapshot(), initial)
+  const region = { x: .15, y: .1, width: .5, height: .4 }
+  value.assets.backgroundRegions.sidebar = region
+  await f.transfer.import(value)
+  assert.equal(writes().length, 1)
+  assert.deepEqual(JSON.parse(writes()[0].options.body), { slot: 'sidebar', region, revision: 1 })
+  assert.equal(f.backgrounds.snapshot().sidebar.id, initial.sidebar.id)
+  await f.transfer.restore()
+  assert.equal(writes().length, 2)
+  assert.deepEqual(f.backgrounds.snapshot().sidebar, initial.sidebar)
+  assert.equal(f.avatars.snapshot().revision, 1)
+  assert.equal(f.emblems.snapshot().revision, 0)
+})
+
+test('an edit to a skipped asset during import is preserved and prevents a false success', async t => {
+  const f = await fixture(t)
+  const value = await f.transfer.export(true)
+  const image = (await sharp({ create: { width: 32, height: 32, channels: 3, background: '#159' } }).png().toBuffer()).toString('base64')
+  value.assets.backgrounds.full = image
+  value.preferences.previewTools = false
+  let intercepted = false
+  f.onResponse(async (path, options) => {
+    if (!intercepted && path.endsWith('/backgrounds/configuration') && options.method === 'POST') {
+      intercepted = true
+      await f.avatars.save({ role: 'user', image, revision: 0 })
+    }
+  })
+  await assert.rejects(f.transfer.import(value), /素材在操作期间发生变化/)
+  assert.equal(intercepted, true)
+  assert.equal(f.backgrounds.snapshot().full, null)
+  assert.equal(f.avatars.edit('user').image, image)
+  assert.equal(f.preferences.previewTools, true)
 })

@@ -22,7 +22,11 @@ export function mountAvatarCrop({panel,window,load,onSave}){
   panel.append(dialog)
   const canvas=dialog.querySelector('canvas'),zoom=dialog.querySelector('input[type=range]'),status=dialog.querySelector('[role=status]')
   let bitmap,original,role,crop={zoom:1,x:.5,y:.5},drag,busy=false,disposed=false,generation=0,previousFocus,revision,hasCustom=false,ready=false
-  const clean=()=>{bitmap?.close();bitmap=null;original=null;drag=null}
+  function end() {
+    if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id)
+    drag = null
+  }
+  const clean=()=>{end();bitmap?.close();bitmap=null;original=null}
   const close=()=>{generation++;confirmation.close?.();dialog.close?.();clean();previousFocus?.focus?.({preventScroll:true})}
   const draw=()=>{
     zoom.value=String(crop.zoom)
@@ -47,7 +51,6 @@ export function mountAvatarCrop({panel,window,load,onSave}){
     dialog.querySelector('[data-crop-file]').disabled=busy||!ready
     dialog.querySelector('[data-crop-reset]').disabled=busy||!hasCustom
   }
-  const end=()=>{if(drag&&canvas.hasPointerCapture(drag.id))canvas.releasePointerCapture(drag.id);drag=null}
   canvas.addEventListener('pointerdown',e=>{
     if(busy||!bitmap||e.button!==0||!e.isPrimary)return
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,crop:{...crop}}
@@ -60,8 +63,13 @@ export function mountAvatarCrop({panel,window,load,onSave}){
     crop.y=drag.crop.y+(e.clientY-drag.y)*scale/bitmap.height
     draw();e.preventDefault()
   })
-  canvas.addEventListener('pointerup',end)
-  canvas.addEventListener('pointercancel',()=>{if(drag)crop=drag.crop;end();draw()})
+  canvas.addEventListener('pointerup', event => { if (drag?.id === event.pointerId) end() })
+  canvas.addEventListener('pointercancel', event => {
+    if (!drag || drag.id !== event.pointerId) return
+    crop = drag.crop
+    end()
+    draw()
+  })
   canvas.addEventListener('keydown',e=>{
     if(busy||!bitmap||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
     e.preventDefault();const step=(e.shiftKey?10:2)*Math.max(bitmap.width,bitmap.height)/288
@@ -84,18 +92,30 @@ export function mountAvatarCrop({panel,window,load,onSave}){
   dialog.querySelector('[data-crop-cancel]').addEventListener('click',close)
   dialog.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();if(!busy)close()})
   dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation()})
-  dialog.querySelector('[data-crop-save]').addEventListener('click',async()=>{
-    if(busy||!bitmap)return
-    end();busy=true;controls();status.textContent='正在保存…'
-    try{await onSave(role,original,{...crop},revision);if(!disposed)close()}
-    catch(error){if(!disposed)status.textContent=error.message}
-    finally{busy=false;if(!disposed)controls()}
+  async function save(image, selection) {
+    const ticket = generation
+    end()
+    busy = true
+    controls()
+    status.textContent = '正在保存…'
+    try {
+      await onSave(role, image, selection, revision)
+      if (ticket === generation) close()
+    } catch (error) {
+      if (ticket === generation) status.textContent = error.message
+    } finally {
+      if (ticket === generation) { busy = false; controls() }
+    }
+  }
+  dialog.querySelector('[data-crop-save]').addEventListener('click', () => {
+    if (!busy && bitmap) void save(original, { ...crop })
   })
   const setImage=async(file,initial={zoom:1,x:.5,y:.5})=>{
     if(file.size>5*1024*1024)throw Error('请选择不超过 5 MB 的图片')
     const ticket=generation
     const next=await window.createImageBitmap(file,{imageOrientation:'from-image'})
     try{
+      if (ticket !== generation) { next.close(); return }
       if(next.width*next.height>25000000)throw Error('图片不能超过 2500 万像素')
       const data=await new Promise((resolve,reject)=>{
         const reader=new window.FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1])
@@ -108,22 +128,20 @@ export function mountAvatarCrop({panel,window,load,onSave}){
   dialog.querySelector('[data-crop-file]').addEventListener('change',async e=>{
     const file=e.target.files?.[0];e.target.value=''
     if(!file||busy)return
+    const ticket = generation
     busy=true;controls();status.textContent='正在读取图片…'
-    try{await setImage(file);status.textContent=''}
-    catch{status.textContent='图片无法读取，请选择不超过 5 MB、2500 万像素的图片'}
-    finally{busy=false;controls()}
+    try { await setImage(file); if (ticket === generation) status.textContent = '' }
+    catch { if (ticket === generation) status.textContent = '图片无法读取，请选择不超过 5 MB、2500 万像素的图片' }
+    finally { if (ticket === generation) { busy = false; controls() } }
   })
   dialog.querySelector('[data-crop-reset]').addEventListener('click',()=>{
     if(busy||!hasCustom)return
     confirmation.showModal();confirmation.querySelector('[data-keep]').focus()
   })
-  confirmation.querySelector('[data-confirm]').addEventListener('click',async()=>{
-    if(busy||!hasCustom)return
+  confirmation.querySelector('[data-confirm]').addEventListener('click', () => {
+    if (busy || !hasCustom) return
     confirmation.close()
-    busy=true;controls()
-    try{await onSave(role,null,undefined,revision);if(!disposed)close()}
-    catch(error){status.textContent=error.message}
-    finally{busy=false;controls()}
+    void save(null)
   })
   const drop = mountFileDrop({ area: dialog, input: dialog.querySelector('[data-crop-file]'),
     enabled: () => dialog.open && ready && !busy && !disposed,

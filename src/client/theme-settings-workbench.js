@@ -448,7 +448,7 @@ export function createThemeSettingsOverlay({
       cornerEditMode = document.documentElement.getAttribute('data-prts-scheme') === 'light' ? 'light' : 'dark'
       spineEditMode = cornerEditMode
       sandEditMode = cornerEditMode
-      renderState()
+      renderPreferences()
       previousFocus = document.activeElement
       onOpen()
       showPanel()
@@ -629,6 +629,27 @@ export function createThemeSettingsOverlay({
     }
   }
 
+  function renderParticleError() {
+    const particleError = panel.querySelector('[data-prts-particle-error]')
+    if (particleError) particleError.hidden = currentStatus?.particle?.phase !== 'error'
+  }
+
+  function renderPreferences() {
+    const preferences = currentPreferences
+    if (!preferences) return
+    const emblemNote = panel.querySelector('[data-prts-emblem-baker-note]')
+    if (emblemNote) emblemNote.hidden = preferences?.conversationStyle !== 'deck-chat'
+    panel.querySelector('[data-prts-classic-options]').hidden = preferences?.conversationStyle === 'deck-chat'
+    panel.querySelector('[data-prts-baker-options]').hidden = preferences?.conversationStyle !== 'deck-chat'
+    panel.querySelector('[data-prts-avatars]').hidden = preferences?.conversationStyle !== 'deck-chat'
+    const customBackground = preferences.backgroundMode !== 'off'
+    panel.querySelector('[data-prts-background-hero-setting]').hidden = !customBackground
+    panel.querySelector('[data-prts-composer-glass-setting]').hidden = customBackground
+    panel.querySelector('[data-prts-composer-glass-required]').hidden = !customBackground
+    backgroundEditor.update(preferences)
+    renderState()
+  }
+
   function renderState() {
     if (!panel || !currentPreferences) return
     panel.querySelector('[data-prts-corner-modes]').hidden = currentPreferences.cornerColorLinked
@@ -706,8 +727,7 @@ export function createThemeSettingsOverlay({
     if (motionStatus) motionStatus.hidden = !(currentPreferences.motion === 'system' && motionMedia?.matches)
     const transparency = panel.querySelector('[data-prts-transparency-status]')
     if (transparency) transparency.hidden = !(currentPreferences.glass !== 'off' && transparencyMedia?.matches)
-    const particleError = panel.querySelector('[data-prts-particle-error]')
-    if (particleError) particleError.hidden = currentStatus?.particle?.phase !== 'error'
+    renderParticleError()
     if (!particleTraversalSpeedDirty) particleTraversalSpeedDraft = normalizeParticleTraversalSpeed(currentPreferences.particleTraversalSpeed)
     if (!sessionFlowSpeedDirty) sessionFlowSpeedDraft = normalizeSessionFlowSpeed(currentPreferences.sessionFlowSpeed)
     for (const [key] of SESSION_FLOW_COLOR_CONTROLS) {
@@ -907,7 +927,7 @@ export function createThemeSettingsOverlay({
   }
   const toggle = () => setOpen(!isOpen)
   const closeFromBackdrop = () => setOpen(false)
-  const renderMediaState = () => renderState()
+  const renderMediaState = () => { if (isOpen) renderState() }
   const commitFromControl = event => {
     const target = event.target
     if (target?.matches?.('[data-prts-cursor-mode]')) { if (event.type === 'change') onPreferenceChange('cursor', target.value); return }
@@ -955,25 +975,19 @@ export function createThemeSettingsOverlay({
 
   return {
     update(preferences, status, persistenceState = currentPersistence) {
-      const emblemNote = panel.querySelector('[data-prts-emblem-baker-note]')
-      if (emblemNote) emblemNote.hidden = preferences?.conversationStyle !== 'deck-chat'
-      panel.querySelector('[data-prts-classic-options]').hidden = preferences?.conversationStyle === 'deck-chat'
-      panel.querySelector('[data-prts-baker-options]').hidden = preferences?.conversationStyle !== 'deck-chat'
-      panel.querySelector('[data-prts-avatars]').hidden = preferences?.conversationStyle !== 'deck-chat'
-      const customBackground = preferences.backgroundMode !== 'off'
-      panel.querySelector('[data-prts-background-hero-setting]').hidden = !customBackground
-      panel.querySelector('[data-prts-composer-glass-setting]').hidden = customBackground
-      panel.querySelector('[data-prts-composer-glass-required]').hidden = !customBackground
-      backgroundEditor.update(preferences)
+      const controlsChanged = preferences !== currentPreferences
+      const particleChanged = status?.particle?.phase !== currentStatus?.particle?.phase
+      const persistenceChanged = persistenceState?.revision !== currentPersistence?.revision
+        || persistenceState?.phase !== currentPersistence?.phase
       currentPreferences = preferences
       currentStatus = status
       currentPersistence = persistenceState ?? { phase: 'idle', revision: 0 }
-      if (!particleTraversalSpeedDirty) particleTraversalSpeedDraft = normalizeParticleTraversalSpeed(preferences?.particleTraversalSpeed)
-      if (!sessionFlowSpeedDirty) sessionFlowSpeedDraft = normalizeSessionFlowSpeed(preferences?.sessionFlowSpeed)
-      for (const [key] of SESSION_FLOW_COLOR_CONTROLS) {
-        if (!sessionFlowColorDirty.has(key)) sessionFlowColorDrafts[key] = normalizeSessionFlowColor(preferences?.[key])
+      if (!isOpen) return
+      if (controlsChanged) renderPreferences()
+      else {
+        if (particleChanged) renderParticleError()
+        if (persistenceChanged) renderPersistence()
       }
-      renderState()
     },
     open: () => setOpen(true),
     close: () => setOpen(false),

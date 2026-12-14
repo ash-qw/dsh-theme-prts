@@ -1,14 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { JSDOM } from 'jsdom'
+import { createDom } from './helpers/dom.mjs'
 import sharp from 'sharp'
 import { createRippleRefractionMap } from '../scripts/ripple-refraction.mjs'
 import { createCursorAdapter } from '../src/client/cursor-adapter.js'
 
 function setup(context, refractionSupport) {
-  const dom = new JSDOM('<html><body><main></main><button>Action</button><input></body></html>')
+  const dom = createDom('<html><body><main></main><button>Action</button><input></body></html>', { pretendToBeVisual: false })
   const { window } = dom
   const { document } = window
+  let hitTarget
+  document.elementFromPoint = () => hitTarget?.isConnected ? hitTarget : null
   Object.defineProperty(document, 'hidden', { value: false, configurable: true })
   document.documentElement.style.cursor = 'url(data:image/png;base64,AA),default'
   const computedStyle = window.getComputedStyle.bind(window)
@@ -52,6 +54,7 @@ function setup(context, refractionSupport) {
   const fire = (name = 'pointerdown', target = document.querySelector('main'), options = {}) => {
     const event = new window.Event(name, { bubbles: true })
     Object.assign(event, { pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 160, clientY: 140 }, options)
+    if (target.nodeType === 1) hitTarget = target
     target.dispatchEvent(event)
   }
   const feedback = () => document.querySelector('[data-prts-cursor-feedback]')?.shadowRoot || document.createDocumentFragment()

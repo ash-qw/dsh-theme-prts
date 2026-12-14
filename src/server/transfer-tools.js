@@ -1,3 +1,4 @@
+import { assetRevisions } from './api.js'
 import { randomUUID, createHash } from 'node:crypto'
 import { createThemeTransfer, validateThemePackage, ignoredThemePackageFields, describeThemePackage, mergeThemePreferences, THEME_PACKAGE_LIMIT } from '../client/theme-transfer.js'
 import { normalizePreferences } from '../client/preferences.js'
@@ -24,7 +25,7 @@ export function transferTools({backgrounds,avatars,emblems,attachments,host,them
     if(!descriptor)throw fault(400,'当前宿主无法读取主题配置')
     return {service,ns,...descriptor}
   }
-  const revisions=assets=>({settings:settings().revision,...(assets?Object.fromEntries(Object.entries(services).map(([key,value])=>[key,value.snapshot().revision])):{})})
+  const revisions=assets=>({settings:settings().revision,...(assets?assetRevisions(services):{})})
   const verify=expected=>{
     const current=revisions(Object.hasOwn(expected,'backgrounds'))
     if(Object.keys(expected).some(key=>current[key]!==expected[key]))throw fault(409,'主题或素材已变化，请重新预检导入文件')
@@ -56,6 +57,7 @@ export function transferTools({backgrounds,avatars,emblems,attachments,host,them
     const request=async(path,options={})=>{
       options.signal?.throwIfAborted()
       const route=path.replace('/prts-theme-api/','')
+      if (route === 'events?once=1') return { ok: true, json: async () => assetRevisions(services) }
       const [kind,...parts]=route.split('/'),service=services[kind],tail=parts.join('/')
       if(!service)throw Error('未知素材服务')
       const data=options.body===undefined?undefined:JSON.parse(options.body)

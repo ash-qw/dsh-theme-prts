@@ -1,12 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { loadCursorStyles, startCursor } from '../helpers/cursor-browser.mjs'
 
 async function enableCursor(page) {
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
-  const source = (await readFile(new URL('../../src/client/cursor-adapter.js', import.meta.url), 'utf8')).replace('export function', 'function')
-  await page.addScriptTag({ content: `${source}\nwindow.cursorAdapter = createCursorAdapter({ document, window, assets: window.prtsTest.assets.cursor }); window.cursorAdapter.update({ enabled: true, cursor: 'prts', cursorAnimation: false });` })
+  await loadCursorStyles(page)
+  await startCursor(page, { cursorAnimation: false })
 }
 
 async function textPoint(locator, offset = 1) {

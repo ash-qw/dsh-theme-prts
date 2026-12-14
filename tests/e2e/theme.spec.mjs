@@ -44,6 +44,37 @@ async function setPreferences(page, next = enabled) {
   }
 }
 
+async function openNativeTheme(page, value) {
+  await page.addInitScript(value => {
+    if (!localStorage.getItem('prtsFixtureNativeConfig')) {
+      localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 1, value }))
+    }
+  }, { ...value, bootAnimation: false })
+  await page.goto(fixturePath + '?native-forms')
+  await expect(page.locator('html')).toHaveAttribute('data-dsh-prts', '')
+  if (value.scheme && await page.locator('html').getAttribute('data-prts-scheme') !== value.scheme) {
+    await openRail(page)
+    await page.locator('[data-prts-scheme-toggle]').click()
+    await expect(page.locator('html')).toHaveAttribute('data-prts-scheme', value.scheme)
+  }
+}
+
+async function updateHostPreference(page, key, value) {
+  const changed = await page.evaluate(({ key, value }) => {
+    const form = window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm
+    return form.mutate([{ op: 'set', path: [key], value }], form.getSnapshot().revision)
+  }, { key, value })
+  expect(changed).toBe(true)
+}
+
+async function setCoreColor(page, value) {
+  await page.locator('[data-prts-setting-key="sessionFlowPalette"][data-prts-setting-value="custom"]').click()
+  await page.getByRole('button', { name: '中层流线颜色', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '中层流线颜色', exact: true })
+  await picker.getByLabel('HEX 颜色').fill(value)
+  await picker.getByRole('button', { name: '应用颜色', exact: true }).click()
+}
+
 async function openPrtsPluginSettings(page) {
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Plugins', exact: true }).click()
@@ -211,9 +242,7 @@ test('stays visually absent until explicitly enabled', async ({ page }) => {
 
 test('plays the staged P.R.T.S. sequence only on manual enable', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.goto(fixturePath)
-  await page.evaluate(() => localStorage.removeItem('dsh.ui.prts.v1'))
-  await page.reload()
+  await page.goto(fixturePath+'?native-forms')
   const pluginSettings = await openPrtsPluginSettings(page)
   await expect(pluginSettings.getByRole('switch', { name: '播放启动动画' })).toHaveAttribute('aria-checked', 'true')
   await pluginSettings.getByRole('switch', { name: '启用 P.R.T.S. 主题' }).click()
@@ -276,7 +305,7 @@ test('takes over only an initial persisted-theme Harness boot surface', async ({
 
 test('renders user and assistant as directional chat bubbles with speaker avatars', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await setPreferences(page)
+  await openNativeTheme(page, enabled)
   await populateGlassPreview(page)
   const hostConversationSurface = page.locator('[data-conversation-scroll]')
   await hostConversationSurface.evaluate(node => {
@@ -298,15 +327,15 @@ test('renders user and assistant as directional chat bubbles with speaker avatar
   await expect(root).toHaveAttribute('data-prts-conversation-style', 'deck-chat')
   await expect(assistantBody).toHaveAttribute('data-prts-ai-surface', 'body')
   await assistantBody.evaluate(node => node.removeAttribute('data-prts-ai-surface'))
-  await expect(assistantBody).toHaveCSS('border-radius', '6px 18px 18px')
+  await expect(assistantBody).toHaveCSS('border-radius', '0px 18px 18px')
   await assistantBody.evaluate(node => node.setAttribute('data-prts-ai-surface', 'body'))
   expect(await root.evaluate(node => node.style.getPropertyValue('--prts-assistant-avatar-image'))).toContain('data:image/png;base64')
   expect(await userTurn.evaluate(node => getComputedStyle(node, '::after').content)).toBe('"我"')
   expect(await assistantStep.evaluate(node => getComputedStyle(node, '::before').backgroundImage)).toContain('data:image/png;base64')
-  await expect(userBubble).toHaveCSS('border-radius', '18px 6px 18px 18px')
-  await expect(userBubble).toHaveCSS('padding', '13px 18px')
-  await expect(assistantBody).toHaveCSS('border-radius', '6px 18px 18px')
-  await expect(assistantBody).toHaveCSS('padding', '16px 22px')
+  await expect(userBubble).toHaveCSS('border-radius', '18px 0px 18px 18px')
+  await expect(userBubble).toHaveCSS('padding', '10px 18px')
+  await expect(assistantBody).toHaveCSS('border-radius', '0px 18px 18px')
+  await expect(assistantBody).toHaveCSS('padding', '12px 22px')
   await expect(userBubble).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(assistantBody).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(messageOuter).toHaveCSS('max-width', '748px')
@@ -342,33 +371,70 @@ test('renders user and assistant as directional chat bubbles with speaker avatar
   await expect(appearance.locator('[data-prts-setting-key="conversationScaleMaxDistance"]')).toHaveCount(0)
   await expect(appearance.locator('[data-prts-setting-key="conversationScaleFocusContrast"]')).toHaveCount(0)
   await expect(appearance.locator('[data-prts-scale-calibration]')).toHaveCount(0)
-  await expect(appearance.locator('[data-prts-settings-advanced] > header')).toContainText('粒子效果')
+  await expect(appearance.getByRole('radiogroup', { name: '粒子精度' })).toBeVisible()
+  await expect(page.locator('[data-prts-particle-layer]')).toBeHidden()
 
   const ambient = page.locator('[data-prts-ambient-layer]')
+  await expect(ambient).toBeVisible()
   await expect(ambient).toHaveCSS('opacity', '1')
   expect(await ambient.evaluate(node => getComputedStyle(node).backgroundImage)).toContain('linear-gradient')
-  expect(await ambient.evaluate(node => getComputedStyle(node).backgroundImage)).not.toContain('conic-gradient')
-  expect(await ambient.evaluate(node => getComputedStyle(node, '::before').display)).toBe('none')
-  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::after').backgroundImage)).toContain('linear-gradient')
+  // The workbench no longer exposes these legacy controls. Existing DSH
+  // preferences must still update without restyling Baker messages.
+  for (const texture of ['off', 'full']) {
+    await updateHostPreference(page, 'texture', texture)
+    await expect(root).toHaveAttribute('data-prts-texture', texture)
+    await expect(ambient).toBeVisible()
+    expect(await ambient.evaluate(node => getComputedStyle(node).backgroundImage)).toContain('linear-gradient')
+  }
+  for (const glass of ['soft', 'clear', 'off']) {
+    await updateHostPreference(page, 'glass', glass)
+    await expect(root).toHaveAttribute('data-prts-glass', glass)
+    await expect.poll(() => composer.evaluate(node => getComputedStyle(node, '::after').backdropFilter)).toBe('none')
+    expect(await captureAssistantPresentation(page)).toEqual(themedAssistant)
+  }
+
   await appearance.locator('[data-prts-settings-jump="appearance"]').click()
-  const textureControls = appearance.locator('[data-prts-setting-row="texture"]')
-  await textureControls.getByRole('button', { name: '关闭' }).click()
-  await expect(root).toHaveAttribute('data-prts-texture', 'off')
-  await expect(ambient).toBeVisible()
-  expect(await ambient.evaluate(node => getComputedStyle(node).backgroundImage)).toContain('linear-gradient')
-  await textureControls.getByRole('button', { name: '完整' }).click()
-  await expect(root).toHaveAttribute('data-prts-texture', 'full')
+  const conversationThemeControls = appearance.locator('[data-prts-conversation-cards]')
+  await conversationThemeControls.getByRole('button', { name: /经典/ }).click()
+  await expect(root).toHaveAttribute('data-prts-conversation-style', 'native')
+  await expect.poll(() => assistantBody.getAttribute('data-prts-ai-surface')).toBeNull()
+  expect(await root.evaluate(node => node.style.getPropertyValue('--prts-assistant-avatar-image'))).toBe('')
+  expect(await userTurn.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
+  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::before').content)).toBe('none')
+  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
+  await expect(userBubble).toHaveCSS('border-radius', '3px')
+  await expect(assistantBody).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  expect(await page.locator('[data-prts-ambient-layer]').evaluate(node => getComputedStyle(node).backgroundImage)).toContain('repeating-linear-gradient')
 
-  const glassControls = appearance.locator('[data-prts-setting-row="glass"]')
-  await glassControls.getByRole('button', { name: '柔和' }).click()
-  await expect.poll(() => composer.evaluate(node => getComputedStyle(node, '::after').backdropFilter)).toBe('none')
+  await conversationThemeControls.getByRole('button', { name: /Baker/ }).click()
+  await expect(root).toHaveAttribute('data-prts-conversation-style', 'deck-chat')
+  await expect(assistantBody).toHaveAttribute('data-prts-ai-surface', 'body')
+  expect(await root.evaluate(node => node.style.getPropertyValue('--prts-assistant-avatar-image'))).toContain('data:image/png;base64')
   expect(await captureAssistantPresentation(page)).toEqual(themedAssistant)
-  await glassControls.getByRole('button', { name: '清晰' }).click()
-  await expect.poll(() => composer.evaluate(node => getComputedStyle(node, '::after').backdropFilter)).toBe('none')
-  expect(await captureAssistantPresentation(page)).toEqual(themedAssistant)
-  await glassControls.getByRole('button', { name: '关闭' }).click()
-  expect(await captureAssistantPresentation(page)).toEqual(themedAssistant)
+  await expect.poll(() => page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm.getSnapshot().value.conversationStyle)).toBe('deck-chat')
 
+  await page.locator('[data-prts-theme-settings-close]').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await setNativeSidebarCollapsed(page, true)
+  await expectNoHorizontalOverflow(page)
+  await expect(userBubble).toHaveCSS('border-radius', '16px 0px 16px 16px')
+  await expect(userBubble).toHaveCSS('padding', '9px 15px')
+  await expect(assistantBody).toHaveCSS('border-radius', '0px 16px 16px')
+  await expect(assistantBody).toHaveCSS('padding', '10px 16px')
+  await expect(userTurn).toHaveCSS('padding-left', '8px')
+  await expect(userTurn).toHaveCSS('padding-right', '74px')
+  await expect(assistantStep).toHaveCSS('padding-left', '74px')
+  await expect(assistantStep).toHaveCSS('padding-right', '8px')
+  expect(await userTurn.evaluate(node => getComputedStyle(node, '::after').right)).toBe('8px')
+  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::before').left)).toBe('8px')
+  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
+})
+
+test('session flow settings preview and persist the glow, palette and speed independently', async ({ page }) => {
+  await openNativeTheme(page, { ...enabled, sessionFlowStyle: 'flow', sessionFlowPalette: 'triad' })
+  const root = page.locator('html')
+  await page.locator('[data-prts-rail-brand]').click()
+  const appearance = page.locator('[data-prts-theme-settings]')
   await appearance.locator('[data-prts-settings-jump="flow"]').click()
   const sessionEffect = appearance.getByRole('combobox', { name: '动效样式', exact: true })
   const activeLifeline = page.locator('[data-prts-session-row][aria-selected="true"] [data-prts-session-lifeline]')
@@ -412,16 +478,11 @@ test('renders user and assistant as directional chat bubbles with speaker avatar
   await expect(flowPreview).toHaveAttribute('data-prts-session-flow-preview-palette', 'amber')
   const customCoreColor = appearance.locator('[data-prts-setting-color][data-prts-setting-key="sessionFlowColorCore"]')
   await expect(customCoreColor).toHaveValue('#f0c800')
-  await page.locator('[data-prts-setting-key="sessionFlowPalette"][data-prts-setting-value="custom"]').click()
-  await customCoreColor.evaluate(node => {
-    node.value = '#8844cc'
-    node.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  await setCoreColor(page, '#8844cc')
   await expect(root).toHaveAttribute('data-prts-session-flow-palette', 'custom')
   await expect(root).toHaveCSS('--prts-session-flow-core', '#8844cc')
   await expect(flowPreview).toHaveAttribute('data-prts-session-flow-preview-palette', 'custom')
   await expect(appearance.locator('[data-prts-setting-color-output="sessionFlowColorCore"]')).toHaveText('#8844cc')
-  await customCoreColor.evaluate(node => node.dispatchEvent(new Event('change', { bubbles: true })))
 
   const sessionSpeed = appearance.locator('[data-prts-setting-range][data-prts-setting-key="sessionFlowSpeed"]')
   await expect(root).toHaveAttribute('data-prts-session-flow-speed', '1')
@@ -432,42 +493,8 @@ test('renders user and assistant as directional chat bubbles with speaker avatar
   await expect(root).toHaveAttribute('data-prts-session-flow-speed', '1.75')
   await expect(appearance.locator('[data-prts-session-flow-speed-output]')).toHaveText('1.75× · 高速')
   await sessionSpeed.evaluate(node => node.dispatchEvent(new Event('change', { bubbles: true })))
-
-  await appearance.locator('[data-prts-settings-jump="appearance"]').click()
-  const conversationThemeControls = appearance.locator('[data-prts-setting-row="conversationStyle"]')
-  await conversationThemeControls.getByRole('button', { name: '原有' }).click()
-  await expect(root).toHaveAttribute('data-prts-conversation-style', 'native')
-  await expect.poll(() => assistantBody.getAttribute('data-prts-ai-surface')).toBeNull()
-  expect(await root.evaluate(node => node.style.getPropertyValue('--prts-assistant-avatar-image'))).toBe('')
-  expect(await userTurn.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
-  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::before').content)).toBe('none')
-  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
-  await expect(userBubble).toHaveCSS('border-radius', '3px')
-  await expect(assistantBody).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  expect(await page.locator('[data-prts-ambient-layer]').evaluate(node => getComputedStyle(node).backgroundImage)).toContain('repeating-linear-gradient')
-
-  await conversationThemeControls.getByRole('button', { name: '通讯链路' }).click()
-  await expect(root).toHaveAttribute('data-prts-conversation-style', 'deck-chat')
-  await expect(assistantBody).toHaveAttribute('data-prts-ai-surface', 'body')
-  expect(await root.evaluate(node => node.style.getPropertyValue('--prts-assistant-avatar-image'))).toContain('data:image/png;base64')
-  expect(await captureAssistantPresentation(page)).toEqual(themedAssistant)
-  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('dsh.ui.prts.v1'))).conversationStyle).toBe('deck-chat')
-
-  await page.locator('[data-prts-theme-settings-close]').click()
-  await page.setViewportSize({ width: 390, height: 844 })
-  await setNativeSidebarCollapsed(page, true)
-  await expectNoHorizontalOverflow(page)
-  await expect(userBubble).toHaveCSS('border-radius', '16px 5px 16px 16px')
-  await expect(userBubble).toHaveCSS('padding', '11px 15px')
-  await expect(assistantBody).toHaveCSS('border-radius', '5px 16px 16px')
-  await expect(assistantBody).toHaveCSS('padding', '13px 16px')
-  await expect(userTurn).toHaveCSS('padding-left', '8px')
-  await expect(userTurn).toHaveCSS('padding-right', '50px')
-  await expect(assistantStep).toHaveCSS('padding-left', '50px')
-  await expect(assistantStep).toHaveCSS('padding-right', '8px')
-  expect(await userTurn.evaluate(node => getComputedStyle(node, '::after').right)).toBe('8px')
-  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::before').left)).toBe('8px')
-  expect(await assistantStep.evaluate(node => getComputedStyle(node, '::after').display)).toBe('none')
+  await expect.poll(() => page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm.getSnapshot().value))
+    .toMatchObject({ sessionFlowSpeed: 1.75, sessionFlowColorCore: '#8844cc', sessionGlow: true })
 })
 
 test('keeps theme settings readable from phone width through 4K desktop', async ({ page }) => {
@@ -554,7 +581,7 @@ test('glassifies only identified composer controls and their inline menus', asyn
   await expect(permission).toHaveCSS('border-radius', '0px')
   const action = composer.locator('[data-prts-glass-control="action"]')
   const slashCard = page.locator('[data-fixture-parameters][data-prts-glass-menu="action"]')
-  const slashList = page.locator('[role="listbox"][data-prts-glass-menu="action"]')
+  const slashList = slashCard.getByRole('listbox')
   await expect(permission).not.toHaveCSS('min-height', '36px')
   await expect(model).toHaveCSS('border-radius', '0px')
   await expect(permissionMenu).toHaveCSS('border-radius', '4px')
@@ -564,7 +591,9 @@ test('glassifies only identified composer controls and their inline menus', asyn
 
   await expect(action).not.toHaveCSS('width', '36px')
   await expect(slashCard).toHaveCSS('border-radius', '4px')
-  await expect(slashList).toHaveCSS('backdrop-filter', 'blur(22px) saturate(1.55)')
+  await expect(slashCard).toHaveCSS('backdrop-filter', 'blur(22px) saturate(1.55)')
+  await expect(slashList).not.toHaveAttribute('data-prts-glass-menu')
+  await expect(slashList).toHaveCSS('backdrop-filter', 'none')
   await expect(slashList.getByRole('option', { name: '命令参数' })).toHaveCSS('border-radius', '0px')
   const send = page.getByRole('button', { name: 'Send message' })
   await expect(send).not.toHaveAttribute('data-prts-glass-control')
@@ -672,7 +701,7 @@ test('captures dark light and ultrawide clear glass approval surfaces', async ({
 
 test("keeps the particle field mounted while long conversations cross viewport boundaries", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await setPreferences(page, { ...enabled, motion: 'system' })
+  await openNativeTheme(page, { ...enabled, motion: 'system', conversationStyle: 'native', conversationEmblem: true })
 
   const surface = page.locator('[data-conversation-scroll]')
   const glow = page.locator('[data-prts-ambient-glow]')
@@ -690,23 +719,32 @@ test("keeps the particle field mounted while long conversations cross viewport b
     node.insertBefore(log, node.querySelector('[data-composer-seat]'))
   })
 
+  const message = page.locator('[data-fixture-long-particles] article')
+  await expect(message).not.toBeInViewport()
+  const canvas = page.locator('[data-prts-particle-layer]')
+  await expect(canvas).toHaveAttribute('data-prts-particle-ready', '')
+  const original = await canvas.elementHandle()
   const before = await glow.evaluate(node => node.style.transform)
   await surface.evaluate(node => { node.scrollTop = 900 })
   await expect.poll(() => surface.evaluate(node => node.scrollTop)).toBe(900)
-  await page.waitForTimeout(1100)
   await expect(page.locator('[data-prts-ambient-layer]')).toBeVisible()
-  await expect(page.locator('[data-prts-particle-layer]')).toBeVisible()
+  await expect(canvas).toBeVisible()
   await expect.poll(() => glow.evaluate(node => node.style.transform)).not.toBe(before)
-  await surface.evaluate(node => { node.scrollTop = 760 })
-  await page.waitForTimeout(1100)
-  await expect(page.getByText('粒子迁移检查：消息文字必须保持清晰。')).toBeVisible()
-  await expect(page.locator('[data-message-role="assistant"]').last()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await message.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(message).toBeInViewport({ ratio: .95 })
+  expect(await canvas.evaluate((node, first) => node === first, original)).toBe(true)
+  await expect(message).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expectReadableNativeComponents(page)
+  // Baker adds a bubble to the same host text. Its conversation background has no particle field.
+  await updateHostPreference(page, 'conversationStyle', 'deck-chat')
+  await expect(message).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(message).toHaveText('粒子迁移检查：消息文字必须保持清晰。')
   await expectReadableNativeComponents(page)
 })
 
 test("fills an ultrawide operation surface with ambient and particle layers", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1200 })
-  await setPreferences(page)
+  await setPreferences(page, { ...enabled, conversationStyle: 'native', conversationEmblem: true })
 
   await setNativeSidebarCollapsed(page, true)
 
@@ -726,49 +764,34 @@ test("fills an ultrawide operation surface with ambient and particle layers", as
 
 test('keeps daylight appearance controls distinct and readable', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await setPreferences(page, { ...enabled, scheme: 'light', sessionFlowStyle: 'flow' })
-  await page.getByRole('button', { name: 'P.R.T.S. 终端设置' }).click()
+  await openNativeTheme(page, { ...enabled, scheme: 'light', sessionFlowStyle: 'flow' })
+  await page.locator('[data-prts-rail-brand]').click()
   const settings = page.locator('[data-prts-theme-settings]')
-  await expect(settings.locator('[data-prts-settings-diagnostic]')).toHaveCount(0)
-  await expect(settings.locator('[data-prts-option-sample="texture"]')).toHaveCount(3)
-  await expect(settings.locator('[data-prts-option-sample="glass"]')).toHaveCount(4)
-  const selected = settings.locator('[data-prts-setting-key].is-selected').first()
-  const unselected = settings.locator('[data-prts-setting-key]:not(.is-selected)').first()
-  expect(await contrastRatio(selected)).toBeGreaterThanOrEqual(4.5)
-  expect(await contrastRatio(unselected)).toBeGreaterThanOrEqual(4.5)
-  const materials = await page.evaluate(() => {
-    const scope = document.querySelector('[data-prts-theme-settings]')
-    const selectedNode = scope.querySelector('[data-prts-setting-key].is-selected')
-    const unselectedNode = scope.querySelector('[data-prts-setting-key]:not(.is-selected)')
-    const face = node => ({ background: getComputedStyle(node).backgroundColor, border: getComputedStyle(node).borderColor, color: getComputedStyle(node).color })
-    return { selected: face(selectedNode), unselected: face(unselectedNode) }
+  const cards = settings.locator('[data-prts-conversation-cards]')
+  const baker = cards.getByRole('button', { name: /Baker/ })
+  const classic = cards.getByRole('button', { name: /经典/ })
+  await expect(baker).toHaveAttribute('aria-pressed', 'true')
+  await expect(classic).toHaveAttribute('aria-pressed', 'false')
+  for (const option of [baker, classic]) {
+    await expect(option).toBeVisible()
+    expect(await contrastRatio(option)).toBeGreaterThanOrEqual(4.5)
+  }
+  const appearance = option => option.evaluate(node => {
+    const style = getComputedStyle(node)
+    return [style.backgroundColor, style.borderColor, style.color]
   })
-  expect(materials.selected).not.toEqual(materials.unselected)
-  const visualOptions = settings.locator('[data-prts-settings-common] [data-prts-setting-key]')
-  await expect(visualOptions).toHaveCount(20)
-  const conversationThemeOptions = settings.locator('[data-prts-setting-row="conversationStyle"] [data-prts-setting-key]')
-  await expect(conversationThemeOptions).toHaveCount(2)
-  await expect(conversationThemeOptions.filter({ hasText: '通讯链路' })).toHaveClass(/is-selected/)
-  const firstVisual = visualOptions.first()
-  const visualContrast = await contrastRatio(firstVisual)
-  const visualColors = await firstVisual.evaluate(node => ({
-    color: getComputedStyle(node).color,
-    background: getComputedStyle(node).backgroundColor,
-    selected: node.classList.contains('is-selected'),
-  }))
-  expect(visualContrast, JSON.stringify(visualColors)).toBeGreaterThanOrEqual(4.5)
-  const textureOff = settings.locator('[data-prts-setting-key="texture"][data-prts-setting-value="off"]')
-  await textureOff.click()
-  await expect(textureOff).toHaveAttribute('data-prts-setting-feedback', '')
-  await expect(textureOff).not.toHaveAttribute('data-prts-setting-feedback', '')
+  expect(await appearance(baker)).not.toEqual(await appearance(classic))
+  await classic.click()
+  await expect(classic).toHaveAttribute('aria-pressed', 'true')
+  await expect(baker).toHaveAttribute('aria-pressed', 'false')
+  await expect(settings.locator('[data-prts-classic-options]')).toBeVisible()
+  await expect(settings.locator('[data-prts-baker-options]')).toBeHidden()
+  await expect(classic).not.toHaveAttribute('data-prts-setting-feedback', '')
+  await page.mouse.move(0, 0)
   await expect(settings).toHaveScreenshot('prts-appearance-panel-light.png')
 
-  const customCoreColor = settings.locator('[data-prts-setting-color][data-prts-setting-key="sessionFlowColorCore"]')
-  await page.locator('[data-prts-setting-key="sessionFlowPalette"][data-prts-setting-value="custom"]').click()
-  await customCoreColor.evaluate(node => {
-    node.value = '#80c040'
-    node.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  await settings.locator('[data-prts-settings-jump="flow"]').click()
+  await setCoreColor(page, '#80c040')
   await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow-palette', 'custom')
   await expect(page.locator('[data-prts-session-row][aria-selected="true"] [data-prts-session-lifeline-filament="core"] [data-prts-session-lifeline-layer="body"]')).toHaveCSS('stroke', 'rgb(128, 192, 64)')
   await expect(settings.locator('[data-prts-session-flow-preview-filament="core"] [data-prts-session-flow-preview-layer="body"]')).toHaveCSS('stroke', 'rgb(128, 192, 64)')
@@ -1124,9 +1147,9 @@ test('workbench rules apply before the settings dialog opens and are inactive wh
 })
 
 test('fully cleans up when disabled and safe mode blocks all visuals', async ({ page }) => {
-  await setPreferences(page)
+  await openNativeTheme(page, enabled)
   await page.getByRole('button', { name: '退出 P.R.T.S.，返回 Harness 原生界面' }).click()
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('dsh.ui.prts.v1')).enabled)).toBe(false)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('prtsFixtureNativeConfig')).value.enabled)).toBe(false)
   await expect(page.locator('[data-prts-shell]')).toHaveCount(0)
   await page.reload()
   await expect(page.locator('[data-prts-shell]')).toHaveCount(0)
@@ -1140,8 +1163,8 @@ test('fully cleans up when disabled and safe mode blocks all visuals', async ({ 
   await expect(inactive.getByRole('switch', { name: '播放启动动画' })).toBeEnabled()
   await expect(inactive).not.toContainText('插件版本')
 
-  await page.evaluate(value => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify(value)), enabled)
-  await page.goto(`${fixturePath}?prts-safe=1`)
+  await page.evaluate(value => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 3, value })), enabled)
+  await page.goto(`${fixturePath}?native-forms&prts-safe=1`)
   await expect(page.locator('[data-prts-shell]')).toHaveCount(0)
   await expect(page.locator('[data-prts-region]')).toHaveCount(0)
   await expect(page.locator('html')).not.toHaveAttribute('data-dsh-prts', '')

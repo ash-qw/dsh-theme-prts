@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { createAssetSync } from '../src/client/asset-sync.js'
 import assert from 'node:assert/strict'
 import { processCustomEmblemPixels, validCustomEmblem, defaultEmblemConfiguration, validEmblemConfiguration } from '../src/client/custom-emblem.js'
 
@@ -68,14 +69,15 @@ test('server synchronization preserves unchanged custom targets and closes the e
   class EventSource {constructor(){events=this}close(){this.closed=true}}
   const window={AbortController,EventSource,setTimeout,clearTimeout,addEventListener(){},removeEventListener(){},fetch:async()=>({ok:true,json:async()=>structuredClone(remote)})}
   const store=createCustomEmblemStore({window,emblems:[{key:'rhodes-island',label:'罗德岛'}],onChange:()=>changes++})
+  const sync = createAssetSync({window, stores:{emblems:store}})
   await store.ready
   const original=store.get().hero
   remote={...remote,revision:1}
-  events.onmessage({data:JSON.stringify({revision:1})})
+  events.onmessage({data:JSON.stringify({emblems:1})})
   await new Promise(resolve=>setTimeout(resolve,0))
   assert.equal(changes,2)
   assert.equal(store.get().hero,original)
-  store.dispose();assert.equal(events.closed,true)
+  sync.dispose();store.dispose();assert.equal(events.closed,true)
 })
 
 test('lineart keeps outlines instead of filled regions and ignores invisible RGB', () => {

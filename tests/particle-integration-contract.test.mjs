@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { promisify } from 'node:util'
+import { loadBrowserModule } from './helpers/browser-module.mjs'
 
 import { normalizePreferences } from '../src/client/preferences.js'
 import { createSettingsPage } from '../src/client/settings-page.js'
-
-const execFileAsync = promisify(execFile)
 
 test('drops legacy contour controls while preserving the selected ambient texture mode', () => {
   const migrated = normalizePreferences({
@@ -48,22 +44,15 @@ test('plugin settings remain a minimal host surface without removed contour cont
   }
 })
 
-test('CSS and browser bundle ship particle and ambient layers without topographic assets', async () => {
-  await execFileAsync(process.execPath, ['scripts/build.mjs'], { cwd: new URL('..', import.meta.url) })
-  const [css, client] = await Promise.all([
-    readFile(new URL('../src/styles/prts.css', import.meta.url), 'utf8'),
-    readFile(new URL('../lib/client.js', import.meta.url), 'utf8'),
-  ])
-  for (const source of [css, client]) {
-    assert.match(source, /data-prts-ambient-layer/)
-    assert.match(source, /data-prts-particle-layer/)
-    assert.doesNotMatch(source, /data-prts-terrain-layer|topographic-map\.svg|topographic-tech\.svg/)
+test('the browser module supplies particle layers and the five original emblems', t => {
+  const { client, ctx, document } = loadBrowserModule(t)
+  client.apply(ctx)
+  for (const layer of ['ambient', 'particle']) {
+    const selector = `[data-prts-${layer}-layer]`
+    assert.ok(client.cssText.includes(selector))
+    assert.ok(document.querySelector(selector))
   }
-  assert.match(client, /function createParticleFieldAdapter\(/)
-  for (const key of ['rhodes-island', 'lungmen', 'penguin-logistics', 'rhine-lab', 'reunion']) {
-    assert.match(client, new RegExp(`"key":"${key}"`))
-  }
-  assert.match(client, /emblems: \[/)
-  assert.match(client, /emblem: "<svg/)
-  assert.doesNotMatch(client, /aria-hidden="true">△/)
+  assert.doesNotMatch(client.cssText, /data-prts-terrain-layer|topographic-map\.svg|topographic-tech\.svg/)
+  assert.deepEqual(Array.from(client.assets.emblems, entry => entry.key),
+    ['rhodes-island', 'lungmen', 'penguin-logistics', 'rhine-lab', 'reunion'])
 })

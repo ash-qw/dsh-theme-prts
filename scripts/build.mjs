@@ -1,11 +1,10 @@
-import { build as buildVendor } from 'esbuild'
+import { build } from 'esbuild'
 import sharp from 'sharp'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { readElectricityPoses } from '../src/assets/session-electricity-motion.js'
 import { buildSandSheet } from './session-sand-sheet.mjs'
 import { createRippleRefractionMap } from './ripple-refraction.mjs'
 import { compileThemeCss } from './compile-css.mjs'
@@ -154,138 +153,44 @@ const factionEmblemMasks = factionEmblemDefinitions.map((definition, index) => {
 const heroEmblemMask = buildMaskRecord('rhodes-island-hero', factionEmblemBytes[0], 0.94, createRhodesHeroMask)
 
 
-const clientModulePaths = [
-  'src/shared/background-region.js',
-  'src/client/background-region-editor.js',
-  'src/client/background-layout.js',
-  'src/client/spine-colors.js',
-  'src/client/card-heights.js',
-  'src/client/preferences.js',
-  'src/client/native-preferences.js',
-  'src/client/file-drop.js',
-  'src/client/color-editor.js',
-  'src/client/page-controls.js',
-  'src/client/theme-transfer.js',
-  'src/client/theme-transfer-panel.js',
-  'src/client/emblem-reorder.js',
-  'src/client/custom-emblem.js',
-  'src/client/avatar-crop.js',
-  'src/client/custom-avatar.js',
-  'src/client/opacity-dial.js',
-  'src/client/custom-background.js',
-  'src/client/emblem-tool-preview.js',
-  'src/client/host-geometry-adapter.js',
-  'src/client/composer-glass-adapter.js',
-  'src/client/native-settings-shell.js',
-  'src/client/floating-glass-adapter.js',
-  'src/client/assistant-glass-adapter.js',
-  'src/client/particle-field-adapter.js',
-  'src/client/to-bottom-adapter.js',
-  'src/client/conversation-control-adapter.js',
-  'src/client/embedded-conversation-adapter.js',
-  'src/client/mission-dispatch-adapter.js',
-  'src/client/layout-stability-diagnostics.js',
-  'src/client/facility-geometry.js',
-  'src/client/session-path-effect.js',
-  'src/client/session-resonance.js',
-  'src/client/session-electricity.js',
-  'src/client/session-lifeline.js',
-  'src/client/facility-vector.js',
-  'src/client/preview-markdown.js',
-  'src/client/session-summary-preview.js',
-  'src/client/session-status-markers.js',
-  'src/client/session-card-reveal.js',
-  'src/client/sidebar-control-adapter.js',
-  'src/client/rc7-adapter.js',
-  'src/client/theme-controller-v2.js',
-  'src/client/status-projection.js',
-  'src/client/ui-store.js',
-  'src/client/startup-sequence.js',
-  'src/client/settings-page.js',
-  'src/client/theme-settings-workbench.js',
-  'src/client/operations-shell-v2.js',
-  'src/client/composer-glass-surface.js',
-  'src/client/index.js',
-]
-const moduleSources = await Promise.all(clientModulePaths.map(path =>
-  readFile(resolve(root, path), 'utf8'),
-))
-
-function bundleModule(source) {
-  return source
-    .replace(/^\s*\/\/.*\n/gm, "")
-    .replace(/^import\s+.*$/gm, '')
-    .replace(/^export\s+(async\s+)?(const|function)\s+/gm, '$1$2 ')
-    .replace(/^[ \t]+/gm, '')
-    .replace(/^[ \t]*\r?\n/gm, '')
-}
-
-const markdownSource = await readFile(resolve(root, 'node_modules/markdown-it/dist/markdown-it.min.js'), 'utf8')
 const markdownLicense = (await Promise.all([
   'markdown-it/LICENSE', 'entities/LICENSE', 'linkify-it/LICENSE',
   'mdurl/LICENSE', 'punycode.js/LICENSE-MIT.txt', 'uc.micro/LICENSE.txt',
 ].map(async path => path + '\n' + await readFile(resolve(root, 'node_modules', path), 'utf8')))).join('\n\n')
-const markdownBundle = `/*
-${markdownLicense}
-*/
-const MarkdownIt = (() => {
-  const module = {exports:{}};
-  const exports = module.exports;
-  ${markdownSource.replace(/\/\/# sourceMappingURL=.*$/m, '')}
-  return module.exports;
-})();`
-
-const cursorVendor = await buildVendor({
-  entryPoints: [resolve(root, 'src/client/cursor-adapter.js')],
-  bundle: true, write: false, format: 'iife', globalName: 'PrtsNativeCursor', minify: true,
+const glassLicense = await readFile(resolve(root, 'src/vendor/react-bits/LICENSE.md'), 'utf8')
+const bundle = await build({
+  entryPoints: [resolve(root, 'src/client/index.js')],
+  bundle: true,
+  write: false,
+  platform: 'browser',
+  target: 'es2022',
+  format: 'iife',
+  globalName: 'PrtsClient',
+  minify: true,
+  charset: 'utf8',
   legalComments: 'inline',
 })
-const cursorBundle = cursorVendor.outputFiles[0].text + '\nconst createCursorAdapter = PrtsNativeCursor.createCursorAdapter;'
-
-const glassLicense = await readFile(resolve(root, 'src/vendor/react-bits/LICENSE.md'), 'utf8')
-// Store each sampled coordinate in one byte, retaining signed heights in the source table.
-const electricityPoseRows = readElectricityPoses().map(row => {
-  if (!row.every(value => Number.isInteger(value) && value >= -4 && value <= 251)) {
-    throw new RangeError('Electricity pose coordinate does not fit in one byte')
-  }
-  return Buffer.from(row.map(value => value + 4)).toString('base64')
-})
-const bundledSource = moduleSources.map(bundleModule).join('\n')
+const environment = {
+  version, cssText, workbenchCssRange, sessionPreviewCss,
+  assets: {
+    cursor: cursorAssets, emblem, settingsEmblem, prtsEmblem,
+    emblems: factionEmblems, emblemMasks: factionEmblemMasks, heroEmblemMask,
+  },
+}
 
 const host = `export { PACKAGE_ID, THEME_PLUGIN_ID, Config, inject, apply } from '../src/index.js'\n`
-const client = `window.__ModuleLoader__.load({
-  id: ${JSON.stringify(packageName)},
-  factory: (require) => {
-    var module = { exports: {} };
-    var exports = module.exports;
-    const PRTS_VERSION = ${JSON.stringify(version)};
-    const PRTS_CSS = ${JSON.stringify(cssText)};
-    const PRTS_WORKBENCH_CSS_RANGE = ${JSON.stringify(workbenchCssRange)};
-    const PRTS_SESSION_PREVIEW_CSS = ${JSON.stringify(sessionPreviewCss)};
-    const PRTS_ASSETS = Object.freeze({
-      cursor: ${JSON.stringify(cursorAssets)},
-      emblem: ${JSON.stringify(emblem)},
-      settingsEmblem: ${JSON.stringify(settingsEmblem)},
-      prtsEmblem: ${JSON.stringify(prtsEmblem)},
-      emblems: ${JSON.stringify(factionEmblems)},
-      emblemMasks: ${JSON.stringify(factionEmblemMasks)},
-      heroEmblemMask: ${JSON.stringify(heroEmblemMask)}
-    });
-    ${cursorBundle}
-    /* React Bits GlassSurface CSS
+// Initialize the graph inside the factory so each host gets independent module state.
+const client = `/* React Bits GlassSurface CSS
 ${glassLicense}
 */
-    ${markdownBundle}
-    function readElectricityPoses() {
-      return ${JSON.stringify(electricityPoseRows.join('.'))}.split('.').map(row => Array.from(atob(row), ch => ch.charCodeAt(0) - 4));
-    }
-    ${bundledSource}
-    exports.cssText = PRTS_CSS + ' ' + PRTS_SESSION_PREVIEW_CSS;
-    exports.assets = PRTS_ASSETS;
-    exports.inject = inject;
-    exports.apply = apply;
-    exports.applyPrtsPlugin = applyPrtsPlugin;
-    return module.exports;
+/*
+${markdownLicense}
+*/
+window.__ModuleLoader__.load({
+  id: ${JSON.stringify(packageName)},
+  factory: (require) => {
+    ${bundle.outputFiles[0].text}
+    return PrtsClient.createPrtsModule(require, ${JSON.stringify(environment)});
   }
 });
 `

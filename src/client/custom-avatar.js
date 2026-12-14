@@ -2,11 +2,11 @@ import { mountAvatarCrop } from './avatar-crop.js'
 const API='/prts-theme-api/avatars'
 const roles=['user','assistant']
 export function createAvatarStore({window,document}){
-  let state={revision:-1,user:null,assistant:null},disposed=false,events,refreshing
+  let state={revision:-1,user:null,assistant:null},disposed=false,refreshing
   const listeners=new Set()
   const controller=window.AbortController?new window.AbortController():null
   const apply=value=>{
-    if(disposed||value.revision<state.revision)return
+    if (disposed || !Number.isSafeInteger(value.revision) || value.revision <= state.revision) return
     state=value
     for(const role of roles){
       const image=state[role]
@@ -26,23 +26,8 @@ export function createAvatarStore({window,document}){
     apply(value);return state
   }
   const refresh=()=>refreshing??(refreshing=request().finally(()=>{refreshing=null}))
-  if(window.fetch){
-    void refresh().catch(()=>{}).then(()=>{
-      if(disposed||!window.EventSource)return
-      events=new window.EventSource(API+'/events')
-      events.onmessage=event=>{
-        try{
-          const revision=JSON.parse(event.data).revision
-          if(revision>state.revision)void refresh().then(()=>{
-            if(!disposed&&revision>state.revision)return refresh()
-          }).catch(()=>{})
-        }catch{}
-      }
-    })
-  }
-  const focus=()=>{if(window.fetch)void refresh().catch(()=>{})}
-  window.addEventListener('focus',focus)
   return{
+    get revision() { return state.revision },
     snapshot:()=>state,refresh,applySnapshot:apply,
     subscribe(fn){listeners.add(fn);fn(state);return()=>listeners.delete(fn)},
     async edit(role){
@@ -56,7 +41,7 @@ export function createAvatarStore({window,document}){
       catch(error){await refresh().catch(()=>{});throw error}
     },
     dispose(){
-      disposed=true;controller?.abort();events?.close();listeners.clear();window.removeEventListener('focus',focus)
+      disposed=true;controller?.abort();listeners.clear()
       for(const role of roles)document.documentElement.style.removeProperty(`--prts-custom-${role}-avatar`)
       document.documentElement.style.removeProperty('--prts-user-avatar-label')
     },

@@ -37,6 +37,7 @@ for (const fixture of ['rc2', 'rc7']) for (const scheme of ['dark', 'light']) fo
         menu.id = 'fixture-session-menu'
         menu.setAttribute('role', 'menu')
         menu.className = 'fixture-host-menu'
+        if (material === 'layered') menu.setAttribute('data-menu-material', 'translucent')
         menu.innerHTML = (material === 'layered' ? '<div aria-hidden="true" class="_material_fixture_21"></div>' : '')
           + '<div role="presentation"><button type="button" role="menuitem">Rename</button><button type="button" role="menuitem">Pin</button></div>'
         menu.addEventListener('click', event => {
@@ -72,17 +73,21 @@ for (const fixture of ['rc2', 'rc7']) for (const scheme of ['dark', 'light']) fo
     const menu = page.locator('#fixture-session-menu')
     await expect(menu).toHaveAttribute('data-prts-floating-glass', 'menu')
     await expect(current).toHaveAttribute('data-prts-row-menu-open', '')
-    for (const [glass, expectedFilter] of [
-      ['standard', 'blur(22px) saturate(1.55)'],
-      ['soft', 'blur(18px) saturate(1.45)'],
-      ['clear', 'blur(28px) saturate(1.8)'],
-      ['off', 'none'],
+    for (const [glass, plainFilter, layeredFilter] of [
+      ['standard', 'blur(22px) saturate(1.55)', 'blur(20px) saturate(1.45)'],
+      ['soft', 'blur(18px) saturate(1.45)', 'blur(14px) saturate(1.35)'],
+      ['clear', 'blur(28px) saturate(1.8)', 'blur(24px) saturate(1.55)'],
+      ['off', 'none', 'none'],
     ]) {
       await page.locator('html').evaluate((node, glass) => node.dataset.prtsGlass = glass, glass)
-      await expect(menu).toHaveCSS('backdrop-filter', expectedFilter)
       if (material === 'layered') {
-        await expect(menu.locator('> [aria-hidden="true"]')).toHaveCSS('backdrop-filter', 'none')
-        await expect(menu.locator('> [aria-hidden="true"]')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+        await expect(menu).toHaveCSS('backdrop-filter', 'none')
+        await expect(menu).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+        const plate = menu.locator('> [aria-hidden="true"]')
+        await expect(plate).toHaveCSS('backdrop-filter', layeredFilter)
+        await expect(plate).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      } else {
+        await expect(menu).toHaveCSS('backdrop-filter', plainFilter)
       }
     }
     await page.locator('html').evaluate(node => node.dataset.prtsGlass = 'standard')

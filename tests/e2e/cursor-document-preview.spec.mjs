@@ -1,13 +1,10 @@
 import { test, expect } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { loadCursorStyles, startCursor } from '../helpers/cursor-browser.mjs'
 
 async function enableCursor(page) {
-  await page.evaluate(() => { window.__ModuleLoader__ = { load: entry => { window.prtsTest = entry.factory(() => ({})) } } })
-  await page.addScriptTag({ content: await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8') })
-  await page.addStyleTag({ content: await page.evaluate(() => window.prtsTest.cssText) })
+  await loadCursorStyles(page)
   await page.addStyleTag({ content: '[data-code-preview] .line { display:block;position:relative;padding-left:32px;white-space:pre } [data-code-preview] .line::before { content:"1";position:absolute;left:0;user-select:none }' })
-  const source = (await readFile(new URL('../../src/client/cursor-adapter.js', import.meta.url), 'utf8')).replace('export function', 'function')
-  await page.addScriptTag({ content: `${source}\nwindow.cursorAdapter = createCursorAdapter({ document, window, assets: window.prtsTest.assets.cursor }); window.cursorAdapter.update({ enabled: true, cursor: 'prts', motion: 'system', cursorAnimation: true });` })
+  await startCursor(page, { motion: 'system', cursorAnimation: true })
   await page.evaluate(() => {
     window.previewCaretCalls = 0
     for (const name of ['caretPositionFromPoint', 'caretRangeFromPoint']) {

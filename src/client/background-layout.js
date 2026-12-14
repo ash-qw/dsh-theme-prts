@@ -4,13 +4,15 @@ export function createBackgroundLayout({window,document}) {
   const root=document.documentElement
   const raf=window.requestAnimationFrame?.bind(window) ?? (fn=>window.setTimeout(fn,16))
   const caf=window.cancelAnimationFrame?.bind(window) ?? window.clearTimeout.bind(window)
-  let state={}, frame, disposed=false, enabled=false, observing=false, hostFrame, operation, sessions
-  const sidebarTargets = new Set()
+  let state={}, frame, disposed=false, enabled=false, observing=false, hostFrame, operation, sessions, rail
+  function clearSidebar(node) {
+    if (!node) return
+    for (const axis of ['x','y','width']) node.style.removeProperty(`--prts-protected-sidebar-${axis}`)
+  }
   const set=(name,value)=>{
-    const targets=name.startsWith('--prts-protected-sidebar-')?[sessions,document.querySelector('[data-prts-nav-rail]')]:[root]
+    const targets=name.startsWith('--prts-protected-sidebar-')?[sessions,rail]:[root]
     for(const node of targets){
       if(!node)continue
-      if(node!==root)sidebarTargets.add(node)
       if(value===null)node.style.removeProperty(name)
       else if(node.style.getPropertyValue(name)!==value)node.style.setProperty(name,value)
     }
@@ -21,6 +23,9 @@ export function createBackgroundLayout({window,document}) {
     const nextFrame=document.querySelector('[data-prts-region="frame"]')
     const nextOperation=document.querySelector('[data-prts-region="operation"]')
     const nextSessions=document.querySelector('[data-prts-region="sessions"]')
+    const nextRail=document.querySelector('[data-prts-nav-rail]')
+    if (rail!==nextRail) { clearSidebar(rail); rail=nextRail }
+    if (sessions!==nextSessions) clearSidebar(sessions)
     if(hostFrame!==nextFrame || operation!==nextOperation || sessions!==nextSessions){
       resize?.disconnect(); hostFrame=nextFrame;operation=nextOperation;sessions=nextSessions
       for(const node of [hostFrame||operation,sessions])if(node)resize?.observe(node)
@@ -54,14 +59,23 @@ export function createBackgroundLayout({window,document}) {
     if(frame!==undefined)caf(frame)
     update()
   }):null
-  const mutations=new window.MutationObserver(()=>{
-    if(!operation?.isConnected || !sessions?.isConnected)schedule()
+  const mutations=new window.MutationObserver(records=>{
+    if ([hostFrame,operation,sessions,rail].some(node=>node && !node.isConnected)) return schedule()
+    // Hosts may replace only the rail, or mark a region after inserting it.
+    for (const record of records) {
+      if (record.type==='attributes') return schedule()
+      if (hostFrame && operation && sessions && rail) continue
+      for (const node of record.addedNodes) {
+        if (node.nodeType!==1) continue
+        const selector='[data-prts-region="frame"],[data-prts-region="operation"],[data-prts-region="sessions"],[data-prts-nav-rail]'
+        if (node.matches(selector) || node.querySelector(selector)) return schedule()
+      }
+    }
   })
   const attributes=new window.MutationObserver(schedule)
   function clear(){
     caf(frame);frame=undefined;resize?.disconnect();mutations.disconnect();attributes.disconnect();window.removeEventListener('resize',schedule)
-    for(const node of sidebarTargets)for(const axis of ['x','y','width'])node.style.removeProperty(`--prts-protected-sidebar-${axis}`)
-    sidebarTargets.clear()
+    clearSidebar(sessions);clearSidebar(rail);rail=undefined
     hostFrame=undefined;operation=undefined;sessions=undefined;observing=false
     for(const slot of ['full','conversation','sidebar'])for(const axis of ['x','y','width'])root.style.removeProperty(`--prts-protected-${slot}-${axis}`)
   }
@@ -69,7 +83,7 @@ export function createBackgroundLayout({window,document}) {
     if(disposed || !enabled || !['full','conversation','sidebar'].some(slot=>state[slot]?.region)){clear();return}
     if(!observing){
       observing=true
-      mutations.observe(document.body||root,{childList:true,subtree:true})
+      mutations.observe(document.body||root,{childList:true,subtree:true,attributes:true,attributeFilter:['data-prts-region','data-prts-nav-rail']})
       attributes.observe(root,{attributes:true,attributeFilter:['data-prts-background-mode','data-prts-rail-mode']})
       window.addEventListener('resize',schedule)
     }

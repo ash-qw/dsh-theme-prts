@@ -5,6 +5,7 @@ const fixtureServer = {
   command: `PORT=${fixturePort} node tests/e2e/fixture-server.mjs`,
   url: `http://127.0.0.1:${fixturePort}/tests/fixtures/rc7-harness.html`,
   reuseExistingServer: true,
+  gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
   timeout: 20_000,
 }
 const webServers = [fixtureServer]

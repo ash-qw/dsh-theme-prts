@@ -48,7 +48,7 @@ export function applySandColors(root, preferences) {
     const suffix = source === 'light' ? 'Light' : ''
     const palette = preferences['sessionSandPalette' + suffix]
     const color = palette === 'custom' ? preferences['sessionSandCustomColor' + suffix] : SAND_PALETTES[palette].color
-    root.style.setProperty(property, color)
+    if (root.style.getPropertyValue(property) !== color) root.style.setProperty(property, color)
   }
 }
 

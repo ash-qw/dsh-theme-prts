@@ -3,8 +3,7 @@ import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { DEFAULT_PREFERENCES, applyVisualPreset, loadPreferences, normalizePreferences, resetPreferenceGroup, updatePreferenceValue } from '../src/client/preferences.js'
 import { applySpineColors, SPINE_COLOR_DEFAULTS, SPINE_COLOR_KEYS, SPINE_COLOR_PRESETS, SPINE_COLOR_SETTINGS, spineColorMarkup, renderSpineColors, spineColorValue } from '../src/client/spine-colors.js'
-import { createThemeController as createController } from '../src/client/theme-controller.js'
-import { createThemeController as createControllerV2 } from '../src/client/theme-controller-v2.js'
+import { createThemeController } from '../src/client/theme-controller-v2.js'
 import { mergeThemePreferences, validateThemePackage } from '../src/client/theme-transfer.js'
 
 test('spine colors normalize six-digit hex overrides for both independent palettes', () => {
@@ -80,24 +79,22 @@ test('spine settings expose three presets, scheme-aware defaults and one shared 
   dom.window.close()
 })
 
-for (const [name, factory] of [['controller', createController], ['controller-v2', createControllerV2]]) {
-  test(`${name} applies day/night spine colors and clears them on disable and disposal`, () => {
-    const dom = new JSDOM('<html><head></head><body></body></html>', { pretendToBeVisual: true })
-    dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
-    const controller = factory({ document: dom.window.document, window: dom.window, cssText: '', service: { getTheme: () => 'dark', setTheme() {} } })
-    const preferences = normalizePreferences({ enabled: true, workspaceSpineColor: '#123456', sessionSpineColor: '#ccff66', currentSessionSpineColor: '#ffcc00', sessionSpineColorLight: '#abcdef' })
-    const root = dom.window.document.documentElement
-    controller.apply(preferences)
-    for (const [key, , property] of SPINE_COLOR_SETTINGS) for (const mode of ['dark', 'light']) assert.equal(root.style.getPropertyValue(property + '-' + mode), spineColorValue(preferences, key, mode))
-    controller.apply(updatePreferenceValue(preferences, 'spineColorsReset'))
-    assert.equal(root.style.getPropertyValue('--prts-workspace-spine-color-dark'), '#33ccff')
-    assert.equal(root.style.getPropertyValue('--prts-session-spine-color-light'), '#65727a')
-    controller.apply({ ...preferences, enabled: false })
-    for (const [, , property] of SPINE_COLOR_SETTINGS) for (const mode of ['dark', 'light']) assert.equal(root.style.getPropertyValue(property + '-' + mode), '')
-    controller.apply({ ...preferences, spineColorLinked: true, spineColorSource: 'light' })
-    assert.equal(root.style.getPropertyValue('--prts-session-spine-color-dark'), '#abcdef')
-    controller.dispose()
-    for (const [, , property] of SPINE_COLOR_SETTINGS) for (const mode of ['dark', 'light']) assert.equal(root.style.getPropertyValue(property + '-' + mode), '')
-    dom.window.close()
-  })
-}
+test(`theme controller applies day/night spine colors and clears them on disable and disposal`, () => {
+  const dom = new JSDOM('<html><head></head><body></body></html>', { pretendToBeVisual: true })
+  dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+  const controller = createThemeController({ document: dom.window.document, window: dom.window, cssText: '', service: { getTheme: () => 'dark', setTheme() {} } })
+  const preferences = normalizePreferences({ enabled: true, workspaceSpineColor: '#123456', sessionSpineColor: '#ccff66', currentSessionSpineColor: '#ffcc00', sessionSpineColorLight: '#abcdef' })
+  const root = dom.window.document.documentElement
+  controller.apply(preferences)
+  for (const [key, , property] of SPINE_COLOR_SETTINGS) for (const mode of ['dark', 'light']) assert.equal(root.style.getPropertyValue(property + '-' + mode), spineColorValue(preferences, key, mode))
+  controller.apply(updatePreferenceValue(preferences, 'spineColorsReset'))
+  assert.equal(root.style.getPropertyValue('--prts-workspace-spine-color-dark'), '#33ccff')
+  assert.equal(root.style.getPropertyValue('--prts-session-spine-color-light'), '#65727a')
+  controller.apply({ ...preferences, enabled: false })
+  for (const [, , property] of SPINE_COLOR_SETTINGS) for (const mode of ['dark', 'light']) assert.equal(root.style.getPropertyValue(property + '-' + mode), '')
+  controller.apply({ ...preferences, spineColorLinked: true, spineColorSource: 'light' })
+  assert.equal(root.style.getPropertyValue('--prts-session-spine-color-dark'), '#abcdef')
+  controller.dispose()
+  for (const [, , property] of SPINE_COLOR_SETTINGS) for (const mode of ['dark', 'light']) assert.equal(root.style.getPropertyValue(property + '-' + mode), '')
+  dom.window.close()
+})

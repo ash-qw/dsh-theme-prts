@@ -14,25 +14,73 @@ export function isThemeRequestAdmitted(connection, request, peer) {
   return peer === undefined ? !('rejection' in connection.admit(request)) : !peer.signal.aborted
 }
 
+export const ASSET_EVENTS_API = '/prts-theme-api/events'
+
+export function assetRevisions(services) {
+  return Object.fromEntries(Object.entries(services).map(([key, service]) => [key, service.revision]))
+}
+
+// A legacy /<kind>/events subscriber receives { revision }. New clients share one
+// stream of revision numbers, never the (potentially very large) images or masks.
+export function createRevisionStreams(services) {
+  const active = new Set()
+  const entries = Object.entries(services)
+  function open(res, signal) {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no',
+    })
+    const revisions = assetRevisions(services)
+    const send = () => res.write(`data: ${JSON.stringify(revisions)}\n\n`)
+    const stops = entries.map(([key, service]) => service.subscribe(revision => {
+      revisions[key] = revision
+      send()
+    }))
+    const timer = setInterval(() => res.write(': heartbeat\n\n'), 25000)
+    function close() {
+      if (!active.delete(close)) return
+      clearInterval(timer)
+      for (const stop of stops) stop()
+      signal?.removeEventListener('abort', close)
+      res.off('close', close)
+      if (!res.destroyed && !res.writableEnded) res.end()
+    }
+    active.add(close)
+    res.once('close', close)
+    signal?.addEventListener('abort', close, { once: true })
+    send()
+  }
+  return { open, dispose() { for (const close of active) close() } }
+}
+
+export function registerAssetEvents(ctx, services) {
+  const connection = ctx.connection
+  const streams = createRevisionStreams(services)
+  let disposed = false
+  const unregister = ctx.webServer.register({
+    kind: 'exact', path: ASSET_EVENTS_API, auth: 'required',
+    handler(req, res, peer) {
+      if (disposed) return json(res, 503, { error: '主题服务正在重新加载' })
+      if (!isThemeRequestAdmitted(connection, req, peer)) return json(res, 401, { error: '请先登录 DSH' })
+      if (req.method !== 'GET') return json(res, 405, { error: '请求方法不支持' })
+      if (new URL(req.url, 'http://localhost').searchParams.get('once') === '1') {
+        return json(res, 200, assetRevisions(services))
+      }
+      streams.open(res, peer?.signal)
+    },
+  })
+  return () => { disposed = true; unregister(); streams.dispose() }
+}
+
 export function registerEmblemApi(ctx,service) {
   const connection=ctx.connection
   let disposed=false
-  const streams=new Set()
+  const streams = createRevisionStreams({ revision: service })
   const dispose=ctx.webServer.register({kind:'prefix',path:API,auth:'required',handler:async(req,res,peer)=>{
     try {
       if(disposed){json(res,503,{error:'主题服务正在重新加载，请稍后重试'});return}
       if(!isThemeRequestAdmitted(connection,req,peer)){json(res,401,{error:'请先登录 DSH'});return}
       const path=new URL(req.url,'http://localhost').pathname.slice(API.length)
-      if(req.method==='GET'&&path==='/events') {
-        res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','x-accel-buffering':'no'})
-        streams.add(res)
-        const send=revision=>res.write(`data: ${JSON.stringify({revision})}\n\n`)
-        const unsubscribe=service.subscribe(send)
-        send(service.snapshot().revision)
-        const heartbeat=setInterval(()=>res.write(': heartbeat\n\n'),25000)
-        res.on('close',()=>{clearInterval(heartbeat);unsubscribe();streams.delete(res)})
-        return
-      }
+      if (req.method === 'GET' && path === '/events') return streams.open(res, peer?.signal)
       if(req.method==='GET'&&path==='/configuration'){json(res,200,service.snapshot());return}
       const exported=path.match(/^\/draft\/([a-zA-Z0-9-]+)\/export$/)
       if(req.method==='GET'&&exported){json(res,200,await service.exportAsset(exported[1]));return}
@@ -60,5 +108,5 @@ export function registerEmblemApi(ctx,service) {
       throw fault(404,'接口不存在')
     }catch(error){if(!res.headersSent)json(res,error.status||500,{error:error.message});else res.end()}
   }})
-  return()=>{disposed=true;dispose();for(const res of streams)res.end();streams.clear()}
+  return()=>{disposed=true;dispose();streams.dispose()}
 }

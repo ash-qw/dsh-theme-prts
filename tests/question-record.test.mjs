@@ -1,61 +1,52 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import postcss from 'postcss'
+import { compileThemeCss } from '../scripts/compile-css.mjs'
+import { loadBrowserModule } from './helpers/browser-module.mjs'
 
-const css = await readFile(new URL('../src/styles/question-record.css', import.meta.url), 'utf8')
-const build = await readFile(new URL('../scripts/build.mjs', import.meta.url), 'utf8')
+const source = await readFile(new URL('../src/styles/question-record.css', import.meta.url), 'utf8')
+const styles = postcss.parse(await compileThemeCss(source))
 
-test('question archives are bundled after shared materials and remain independent of conversation roles', () => {
-  assert.ok(Buffer.byteLength(css) < 8 * 1024, 'question archive source styles stay within 8 KiB')
-  assert.match(build, /readFile\(resolve\(root, 'src\/styles\/question-record.css'\), 'utf8'\)/)
-  assert.match(build, /\$\{menuCardCss\}\\n\$\{questionRecordCss\}/)
-  assert.match(css, /\[data-question-reply\]\[data-reply-outcome\]/)
-  assert.doesNotMatch(css, /conversation-style|message-role|chat-flow-kind|avatar|baker-opacity|classic-user/)
-  assert.doesNotMatch(css, /MutationObserver|animation:|transition:|url\(/)
+test('question archives are bundled after shared materials', t => {
+  assert.ok(Buffer.byteLength(source) < 8 * 1024, 'question archive source styles stay within 8 KiB')
+  const { client: { cssText } } = loadBrowserModule(t)
+  const menu = cssText.indexOf('--prts-menu-card-soft:')
+  const questions = cssText.indexOf('--prts-reply-surface:')
+  assert.ok(menu >= 0 && questions > menu)
+  assert.ok(cssText.includes('[data-question-reply][data-reply-outcome]'))
 })
 
-test('question archives decorate native definition lists without reconstructing answers', () => {
-  assert.match(css, /counter-reset: prts-reply-item/)
-  assert.match(css, /counter-increment: prts-reply-item/)
-  assert.match(css, /counter\(prts-reply-item, decimal-leading-zero\) " \/ Q&A" \/ ""/)
-  assert.match(css, /> dd[\s\S]*?white-space: pre-wrap/)
-  assert.match(css, /> p[\s\S]*?white-space: pre-wrap/)
-  assert.match(css, /overflow-wrap: anywhere/)
-  assert.doesNotMatch(css, /line-clamp|text-overflow|display: none|content:.*[✓✔]/)
-  assert.match(css, /:focus-visible \{ outline: 1px solid var\(--prts-yellow\)/)
+test('compiled archive rules are scoped to the active theme and independent of conversation roles', () => {
+  styles.walkRules(rule => {
+    for (const selector of rule.selectors) {
+      assert.ok(selector.includes('[data-dsh-prts]'), selector)
+      assert.doesNotMatch(selector, /conversation-style|message-role|chat-flow-kind|avatar/)
+      if (!selector.includes('[data-question-reply][data-reply-outcome]')) {
+        rule.walkDecls(decl => assert.ok(decl.prop.startsWith('--prts-reply-'), decl.toString()))
+      }
+    }
+  })
 })
 
-test('archive decoration is noninteractive and excluded from accessible copy', () => {
-  for (const decoration of css.matchAll(/^\s*content:[^;]+;/gm)) {
-    if (decoration[0].trim() !== 'content: "";') assert.match(decoration[0], /\/ "";/)
-  }
-  assert.equal((css.match(/pointer-events: none/g) ?? []).length, 5)
-  assert.match(css, /:lang\(zh\)/)
-  assert.match(css, /--prts-reply-caption: "PRTS \/ 问答档案"/)
-  assert.doesNotMatch(css, /INTERACTION RECORD|--prts-reply-title/)
+test('each generated decoration is click-through and silent for assistive technology', () => {
+  const decorations = []
+  styles.walkDecls('content', decl => {
+    const rule = decl.parent
+    decorations.push(rule.selector)
+    assert.match(rule.selector, /::(?:before|after)$/)
+    if (decl.value !== '""') assert.match(decl.value, /\/\s*""$/)
+    const events = rule.nodes.filter(node => node.prop === 'pointer-events')
+    assert.equal(events.at(-1)?.value, 'none', rule.selector)
+  })
+  assert.equal(decorations.length, 5)
 })
 
-test('archive frames use open positioning corners without clipping content or the folder tab', () => {
-  assert.match(css, /border: 1px solid transparent/)
-  assert.match(css, /border-radius: 0;/)
-  assert.equal((css.match(/conic-gradient\(/g) ?? []).length, 4)
-  assert.match(css, /background-size: 14px 14px/)
-  assert.match(css, /background-repeat: no-repeat/)
-  assert.doesNotMatch(css, /prts-reply-rail|radial-gradient|overflow: hidden/)
-  assert.match(css, /forced-colors: active/)
-  assert.match(css, /border-color: CanvasText/)
-})
-
-test('archive materials support day/night, all glass modes and accessibility fallbacks', () => {
-  assert.match(css, /rgb\(23 30 35 \/ \.74\)/)
-  assert.match(css, /rgb\(235 241 243 \/ \.76\)/)
-  assert.equal((css.match(/\/ \.68\)/g) ?? []).length, 2)
-  for (const mode of ['soft', 'clear', 'off']) assert.ok(css.includes(`[data-prts-glass="${mode}"]`))
-  assert.match(css, /data-prts-scheme="light"/)
-  assert.match(css, /prefers-reduced-transparency: reduce/)
-  assert.match(css, /prefers-contrast: more/)
-  assert.match(css, /--prts-reply-filter: none/)
-  assert.match(css, /--prts-reply-muted: var\(--prts-ink\)/)
-  assert.match(css, /@media \(max-width: 560px\)/)
-  assert.equal((css.match(/backdrop-filter: var\(--prts-reply-filter\)/g) ?? []).length, 2)
+test('archive declarations never truncate answers or load remote assets', () => {
+  styles.walkDecls(({ prop, value }) => {
+    assert.doesNotMatch(prop, /line-clamp|text-overflow|^(animation|transition)(-|$)/)
+    assert.doesNotMatch(value, /url\(|baker-opacity|classic-user/)
+    if (prop === 'display') assert.notEqual(value, 'none')
+    if (prop === 'overflow') assert.notEqual(value, 'hidden')
+  })
 })

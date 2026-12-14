@@ -1,0 +1,79 @@
+// Both conversation controls and the native jump button follow the host's
+// virtualized DOM. A reparented button must be classified in its final scope.
+export function createButtonMarkers({ document, window, root, attribute, classify, attributeFilter, mount }) {
+  const owned = new Set()
+  const pending = new Set()
+  let operation, observer, unmount
+
+  function collect(node) {
+    if (node?.nodeType !== 1) return
+    const button = node.closest('button')
+    if (button) pending.add(button)
+    for (const nested of node.querySelectorAll('button')) pending.add(nested)
+  }
+
+  function flush() {
+    for (const button of pending) {
+      const value = button.isConnected && operation.contains(button) ? classify(button) : null
+      if (value == null) {
+        if (owned.delete(button) || button.hasAttribute(attribute)) button.removeAttribute(attribute)
+      } else {
+        if (button.getAttribute(attribute) !== value) button.setAttribute(attribute, value)
+        owned.add(button)
+      }
+    }
+    pending.clear()
+  }
+
+  function onMutations(records) {
+    let removed = false
+    for (const record of records) {
+      if (record.type === 'attributes') collect(record.target)
+      else {
+        // A disclosure or title can be removed without adding a replacement.
+        const button = record.target.closest?.('button')
+        if (button) pending.add(button)
+        for (const node of record.addedNodes) collect(node)
+        if (!removed) {
+          for (const node of record.removedNodes) {
+            if (node.nodeType === 1) { removed = true; break }
+          }
+        }
+      }
+    }
+    if (removed) {
+      for (const button of owned) {
+        if (!button.isConnected || !operation.contains(button)) pending.add(button)
+      }
+    }
+    flush()
+  }
+
+  function dispose() {
+    observer?.disconnect()
+    observer = undefined
+    unmount?.()
+    unmount = undefined
+    for (const button of owned) button.removeAttribute(attribute)
+    owned.clear()
+    pending.clear()
+    operation = undefined
+  }
+
+  return {
+    start() {
+      const next = root ?? document?.querySelector('[data-prts-region="operation"]')
+      if (next === operation && observer) return
+      if (operation !== next) dispose()
+      operation = next
+      if (!operation) return
+      if (!root) unmount ||= mount?.(operation)
+      collect(operation)
+      flush()
+      if (!window?.MutationObserver) return
+      observer = new window.MutationObserver(onMutations)
+      observer.observe(operation, { subtree: true, childList: true, attributes: true, attributeFilter })
+    },
+    dispose,
+  }
+}
