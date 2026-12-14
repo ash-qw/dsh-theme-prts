@@ -19,6 +19,8 @@
 
 ## 准备发布
 
+在中英文 README 的历史版本对照表中维护完整的 DSH 与主题版本对应关系。Release 正文和标签注释只列出本次停止支持的 DSH 版本及其升级建议。正文中的历史版本链接指向本次标签下的 README，避免后续更新改变旧版指引。
+
 1. 确定上一公开版本标签，逐项核对该标签与拟发布提交的代码、文档差异。查阅上一版的 README 和 CHANGELOG，确认“新增”功能并非旧版已有；兼容性与验证范围只写实际核实的结果。将 `CHANGELOG.md` 中的“未发布”替换为发布日期，记录相对上一公开版本的变化。
 2. 同步更新 `package.json` 和 `package-lock.json` 的版本号，不要自动创建标签。
 3. 运行发布检查：
@@ -29,7 +31,7 @@
    npm publish --dry-run
    ```
 
-4. 审阅预演文件清单，确认所需运行时文件、两份 README、`CHANGELOG.md`、`LICENSE` 和 `THIRD_PARTY_NOTICES.md` 均已包含，同时维护者专用文件和秘密信息没有进入发行包。
+4. 审阅预演文件清单，确认所需运行时文件、中英文 README 和使用指南、`CHANGELOG.md`、`LICENSE` 和 `THIRD_PARTY_NOTICES.md` 均已包含，同时维护者专用文件和秘密信息没有进入发行包。
 5. 使用 `node scripts/release-notes.mjs vX.Y.Z .release-notes.local.md` 提取将由发布工作流使用的 GitHub Release 正文，并将拟发布的标签注释以 UTF-8 保存到 `.release-tag-message.local.txt`。向用户展示拟发布版本号、上一公开版本标签、完整 Release 正文、完整标签注释、当前支持的 DSH 版本及旧版对应关系，以及检查结果。等待用户对这些具体内容明确确认；若审核后修改了发布信息，重新展示并确认。
 6. 审核通过后，将对应内容提交到干净历史的公开分支，并把该提交推送至公开仓库的默认分支。推送前再次确认提交中的 `CHANGELOG.md` 与获批正文一致。审核前不得推送发布标签、手工执行 `npm publish` 或以其他方式触发发布工作流。
 

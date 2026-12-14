@@ -1,0 +1,110 @@
+# P.R.T.S. user guide
+
+[Back to the README](../README.en.md) · [简体中文](guide.md)
+
+Open **Settings → P.R.T.S.** in DSH to enable the theme or toggle the startup sequence. Click the **Rhodes Island emblem** in the upper left for the full settings panel. On narrow screens the category tabs move to the top.
+
+[Conversations and avatars](#conversations-and-avatars) · [Backgrounds](#backgrounds) · [Session previews](#session-previews) · [Sidebar and cursor](#sidebar-and-cursor) · [Particle emblems](#particle-emblems) · [Import and backup](#import-and-backup) · [AI tools](#ai-tools) · [Troubleshooting](#troubleshooting)
+
+## Conversations and avatars
+
+Choose **Classic** or **Baker** under Conversation theme. Both styles preserve native questions, tasks, execution requests, and file review. Baker adds round avatars and chat bubbles.
+
+1. Select Baker, click the user or AI avatar, and upload an image up to 5 MB. Animated images use the first frame.
+2. Drag to reposition and zoom with the slider, wheel, or trackpad. Confirm to save. You can crop the original again later or restore the default.
+3. [Export a theme with assets](#import-and-backup) before replacing an original you want to keep. Replacing it discards the old file.
+
+By default, only the first visible reply in a turn shows an avatar. If DSH is set to “Final answer only”, the avatar follows the remaining visible reply when you collapse the steps. Turn off avatar grouping to show an avatar on every reply.
+
+The optional loading animation hides incoming Baker text behind three dots until the reply finishes or is interrupted. It is off by default.
+
+## Backgrounds
+
+In Conversation background, choose a mode, upload the image, and confirm. You can drop one file at a time onto its upload area. PNG, JPEG, WebP, and AVIF images up to 10 MB and 40 megapixels are supported. The server converts them to WebP within 3840 × 2160.
+
+| Goal | Action |
+| --- | --- |
+| Cover the whole interface with one image | Choose Full background |
+| Use different images for the sidebar and conversation | Choose Split background and upload each image separately |
+| Show the conversation image through the sidebar | Use Split background with only the conversation image |
+| Hide the wallpaper temporarily | Select Default background to keep the uploaded files |
+| Keep a face in view when cropping | Choose Protect important area. Move or resize the box and compare the landscape, portrait, or sidebar previews |
+
+The crop tries to keep the whole selection visible. If that is impossible, it favors the horizontal center and the top edge. Replacing an image clears the old selection. Removing or replacing an image deletes the previous file.
+
+**If text is hard to read**, increase the background dimming first, then lower transparency for the affected area. Adjust the left, right, and settings sidebars, Baker bubbles, and Classic user messages separately. Higher transparency reveals more of the image. With a background active you can also adjust blur from 0 to 32 px. Drag to preview, release to save, or press Esc to cancel.
+
+Split and Full backgrounds keep enhanced composer glass on. Returning to Default restores your previous choice. Plugin and settings pages also show the conversation or full background.
+
+## Session previews
+
+Under Accessibility → Session previews, enable the states you want to see. Hover over a status count beside the workspace heading, then hover over a session in the list.
+
+| State | What you can do |
+| --- | --- |
+| Running | Check whether the model is thinking or writing, view tool progress, and read completed replies. The default is the latest five |
+| Pending | Review questions or approval requests and submit a choice |
+| Completed | Read the final reply for this turn |
+
+You can choose whether the preview follows a session when it finishes running or you resolve a request. By default, double-click the preview body or blank space to open that session. A count appears only when at least one session has that status.
+
+## Sidebar and cursor
+
+- **Card height.** In Sidebar cards, Auto normally uses 36 px and switches to 32 px for mouse devices with a viewport height of 820 px or less. Manual mode lets you set workspace and session cards separately from 32 to 48 px.
+- **Colors.** Set the spine color for workspaces, sessions, and the current session separately. Pick a preset or edit HEX and RGB values. Linking day and night colors uses the current palette for both. Unlinking restores the other palette.
+- **Active session effect.** Choose vibrating sand (default), flow lines, electric arcs, or off. Glow applies only to flow lines. An explicit choice, including off, survives upgrades.
+- **Cursor and motion.** Under Interaction, choose the system or PRTS native cursor and adjust motion. The native cursor shows press feedback on controls and ripples over non-interactive hand-cursor areas. Text selection, dragging, and resizing keep their own cursors. The retired experimental follow cursor falls back to the native cursor.
+
+## Particle emblems
+
+Under Particle emblems → Manage emblems, select one emblem for new sessions and 1–12 rotating emblems for Classic conversations. Press and hold to reorder, release to save, or press Esc to cancel.
+
+1. Add an emblem or choose Preview / Replace. Upload PNG, WebP, or JPEG up to 8 MB and 16 megapixels. Transparent logos and monochrome silhouettes work well.
+2. Zoom with the slider, drag to crop, and use the arrow keys for fine adjustments. In line-art mode, extract edges from color images or strokes from ink drawings. If details disappear, lower the threshold or set fragment cleanup to 0.
+3. Choose Apply here to save. To keep editing on another DSH instance, use Export asset and import the `.prts-emblem.json` file there (maximum 12 MB).
+
+Export custom emblems before resetting them. The server keeps about 200 drafts and protects the source files of active emblems when it removes older drafts.
+
+## Import and backup
+
+Choose Import and export at the bottom of theme settings. A `.prts-theme.json` file excludes conversations, accounts, and connection credentials. The import limit is 160 MB.
+
+| Export option | Effect on import |
+| --- | --- |
+| Include custom assets (default) | Replaces settings, backgrounds and protected regions, avatar originals and crops, emblems and their order. Empty asset slots revert to defaults |
+| Settings only | Updates preferences while keeping existing assets on the destination |
+
+Check the summary and any unsupported fields before confirming. Settings missing from older files keep their current values. **Save the automatic backup download before importing.** Restore the previous configuration from the current page, or use the downloaded backup after a refresh.
+
+You can cancel reading and exporting. Canceling an import or restore waits for the current write and then attempts a rollback. Final saves and rollbacks cannot be canceled. If the connection drops or someone edits the theme at the same time, check the result and restore the backup if needed.
+
+## AI tools
+
+AI tools → Allow AI theme customization is on by default and applies to all sessions on this instance. It is independent of the visual theme switch. Turning it off leaves only the read-only `prts_theme_status` tool and keeps manual controls available. This setting governs the theme's own tools and cannot restrict general-purpose tools.
+
+Upload an image to a conversation and try one of these requests.
+
+- “Set this as my Baker avatar and crop around the face.”
+- “Use this as a full background and keep the person on the right visible. Show day and night previews first.”
+- “Make a particle emblem from this image. Preview it and wait for my confirmation before applying it.”
+
+Tools can use uploads and attachments returned in the current conversation. Read workspace images with `read_image` first. Images with the same name are ordered by their latest appearance in the conversation. The theme excludes its own previews from source images. Background previews simulate cropping and dimming without messages or controls.
+
+| Task | Tools |
+| --- | --- |
+| Inspect, crop, or replace avatars | `prts_avatar_inspect`, `prts_avatar_apply` |
+| Inspect, preview, save, and configure backgrounds | `prts_background_inspect`, `prts_background_preview`, `prts_background_apply`, `prts_background_configure` |
+| Inspect, preview, and apply emblems | `prts_emblem_inspect`, `prts_emblem_preview`, `prts_emblem_apply` |
+| Export, preview an import, and import | `prts_theme_export`, `prts_theme_import_preview`, `prts_theme_import` |
+
+Saving an image and activating its background mode are separate steps. Check `activeSlots` before selecting a mode. Tool `opacity` values run in the opposite direction to the transparency slider.
+
+Preview imports first, check what will change, and authorize the import before applying. The preview expires after 15 minutes and works only in the current session. Repeat the preview if files, settings, or assets change. The tool saves a backup attachment first and stops if backup fails.
+
+## Troubleshooting
+
+**Missing theme or no change after an update?** Check [DSH compatibility](../README.en.md#compatibility) and the profile used for installation. Restart the service and check that both the plugin and theme are enabled. Install pnpm if the command reports `pnpm not found`. Enable one global theme at a time to avoid conflicting styles.
+
+**Who sees changes?** Connected pages on the same profile share preferences. Backgrounds, avatars, and emblems are stored under `$DSH_HOME/plugins/dsh-theme-prts/` on the instance and shared across workspaces and sessions. Avoid uploading images other users should not see.
+
+**Settings failed to save?** Check the connection and server persistence, review the latest settings, then retry saving. Browser preferences migrate only if the server has no saved configuration. If the interface is unusable, use [safe mode](../README.en.md#recovery-and-removal).
