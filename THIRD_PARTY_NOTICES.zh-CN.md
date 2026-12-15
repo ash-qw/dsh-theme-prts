@@ -10,6 +10,10 @@
 - 原字体版权、SIL Open Font License 1.1 许可全文、源文件哈希和转换说明保留在 `src/assets/menu-lettering/`。这些不是明日方舟官方字体。
 - 客户端仅内嵌必要文案轮廓，不包含完整字体或字体解析器，不请求网络字体，也不依赖用户本机字体；不修改正文和原生交互。
 
+## 时间线分支图标
+
+时间线进度栏和侧栏使用 [Phosphor Icons 2.1.1](https://www.npmjs.com/package/@phosphor-icons/core/v/2.1.1) 的常规版 Git Fork 图标，通过 CSS 旋转显示。原始 SVG 和 [MIT 许可全文](src/vendor/phosphor/LICENSE) 保存在 `src/vendor/phosphor/`，客户端构建也包含许可全文。
+
 ## 代码
 
 本包中的 JavaScript、CSS、构建脚本、测试，以及面向 DSH 独立创作的矢量界面设计，适用 `LICENSE` 中的 MIT 许可证。

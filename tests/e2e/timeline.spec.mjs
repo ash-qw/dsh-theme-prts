@@ -1,0 +1,232 @@
+import { expect, test } from '@playwright/test'
+
+const configure = (page, name, value) => page.evaluate(({ name, value }) => {
+  const form = window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm
+  return form.mutate([{ op: 'set', path: [name], value }], form.getSnapshot().revision)
+}, { name, value })
+
+// DSH 0.3.0 TaskDock, Progress and TaskTree. The host supplies layout, part
+// widths and actions. Load the compiled plugin through the regular fixture.
+async function mount(page, scheme, width) {
+  await page.setViewportSize({ width, height: 860 })
+  await page.addInitScript(() => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({
+    revision: 1, value: { enabled: true, bootAnimation: false, motion: 'reduced' },
+  })))
+  await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
+  await page.evaluate(scheme => window.__PRTS_FIXTURE_RUNTIME__.theme.setTheme(scheme), scheme)
+  await expect(page.locator('html')).toHaveAttribute('data-prts-scheme', scheme)
+  await page.addStyleTag({ content: `
+    #timeline-probe {position:fixed;top:36px;inset-inline:8px;margin-inline:auto;width:min(804px,100vw - 16px);z-index:100;font-size:13px}
+    .timeline-dock *,.dsh-timeline,.dsh-timeline * {box-sizing:border-box}
+    .timeline-dock-bar {display:flex;align-items:center;position:relative;isolation:isolate;height:36px;gap:10px;padding:4px 5px 4px 12px}
+    .timeline-dock-bar::before {content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+    .timeline-dock-title,.timeline-task-title>span,.timeline-task-note {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .timeline-dock-title {min-width:0;max-width:min(30%,18ch)}
+    .timeline-dock-action {flex:none;width:28px;height:28px;padding:0}
+    .timeline-dock-percent {flex:none}
+    .timeline-dock-highlight {position:absolute;inset:0;pointer-events:none}
+    .timeline-progress {flex:1;min-width:0;height:6px;border-radius:8px;overflow:hidden;background:#222}
+    .timeline-progress>span {position:relative;display:block;height:100%;background:#483}
+    .timeline-progress[data-segmented] {position:relative;display:flex;isolation:isolate}
+    .timeline-progress[data-segmented]>[data-part] {flex:none;min-width:0;overflow:hidden}
+    .timeline-progress[data-segmented]>.timeline-progress-highlight {position:absolute;inset:0 auto 0 0;pointer-events:none;background:none}
+    :is(.timeline-overview,.timeline-dock) :is(.timeline-progress:not([data-segmented])[data-status=active]>span,.timeline-progress>[data-flow=true])::after {
+      content:"";position:absolute;inset:0;animation:timeline-flow 3s linear infinite
+    }
+    @keyframes timeline-flow {from {transform:translateX(-100%)} to {transform:translateX(100%)}}
+    .timeline-dock .timeline-progress,.timeline-overall .timeline-progress {height:8px;min-width:24px}
+    .dsh-timeline {width:min(435px,100%);height:580px;overflow:auto;padding:16px}
+    .timeline-tabs,.timeline-overall,.timeline-task,.timeline-task-title>small {display:flex;align-items:center;gap:6px}
+    .timeline-overview {padding:14px 16px}
+    .timeline-tasks,.timeline-tasks ul {list-style:none;padding:0;margin:0}
+    .timeline-tasks ul {margin-inline-start:11px;padding-inline-start:12px}
+    .timeline-tasks ul>li {position:relative}
+    .timeline-task {min-height:52px;padding:4px}
+    .timeline-disclosure,.timeline-leaf {display:flex;align-items:center;justify-content:center;width:20px;height:28px;flex:none}
+    .timeline-status-dot {width:6px;height:6px;border:1px solid;border-radius:50%}
+    .timeline-task-title {min-width:0;flex:1;text-align:start}
+    .timeline-task-title>span {display:block}
+    .timeline-task-title small>[data-tone] {flex:none;font-size:11px}
+    .timeline-task .timeline-progress {flex:none;width:40px;height:4px}
+    .timeline-percent {min-width:8ch;flex:none;text-align:end;font-size:11px}
+  ` })
+  await page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.id = 'timeline-probe'
+    const parts = `<div class="timeline-progress" role="progressbar" tabindex="0" data-status="active" data-segmented="true" aria-valuenow="16.67" aria-label="进度">
+      <span data-part="done" style="width:16.6667%"></span><span data-part="active" data-tip="true" style="width:33.3333%"></span>
+      <span data-part="pending" style="width:40%"></span><span data-part="blocked" style="width:10%"></span>
+      <span class="timeline-progress-highlight" data-flow="true" style="width:50%"></span></div>`
+    const row = (status, title, label, tone, parent = false) => `<div class="timeline-task" data-status="${status}">
+      ${parent ? '<button class="timeline-disclosure" aria-expanded="true" aria-label="核验版本">⌄</button>' :
+        `<span class="timeline-leaf" data-status="${status}">${status === 'done' ? '✓' : '<span class="timeline-status-dot"></span>'}</span>`}
+      <button class="timeline-task-title"><span>${title}</span><small><span data-tone="${tone}">${label}</span><span class="timeline-task-note">核对兼容性说明</span></small></button>
+      ${parts}<span class="timeline-percent">16.67%</span></div>`
+    probe.innerHTML = `<div data-plugin="@deepseek-ai/dsh-timeline" data-slot="conversation.input.dock">
+      <section class="timeline-dock" data-current-tree="true"><div class="timeline-dock-bar" data-status="active">
+        <span class="timeline-dock-title">${'核验并更新 H3C 库版本'.repeat(5)}</span>${parts}<span class="timeline-dock-percent">16.67%</span>
+        <button class="timeline-dock-action timeline-dock-toggle" aria-label="任务树">↗</button>
+        <button class="timeline-dock-action timeline-dock-remove" aria-label="移除">×</button><span class="timeline-dock-highlight"></span>
+      </div></section></div>
+      <div data-prts-region="auxiliary" data-plugin="@deepseek-ai/dsh-timeline" data-slot="sidebar.right.pane.tab"><div class="dsh-timeline" data-timeline-dock-open="true">
+        <header class="timeline-panel-header"><span><strong>时间线</strong><small>任务树与定时报告</small></span></header>
+        <div class="timeline-tabs" role="tablist"><button role="tab" aria-selected="true">任务树</button><button role="tab" aria-selected="false">报告</button></div>
+        <div role="tabpanel"><section class="timeline-task-tree"><div class="timeline-overview" data-status="active">
+          <div class="timeline-plan-controls"><div class="timeline-overall"><button class="timeline-playback">Ⅱ</button>${parts}<strong>16.67<span>%</span></strong></div></div>
+        </div><ul class="timeline-tasks"><li>${row('active', '核验版本', '进行中', 'info', true)}<ul>
+          <li>${row('done', '读取依赖', '已完成', 'success')}</li><li>${row('active', 'release-notes'.repeat(15), '进行中', 'info')}</li>
+          <li>${row('blocked', '更新依赖', '已阻塞', 'warning')}</li><li>${row('pending', '运行测试', '待开始', 'neutral')}</li>
+          <li>${row('paused', '复核结果', '已暂停', 'neutral')}</li>
+        </ul></li></ul></section></div></div></div>`
+    const panel = probe.querySelector('.dsh-timeline')
+    probe.querySelector('.timeline-dock-bar').onclick = () => { panel.hidden = !panel.hidden }
+    probe.querySelector('.timeline-dock-remove').onclick = event => event.stopPropagation()
+    const disclosure = probe.querySelector('.timeline-disclosure')
+    disclosure.onclick = () => {
+      const children = panel.querySelector('.timeline-tasks ul')
+      children.hidden = !children.hidden
+      disclosure.setAttribute('aria-expanded', String(!children.hidden))
+    }
+    const tabs = panel.querySelectorAll('[role=tab]')
+    for (const tab of tabs) tab.onclick = () => {
+      for (const item of tabs) item.setAttribute('aria-selected', String(item === tab))
+      panel.querySelector('.timeline-task-tree').hidden = tab !== tabs[0]
+    }
+    document.body.append(probe)
+  })
+}
+
+const marker = bar => bar.locator(':scope > span:first-child').evaluate(node => {
+  const style = getComputedStyle(node, '::after')
+  return { content: style.content, hit: style.pointerEvents, transform: style.transform,
+    animation: style.animationName, right: style.right }
+})
+
+for (const scheme of ['dark', 'light']) for (const width of [1440, 320]) {
+  test(`timeline preserves weighted parts, controls and native fallback (${scheme}, ${width})`, async ({ page }) => {
+    await mount(page, scheme, width)
+    const dock = page.locator('.timeline-dock-bar'), panel = page.locator('.dsh-timeline')
+    const progress = dock.getByRole('progressbar')
+    await expect(dock).toHaveCSS('height', '36px')
+    if (width === 320) {
+      // 320px DSH leaves just 249px for the dock after composer insets.
+      await page.locator('.timeline-dock').evaluate(node => { node.style.width = '249px' })
+      const titleBox = await dock.locator('.timeline-dock-title').boundingBox()
+      const trackBox = await progress.boundingBox()
+      expect(trackBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height)
+      expect(trackBox.width).toBeGreaterThan(90)
+    }
+    await expect(dock.locator('.timeline-dock-percent')).toHaveCSS('color',
+      scheme === 'dark' ? 'rgb(140, 239, 217)' : 'rgb(0, 119, 101)')
+    expect(await dock.evaluate(node => getComputedStyle(node, '::after').maskImage)).toContain('data:image/svg+xml')
+    for (const bar of [progress, panel.locator('.timeline-overall .timeline-progress')]) {
+      await expect(bar).toHaveAttribute('aria-valuenow', '16.67')
+      expect(await marker(bar)).toMatchObject({ content: '""', hit: 'none', transform: /matrix\(0\.707/ })
+      const positions = await bar.evaluate(node => {
+        const bounds = node.getBoundingClientRect()
+        return [...node.querySelectorAll('[data-part]')].map(part => {
+          const rect = part.getBoundingClientRect()
+          const hit = x => document.elementFromPoint(x, rect.y + rect.height / 2)?.dataset.part
+          return [Math.round(rect.width / bounds.width * 100), hit(rect.left + 1), hit(rect.right - 1)]
+        })
+      })
+      expect(positions).toEqual([[17, 'done', 'done'], [33, 'active', 'active'], [40, 'pending', 'pending'], [10, 'blocked', 'blocked']])
+      const strokes = await bar.locator('[data-part]').evaluateAll(nodes => nodes.map(el => {
+        const stroke = getComputedStyle(el, '::before')
+        return { height: parseFloat(stroke.height), color: stroke.backgroundColor }
+      }))
+      expect(strokes[0].height).toBeGreaterThan(strokes[1].height)
+      expect(strokes[0].color).not.toBe(strokes[1].color)
+      for (const part of ['pending', 'blocked']) {
+        const stripe = await bar.locator(`[data-part=${part}]`).evaluate(el =>
+          [getComputedStyle(el), getComputedStyle(el, '::before')].map(style => style.backgroundImage).join(' '))
+        expect(stripe).toContain('gradient(')
+      }
+    }
+    const active = panel.locator('.timeline-leaf[data-status=active] .timeline-status-dot')
+    const stamp = panel.locator('[data-tone=success]')
+    await expect(active).toHaveCSS('transform', /matrix\(0\.707/)
+    await expect(panel.locator('.timeline-leaf[data-status=paused] .timeline-status-dot')).toHaveCSS('border-left-width', '3px')
+    await expect(stamp).not.toHaveCSS('transform', 'none')
+    expect(await page.locator('.timeline-dock-bar,.dsh-timeline,.timeline-task').evaluateAll(nodes =>
+      nodes.filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.className))).toEqual([])
+    const disclosure = panel.locator('.timeline-disclosure')
+    await disclosure.click()
+    await expect(active).toBeHidden()
+    await disclosure.press('Enter')
+    await expect(active).toBeVisible()
+    await panel.getByRole('tab', { name: '报告' }).click()
+    await expect(disclosure).toBeHidden()
+    await panel.getByRole('tab', { name: '任务树' }).click()
+    await expect(disclosure).toBeVisible()
+    await dock.locator('.timeline-dock-remove').click()
+    await expect(panel).toBeVisible()
+    await dock.locator('.timeline-dock-title').click()
+    await expect(panel).toBeHidden()
+    await dock.locator('.timeline-dock-toggle').press('Space')
+    await expect(panel).toBeVisible()
+    await configure(page, 'enabled', false)
+    await expect(page.locator('html')).not.toHaveAttribute('data-dsh-prts')
+    expect((await marker(progress)).content).toBe('none')
+    await expect(progress).toHaveCSS('height', '8px')
+    await expect(stamp).toHaveCSS('transform', 'none')
+    await expect(active).toHaveCSS('transform', 'none')
+  })
+}
+
+test('timeline keeps the completion marker for endpoint and single-part progress, excluding settings', async ({ page }) => {
+  await mount(page, 'dark', 390)
+  const bar = page.locator('.timeline-dock .timeline-progress')
+  for (const value of [0, 100, 37.5]) {
+    await bar.evaluate((node, value) => {
+      node.setAttribute('aria-valuenow', String(value))
+      node.dataset.status = value === 100 ? 'done' : value === 0 ? 'pending' : 'active'
+      if (value === 37.5) {
+        node.removeAttribute('data-segmented')
+        node.replaceChildren(document.createElement('span'))
+      } else {
+        for (const part of node.querySelectorAll('[data-part]')) {
+          part.style.width = part.dataset.part === 'pending' ? (100 - value) + '%' : '0%'
+        }
+      }
+      node.firstElementChild.style.width = value + '%'
+    }, value)
+    expect(await marker(bar)).toMatchObject({ content: '""', hit: 'none', transform: /matrix\(0\.707/, right: '0px', animation: 'none' })
+    expect(await bar.evaluate(node => ['::before', '::after'].map(pseudo => getComputedStyle(node, pseudo).display === 'none')))
+      .toEqual([value === 0, value === 100])
+    expect(await bar.evaluate(node => node.firstElementChild.getBoundingClientRect().width /
+      node.getBoundingClientRect().width * 100)).toBeCloseTo(value, 1)
+    await expect(bar).toHaveCSS('overflow', 'visible')
+  }
+  await page.evaluate(() => {
+    const settings = document.createElement('div')
+    settings.className = 'dsh-timeline timeline-settings'
+    settings.innerHTML = '<section class="timeline-settings-section"><h2>进度显示</h2></section>'
+    document.body.append(settings)
+  })
+  await expect(page.locator('.timeline-settings')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
+
+test('timeline follows sidebar wallpaper, glass, reduced motion and forced colors', async ({ page }) => {
+  await mount(page, 'dark', 1440)
+  const progress = page.locator('.timeline-dock .timeline-progress')
+  const filter = () => page.locator('.timeline-dock-bar').evaluate(node => getComputedStyle(node, '::before').backdropFilter)
+  expect((await marker(progress)).animation).toBe('none')
+  expect(await filter()).toContain('blur(')
+  await configure(page, 'glass', 'off')
+  await expect.poll(filter).toBe('none')
+  await configure(page, 'motion', 'system')
+  await expect.poll(async () => (await marker(progress)).animation).toBe('prts-route-breathe')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect((await marker(progress)).animation).toBe('none')
+  const panel = page.locator('.dsh-timeline')
+  await expect(panel).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await page.locator('html').evaluate(node => {
+    node.dataset.prtsBackgroundMode = 'full'
+    node.dataset.prtsBackgroundFull = ''
+  })
+  await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await page.emulateMedia({ forcedColors: 'active' })
+  expect((await marker(progress)).content).toBe('none')
+  await expect(progress).toHaveCSS('height', '8px')
+})

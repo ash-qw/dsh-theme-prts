@@ -10,6 +10,10 @@ This file records provenance and licensing boundaries only. It does not establis
 - Source copyright, complete SIL Open Font License 1.1 texts, source hashes, and conversion details are retained in `src/assets/menu-lettering/`. These are not official Arknights fonts.
 - Only the required outlined labels are embedded at build time; no full font, font parser, external font request, or system-font dependency is included in the client. Body text and native interactions are unchanged.
 
+## Timeline branch icon
+
+The timeline dock and panel use the regular [Git Fork icon from Phosphor Icons 2.1.1](https://www.npmjs.com/package/@phosphor-icons/core/v/2.1.1), rotated with CSS. The original SVG and [MIT license](src/vendor/phosphor/LICENSE) are included in `src/vendor/phosphor/`. The client bundle also includes the license.
+
 ## Code
 
 The JavaScript, CSS, build scripts, tests, and original DSH-specific vector interface work in this package are licensed under the MIT License in `LICENSE`.

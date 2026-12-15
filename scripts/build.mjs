@@ -98,6 +98,11 @@ const engineeringRecordCss = await readFile(resolve(root, 'src/styles/engineerin
 const taskRegisterCss = (await readFile(resolve(root, 'src/styles/task-register.css'), 'utf8'))
   .replaceAll('__PRTS_TASK_STAMP__', `data:image/png;base64,${(await readFile(resolve(root, 'src/assets/task-stamp.png'))).toString('base64')}`)
 
+const svgData = async path => `data:image/svg+xml;base64,${(await readFile(resolve(root, path))).toString('base64')}`
+const timelineCss = (await readFile(resolve(root, 'src/styles/timeline.css'), 'utf8'))
+  .replace('__PRTS_TIMELINE_FORK__', await svgData('src/vendor/phosphor/git-fork.svg'))
+  .replace('__PRTS_TIMELINE_MAP__', await svgData('src/assets/topographic-map.svg'))
+
 function compactCss(source) {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -140,7 +145,7 @@ const cssBeforeWorkbench = await compileThemeCss(`${rawCssText}\n${stabilization
 const workbenchCss = await compileThemeCss(themeSettingsWorkbenchCss)
 const sessionPreviewCss = await compileThemeCss(await readFile(resolve(root, 'src/styles/session-preview.css'), 'utf8'))
 const sandSheet = await buildSandSheet()
-const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss.replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss.replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
 const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
 const workbenchCssStart = cssBeforeWorkbench.length + 1
 const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]
@@ -181,6 +186,7 @@ const markdownLicense = (await Promise.all([
   'markdown-it/LICENSE', 'entities/LICENSE', 'linkify-it/LICENSE',
   'mdurl/LICENSE', 'punycode.js/LICENSE-MIT.txt', 'uc.micro/LICENSE.txt',
 ].map(async path => path + '\n' + await readFile(resolve(root, 'node_modules', path), 'utf8')))).join('\n\n')
+const phosphorLicense = await readFile(resolve(root, 'src/vendor/phosphor/LICENSE'), 'utf8')
 const glassLicense = await readFile(resolve(root, 'src/vendor/react-bits/LICENSE.md'), 'utf8')
 const bundle = await build({
   entryPoints: [resolve(root, 'src/client/index.js')],
@@ -206,6 +212,9 @@ const host = `export { PACKAGE_ID, THEME_PLUGIN_ID, Config, inject, apply } from
 // Initialize the graph inside the factory so each host gets independent module state.
 const client = `/* React Bits GlassSurface CSS
 ${glassLicense}
+*/
+/* Phosphor Icons — Git Fork
+${phosphorLicense}
 */
 /*
 ${markdownLicense}

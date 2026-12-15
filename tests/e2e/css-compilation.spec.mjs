@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { compileThemeCss } from '../../scripts/compile-css.mjs'
 
-const names = ['prts', 'stabilization', 'refinement', 'theme-settings-workbench', 'facility-vector', 'session-preview', 'startup-sequence', 'right-sidebar', 'custom-background', 'menu-card', 'question-record', 'mission-dispatch', 'engineering-record', 'task-register', 'cursor']
+const names = ['prts', 'stabilization', 'refinement', 'theme-settings-workbench', 'facility-vector', 'session-preview', 'startup-sequence', 'right-sidebar', 'custom-background', 'menu-card', 'question-record', 'mission-dispatch', 'engineering-record', 'task-register', 'timeline', 'cursor']
 const source = (await Promise.all(names.map(name => readFile(new URL(`../../src/styles/${name}.css`, import.meta.url), 'utf8')))).join('\n')
 const compiled = await compileThemeCss(source)
 

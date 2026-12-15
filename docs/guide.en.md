@@ -18,6 +18,8 @@ By default, only the first visible reply in a turn shows an avatar. If DSH is se
 
 The optional loading animation hides incoming Baker text behind three dots until the reply finishes or is interrupted. It is off by default.
 
+**Timeline.** Click the progress bar above the composer to open or close the task tree. The double diamond marks the percentage completed. With segmented progress on, teal shows completed work, blue shows work in progress, gray dashes show pending work, and orange stripes show blocked work. Hover over a segment to see its tasks.
+
 ## Backgrounds
 
 In Conversation background, choose a mode, upload the image, and confirm. You can drop one file at a time onto its upload area. PNG, JPEG, WebP, and AVIF images up to 10 MB and 40 megapixels are supported. The server converts them to WebP within 3840 × 2160.
