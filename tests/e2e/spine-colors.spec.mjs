@@ -103,6 +103,13 @@ test('spine controls and their in-page color editor fit a narrow viewport', asyn
   for (const row of await colors.locator('[data-prts-spine-presets]').all()) {
     expect(await row.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
   }
+  const pins = page.getByRole('group', { name: '会话置顶标记' })
+  const choices = pins.getByRole('button')
+  await expect(choices).toHaveCount(4)
+  expect(await choices.evaluateAll(items => new Set(items.map(item => item.offsetTop)).size)).toBe(2)
+  expect(await pins.evaluate(node => [node, ...node.children].every(item => item.scrollWidth <= item.clientWidth + 1))).toBe(true)
+  await choices.last().scrollIntoViewIfNeeded()
+  await expect(choices.last()).toBeInViewport()
   await page.getByRole('button', { name: '当前会话卡片侧脊自定义颜色', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '当前会话卡片侧脊自定义颜色', exact: true })
   await expect(editor).toBeVisible()
@@ -121,11 +128,11 @@ test('spine controls and their in-page color editor fit a narrow viewport', asyn
   await page.screenshot({ path: '/tmp/prts-spine-v2-mobile.png' })
 })
 
-test('sidebar cards group height, spine colors and flow; reset affects both palettes only', async ({ page }) => {
+test('sidebar cards group height, spine colors, pins and flow; reset affects both palettes only', async ({ page }) => {
   await mount(page, { sessionFlow: false, cornerColor: '#abcdef', workspaceSpineColor: '#123456', workspaceSpineColorLight: '#654321', sessionSpineColor: '#ffffff', sessionSpineColorLight: '#000000', currentSessionSpineColor: '#5ccddb', currentSessionSpineColorLight: '#ccff66', spineColorLinked: true, spineColorSource: 'light' })
   await openColors(page)
   const colors = page.locator('[data-prts-spine-colors]')
-  await expect(page.locator('#prts-page-flow [data-prts-settings-group-title]')).toHaveText(['卡片高度', '卡片侧脊配色', '当前会话动效'])
+  await expect(page.locator('#prts-page-flow [data-prts-settings-group-title]')).toHaveText(['卡片高度', '卡片侧脊配色', '会话置顶标记', '当前会话动效'])
   await expect(colors.locator('[data-prts-spine-swatch]')).toHaveCount(9)
   await expect(colors.getByRole('button', { name: '恢复默认', exact: true })).toHaveCount(1)
   await expect(colors.getByRole('button', { name: '跟随主题', exact: true })).toHaveCount(0)

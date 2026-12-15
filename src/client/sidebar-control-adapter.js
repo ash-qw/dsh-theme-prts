@@ -1,5 +1,6 @@
 import { createRunningMarker, createSessionStatusSignal } from './session-status-markers.js'
 import { createSessionCardReveal } from './session-card-reveal.js'
+import { playSessionPin } from './session-pin.js'
 import { createSessionSummaryPreview, scrollSummaryTitle } from './session-summary-preview.js'
 import { ensureFacilityGraphic, ensureFacilityTextureDefs, renderFacilityGraphic } from './facility-vector.js'
 import { createSessionLifelineAnimator } from './session-lifeline.js'
@@ -359,6 +360,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   const summaryGroups = new Map()
   function clearSummaryEffects() { clearSummaryHover(); preview.stop(false); for (const entry of summaryGroups.values()) entry.dispose(); for (const stop of stopTitles.values()) stop(); stopTitles.clear(); summaryGroups.clear() }
   let owned = new Set()
+  let pinStates = new Map()
   let vectorOwners = new Set()
   const dirtyVectors = new Map()
   const vectorSizes = new WeakMap()
@@ -987,6 +989,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     sourceSummarySignature = JSON.stringify(visibleSessionSummaries(sessions, workspaces, sessionStatus))
     const root = document?.querySelector?.('[data-prts-region="sessions"] [data-slot="sidebar.workspaces"]')
     const next = new Set()
+    const nextPins = new Map()
     const nextVectorOwners = new Set()
     let activeLifelineRow
     let activeLifeline
@@ -1045,7 +1048,8 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         const spine = ensureFacilitySpine(document, row, 'session', next)
         registerVector(face, { kind: 'face', topNotch: true, sessionNotch: true, texture: 'pickup' }, next, nextVectorOwners)
         registerVector(spine, { kind: 'spine' }, next, nextVectorOwners)
-        const selected = selectionTarget ? rowSessionId(row) === selectionTarget : row.getAttribute('aria-selected') === 'true'
+        const id = rowSessionId(row)
+        const selected = selectionTarget ? id === selectionTarget : row.getAttribute('aria-selected') === 'true'
         if (selectionTarget) row.setAttribute('data-prts-selection-target', String(selected))
         else row.removeAttribute('data-prts-selection-target')
         if (!activeLifelineRow && selected) {
@@ -1066,6 +1070,15 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         markSidebarNode(trailing.time, 'data-prts-session-time', next)
         markSidebarNode(trailing.resting, 'data-prts-session-resting', next)
         markSidebarNode(trailing.pin, 'data-prts-session-pin', next)
+        // A pinned copy can coexist with the ordinary row. Only a known
+        // unpinned session becoming pinned should play the landing.
+        if (id && !nextPins.get(id)) {
+          const pinned = Boolean(trailing.pin)
+          nextPins.set(id, pinned)
+          if (pinned && pinStates.get(id) === false && trailing.pin.querySelector(':scope > svg')) {
+            playSessionPin(trailing.pin)
+          }
+        }
         if (title) setSidebarAttribute(title, 'data-prts-session-index', sessionIndex)
         trackRowMenu(row, controls.menu)
         markSidebarNode(controls.actions, 'data-prts-session-actions', next)
@@ -1097,6 +1110,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       for (const attribute of OWNED_ATTRIBUTES) node.removeAttribute?.(attribute)
     }
     syncVectorOwners(nextVectorOwners)
+    pinStates = nextPins
     owned = next
     syncSessionReveal(root)
   }
@@ -1116,6 +1130,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     vectorOwners.clear()
     dirtyVectors.clear()
     owned.clear()
+    pinStates.clear()
     summaryRoot?.remove()
     summaryRoot = undefined
     summarySignature = ''

@@ -24,7 +24,7 @@ test('all settings categories declare explicit group titles without promoting in
   assert.deepEqual([...interaction.querySelectorAll('[data-prts-settings-group-title]')].map(title => title.textContent), ['交互行为', '交互提示框颜色'])
   const cards = panel.querySelector('#prts-page-flow')
   assert.equal(panel.querySelector('#prts-tab-flow').textContent, '侧栏卡片')
-  assert.deepEqual([...cards.querySelectorAll('[data-prts-settings-group-title]')].map(title => title.textContent), ['卡片高度', '卡片侧脊配色', '当前会话动效'])
+  assert.deepEqual([...cards.querySelectorAll('[data-prts-settings-group-title]')].map(title => title.textContent), ['卡片高度', '卡片侧脊配色', '会话置顶标记', '当前会话动效'])
   assert.equal(cards.querySelectorAll('[data-prts-settings-group] [data-prts-spine-row]').length, 3)
   assert.equal(cards.querySelector('[data-prts-card-heights]').dataset.prtsSettingsGroup, 'first')
   assert.equal(interaction.querySelector('[data-prts-card-heights], [data-prts-spine-colors]'), null)

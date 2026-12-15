@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createDom } from './helpers/dom.mjs'
 import test from 'node:test'
-import { DEFAULT_PREFERENCES } from '../src/client/preferences.js'
+import { DEFAULT_PREFERENCES, SESSION_PIN_STYLES } from '../src/client/preferences.js'
 import { applyPrtsPlugin } from '../src/client/index.js'
 
 const fixture = await readFile(new URL('./fixtures/rc7-harness.html', import.meta.url), 'utf8')
@@ -407,7 +407,7 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   const document = dom.window.document
   assert.equal(document.querySelector('[data-prts-theme-settings]').tagName, 'DIALOG')
   assert.equal(document.querySelectorAll('[data-prts-preset-card]').length, 0)
-  assert.equal(document.querySelectorAll('[data-prts-settings-group]').length, 16)
+  assert.equal(document.querySelectorAll('[data-prts-settings-group]').length, 17)
   assert.ok(document.querySelector('[data-prts-settings-common]'))
   assert.equal(document.querySelector('[data-prts-settings-diagnostic]'), null)
   assert.equal(document.querySelectorAll('[data-prts-option-sample="texture"]').length, 0)
@@ -426,6 +426,16 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   assert.equal(document.querySelectorAll('[data-prts-setting-key="glass"]').length, 0)
   assert.equal(document.querySelectorAll('[data-prts-setting-switch="motion"]').length, 1)
   assert.equal(document.querySelectorAll('[data-prts-setting-switch="railDefaultHidden"]').length, 1)
+  const pins = document.querySelectorAll('[data-prts-pin-picker] button[data-prts-setting-key="sessionPinStyle"]')
+  assert.deepEqual([...pins].map(button => button.dataset.prtsSettingValue), [
+    'chixiao', 'amiya', 'skadi', 'native',
+  ])
+  for (const button of pins) {
+    const sample = button.querySelector('[data-prts-pin-sample]')
+    assert.equal(sample.dataset.prtsPinSample, button.dataset.prtsSettingValue)
+    assert.equal(sample.getAttribute('aria-hidden'), 'true')
+    assert.equal(button.getAttribute('aria-label'), button.textContent.trim())
+  }
   assert.deepEqual(
     [...document.querySelector('select[data-prts-session-effect]').options].map(option => [option.value, option.textContent]),
     [['off', '关闭'], ['flow', '会话流线'], ['electric', '电弧脉冲'], ['resonance', '声振粒子']],
@@ -683,6 +693,10 @@ test('workbench uses inline reset confirmation and exposes persistence recovery'
   railHiddenOn.click()
   assert.deepEqual(calls.updates, [['motion', 'reduced'], ['railDefaultHidden', true]])
   assert.equal(panel.hasAttribute('open'), true)
+  for (const style of Object.keys(SESSION_PIN_STYLES)) {
+    document.querySelector(`[data-prts-pin-sample="${style}"]`).click()
+    assert.deepEqual(calls.updates.at(-1), ['sessionPinStyle', style])
+  }
   const sessionEffect = document.querySelector('[data-prts-session-effect]')
   assert.equal(sessionEffect.value, 'off')
   sessionEffect.value = 'electric'

@@ -11,6 +11,7 @@ import { compileThemeCss } from './compile-css.mjs'
 import { applyMenuLettering } from './menu-lettering.mjs'
 import { createExactEmblemMask, createRhodesHeroMask } from './png-alpha.mjs'
 import { PARTICLE_DENSITY_PROFILES, findOrthogonalLayout } from '../src/client/particle-field-adapter.js'
+import { SESSION_PIN_STYLES } from '../src/client/preferences.js'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const lib = resolve(root, 'lib')
 const packageJson = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
@@ -51,7 +52,7 @@ function encodeBinaryAlphaMask(alpha, threshold = 40) {
   return Buffer.from(bytes).toString('base64')
 }
 
-const [rawCssText, stabilizationCss, refinementCss, themeSettingsWorkbenchCss, facilityVectorCss, startupSequenceCss, rightSidebarCss, backgroundCss, rawMenuCardCss, questionRecordCss, emblem, prtsEmblemBytes, factionEmblemBytes] = await Promise.all([
+const [rawCssText, stabilizationCss, rawRefinementCss, themeSettingsWorkbenchCss, facilityVectorCss, startupSequenceCss, rightSidebarCss, backgroundCss, rawMenuCardCss, questionRecordCss, emblem, prtsEmblemBytes, factionEmblemBytes] = await Promise.all([
   readFile(resolve(root, 'src/styles/prts.css'), 'utf8'),
   readFile(resolve(root, 'src/styles/stabilization.css'), 'utf8'),
   readFile(resolve(root, 'src/styles/refinement.css'), 'utf8'),
@@ -68,6 +69,29 @@ const [rawCssText, stabilizationCss, refinementCss, themeSettingsWorkbenchCss, f
     readFile(resolve(root, 'src/assets/faction-emblems', file)),
   )),
 ])
+
+async function pinImage(svg) {
+  const art = await sharp(Buffer.from(svg), { density: 144 })
+    .resize(160).webp({ lossless: true }).toBuffer()
+  return `data:image/webp;base64,${art.toString('base64')}`
+}
+
+const readPin = name => readFile(resolve(root, 'src/assets/session-pins', name + '.svg'), 'utf8')
+const illustratedPins = Object.keys(SESSION_PIN_STYLES).filter(name => name !== 'native')
+const pinRules = await Promise.all(illustratedPins.map(async name => {
+  const image = await pinImage(await readPin(name))
+  return `&[data-prts-session-pin-style="${name}"] [data-prts-session-pin]:has(> svg),
+    & [data-prts-pin-sample="${name}"] {
+      --prts-pin-art: url("${image}");
+    }`
+}))
+// Only the cast shadow changes with the palette. Keep the contact crease dark in both.
+const contact = await readPin('contact')
+const refinementCss = rawRefinementCss
+  .replace('/* __PRTS_PIN_RULES__ */', pinRules.join('\n'))
+  .replace('__PRTS_CONTACT_DARK__', await pinImage(contact.replaceAll('currentColor', '#5e686f')))
+  .replace('__PRTS_CONTACT_LIGHT__', await pinImage(contact.replaceAll('currentColor', '#020409')))
+
 const menuCardCss = applyMenuLettering(rawMenuCardCss)
 const missionDispatchCss = await readFile(resolve(root, 'src/styles/mission-dispatch.css'), 'utf8')
 const engineeringRecordCss = await readFile(resolve(root, 'src/styles/engineering-record.css'), 'utf8')

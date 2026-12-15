@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 144">
+  <defs>
+    <path id="sword" d="M-19-7 18-9 25-11 42-11 49-10 64-18V-22L55-24V-32H84V-23H75V-18Q87-16 90-7L96-6 100-5H126L130-7H135L139-10 152 0 139 10 135 7H130L126 5H100L96 6 90 7Q87 16 75 18V23H84V32H55V24L64 22V18L49 10 42 11 25 11 18 9-19 7Z"/>
+    <!-- The visible midsection meets the angled lip of the shared contact mark. -->
+    <clipPath id="crease"><path d="M0 0H160V144H58L51 128 25 123H0Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#crease)">
+    <g transform="translate(40 128) rotate(-51)" stroke-linejoin="round">
+      <use xlink:href="#sword" stroke="#080c16" stroke-width="8"/>
+      <use xlink:href="#sword" fill="#101522" stroke="#edf6ff" stroke-width="3.5"/>
+      <path fill="#344d72" d="M-18-5 26-9 45-9 51-7 43 6-18 2Z"/>
+      <path fill="#aaccdf" d="M-18 4 21 5 43 9 25 9-18 5Z"/>
+      <path fill="#ff365d" d="M8 0 22-6V6Z"/>
+      <path fill="#deedff" d="M26-6H36V-3H30L36 2V6H25V3H31L26-1ZM39-6H43V-1L46-6H51L46 0 51 6H46L43 1V6H39Z"/>
+      <circle cx="70" cy="0" r="17" fill="#263c5e"/>
+      <path fill="#dca674" d="M53 0 67-12 62 0 67 12ZM65 0 75-10 72 0 75 10ZM75-30H82V-25H75ZM75 25H82V30H75Z"/>
+      <path fill="#2b9ada" d="M74 0 83-7 88 0 83 7Z"/>
+      <path fill="#536e97" d="M94-4H99V4H94ZM102-3H126L121 0H102ZM130-5H134V5H130Z"/>
+      <path fill="#efb77e" d="M136 0 139-7 149 0 139 7Z"/>
+    </g>
+  </g>
+</svg>

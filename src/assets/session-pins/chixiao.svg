@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 144">
+  <defs>
+    <path id="outline" d="M-18-7 51-11Q57-11 54-21H75V-15Q68-13 74-5L80-12 87-5 95-3 97-10H127L134-13 146-11 149-2 148 5 137 6 130 13 125 14Q114 6 101 14L97 9H89Q91 2 81 8L75 25 55 11-18 7Z"/>
+    <!-- Align the visible section with the same card crease as Skadi. -->
+    <clipPath id="crease"><path d="M0 0H160V144H58L51 128 25 123H0Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#crease)">
+    <g transform="translate(40 128) rotate(-51)" stroke-linejoin="round">
+      <use xlink:href="#outline" stroke="#090b11" stroke-width="8"/>
+      <use xlink:href="#outline" fill="#10121a" stroke="#f8fbfb" stroke-width="3.5"/>
+      <path fill="#f6f8fc" d="M-18-6 54-10 57-6-18-3Z"/>
+      <path fill="#fa3839" d="M-18-1 54-6 61 0 53 9-18 5Z"/>
+      <path fill="#9c1225" d="M-4 5 47 1 54-3 52 5 37 7Z"/>
+      <path fill="#656975" d="M58-18H71L66-12H58ZM60 10 68-4 77 0 72 19ZM78-1 81-7 94 1 86 0Z"/>
+      <path fill="#b6c1d3" d="M99-7H119L115-4H99ZM133-8H144L145-3H136Z"/>
+      <path fill="#ffc354" d="M122-9 128-9 136 3 128 12 121 8Z"/>
+      <circle cx="104" cy="4" r="2.8" fill="#dce4ee"/>
+    </g>
+  </g>
+</svg>

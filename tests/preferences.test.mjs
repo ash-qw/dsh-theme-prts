@@ -45,6 +45,20 @@ test('keeps the conversation theme switch independent from visual presets', () =
   assert.equal(api.resetPreferenceGroup(deckChat, 'conversation').conversationStyle, 'native')
 })
 
+test('preserves every available session pin and falls back to Chi Xiao for retired designs', () => {
+  const data = new Map()
+  const storage = { setItem: (key, value) => data.set(key, value), getItem: key => data.get(key) }
+  for (const sessionPinStyle of Object.keys(api.SESSION_PIN_STYLES)) {
+    const saved = api.savePreferences(storage, { version: 12, sessionPinStyle })
+    assert.equal(saved.sessionPinStyle, sessionPinStyle)
+    assert.equal(api.loadPreferences(storage).sessionPinStyle, sessionPinStyle)
+    assert.equal(api.resetPreferenceGroup(saved, 'navigation').sessionPinStyle, 'chixiao')
+  }
+  for (const sessionPinStyle of ['shuriken', 'quarrel', 'harpoon', 'nearl', 'theresa', 'mon3tr', 'unknown']) {
+    assert.equal(api.normalizePreferences({ version: 12, sessionPinStyle }).sessionPinStyle, 'chixiao')
+  }
+})
+
 test('loads and migrates a complete version-one payload without losing independent choices', () => {
   const legacy = {
     version: 1,
@@ -114,7 +128,7 @@ test('loads and migrates a complete version-one payload without losing independe
     railDefaultHidden: false,
     sessionFlow: true,
     sessionFlowStyle: 'resonance',
-    sessionPinStyle: 'native',
+    sessionPinStyle: 'chixiao',
     sessionGlow: true,
     sessionFlowPalette: 'triad',
     sessionSandPalette: 'royal',

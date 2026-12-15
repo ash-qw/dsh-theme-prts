@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 144">
+  <defs>
+    <path id="sword" d="M-18-5 51-6 57-11 55-20 63-16 74-33 72-18 88-30 80-15 91-14 89-7 105-7 110-9 115-6 129-6 138-11 149-4 151 2 144 8 134 7 129 5 113 7 104 5 90 7 84 14 71 24 61 16 65 12 57 11 51 6-18 5Z"/>
+    <clipPath id="crease"><path d="M0 0H160V144H58L51 128 25 123H0Z"/></clipPath>
+  </defs>
+  <!-- The dimmer tail passes behind the blade. The bright curl crosses in front. -->
+  <path fill="#418ed2" opacity=".76" d="M38 101C37 110 47 108 57 113 63 117 69 114 71 111 68 125 30 116 38 101Z"/>
+  <g clip-path="url(#crease)">
+    <g transform="translate(40 128) rotate(-51)" stroke-linejoin="round">
+      <use xlink:href="#sword" stroke="#080d1c" stroke-width="8"/>
+      <use xlink:href="#sword" fill="#101328" stroke="#e5f6ff" stroke-width="3.5"/>
+      <path fill="#f0ffff" d="M-18-4 49-5 60-1-18 1Z"/>
+      <path fill="#4dc8f5" d="M-18 1 53-1 59 5-18 4Z"/>
+      <path fill="#e74379" d="M29 5 60 2 69 9Z"/>
+      <path fill="#586b98" d="M53-6 62-13 70-24 68-10 58-4 68-2 58 0ZM61 6 70 8 81 14 70 20 72 14Z"/>
+      <circle cx="68" cy="-8" r="4.5" stroke="#a6d6ff" stroke-width="3.3" fill="#131830"/>
+      <path fill="#ff4686" d="M80-11 83-3 93 0 83 4 80 12 77 4 68 0 77-3Z"/>
+      <path fill="#526591" d="M94-4H107L102 0H94ZM106 2 112-5 118-3H124L114 3Z"/>
+      <path fill="#758bb9" d="M130-3 139-8 147-2 138-1 143 4Z"/>
+    </g>
+  </g>
+  <path fill="#399ada" opacity=".9" d="M54 119C73 122 78 109 63 101 54 96 51 93 52 86 52 91 55 92 57 93 52 86 56 80 50 72 51 80 44 85 46 94L42 89C44 105 84 111 54 119Z"/>
+  <path fill="#84f1ee" d="M56 119C73 118 74 109 61 102 51 96 47 90 50 82 42 94 53 99 60 104 72 111 69 117 56 119Z"/>
+</svg>

@@ -984,16 +984,6 @@ html[data-dsh-prts] [data-prts-facility-face] {
   position: absolute;
   z-index: -1;
   inset: 0 0 0 5px;
-  border: 1px solid var(--prts-line);
-  background: var(--prts-panel-raised);
-  clip-path: polygon(
-    3px 0,
-    calc(50% - 25px) 0, calc(50% - 20px) 3.333px, calc(50% + 20px) 3.333px, calc(50% + 25px) 0,
-    calc(100% - 3px) 0, 100% 3px,
-    100% calc(50% - 5px), calc(100% - .824px) calc(50% - 3px), calc(100% - .824px) calc(50% + 3px), 100% calc(50% + 5px),
-    100% calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px),
-    0 calc(50% + 5px), .824px calc(50% + 3px), .824px calc(50% - 3px), 0 calc(50% - 5px), 0 3px
-  );
   transform: translate3d(var(--prts-row-shift), 0, 0);
   transition: transform 220ms var(--prts-ease-spring), border-color 160ms ease, background-color 160ms ease;
   pointer-events: none;
@@ -1937,6 +1927,7 @@ html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [d
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html[data-dsh-prts] [data-prts-session-row] > :is([data-prts-row-title], [data-prts-session-time], [data-prts-session-resting], [data-prts-session-pin]),
   html[data-dsh-prts] [data-prts-shell] *,
   html[data-dsh-prts] :is(
     [data-prts-shell],

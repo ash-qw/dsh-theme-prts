@@ -1,5 +1,6 @@
 import { colorEditorMarkup, renderColorEditor } from './color-editor.js'
 import { sessionStatusSignalMarkup } from './session-status-markers.js'
+import { playSessionPin } from './session-pin.js'
 import { cardHeightMarkup, mountCardHeights } from './card-heights.js'
 import { mountPageControls } from './page-controls.js'
 import { spineColorMarkup, renderSpineColors, spineCustomColorKey } from './spine-colors.js'
@@ -7,7 +8,7 @@ import { themeTransferMarkup, mountThemeTransfer } from './theme-transfer-panel.
 import { backgroundMarkup, mountBackgroundSettings } from './custom-background.js'
 import { avatarMarkup, mountAvatarSettings } from './custom-avatar.js'
 import { customEmblemMarkup, mountCustomEmblemEditor } from './custom-emblem.js'
-import { SAND_PALETTES, DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
+import { SAND_PALETTES, DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_PIN_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
 
 const SETTINGS_FOCUSABLE = [
   'button:not([disabled])',
@@ -91,6 +92,19 @@ function particleMarkup() {
   return PARTICLE_OPTIONS.map(([value, label, count]) => `<button type="button" role="radio" data-prts-setting-key="particleDetail" data-prts-setting-value="${value}">
     <i data-prts-particle-detail-preview aria-hidden="true">${Array.from({ length: count }, () => '<b></b>').join('')}</i><span>${label}</span>
   </button>`).join('')
+}
+
+function sessionPinMarkup() {
+  const nativePin = '<svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor"><path d="M5 1h6l-1 5 3 3H9v6H7V9H3l3-3z"/></svg>'
+  return `<section data-prts-settings-group>
+    <h3 id="prts-pin-heading" data-prts-settings-group-title>会话置顶标记</h3>
+    <div data-prts-pin-picker role="group" aria-labelledby="prts-pin-heading">
+      ${Object.entries(SESSION_PIN_STYLES).map(([value, label]) => `<button type="button" data-prts-setting-key="sessionPinStyle" data-prts-setting-value="${value}" aria-label="${label}" aria-pressed="false">
+        <span data-prts-pin-sample="${value}" aria-hidden="true">${value === 'native' ? nativePin : ''}</span>
+        <span data-prts-pin-label>${label.split(' · ').map(part => `<span>${part}</span>`).join('<i> · </i>')}</span>
+      </button>`).join('')}
+    </div>
+  </section>`
 }
 
 function sessionFlowPreviewMarkup() {
@@ -283,6 +297,7 @@ export function themeSettingsMarkup() {
           <section data-prts-settings-common data-prts-settings-section="flow" role="tabpanel" id="prts-page-flow" aria-labelledby="prts-tab-flow" tabindex="0" hidden>
             ${cardHeightMarkup()}
             ${spineColorMarkup()}
+            ${sessionPinMarkup()}
             <div data-prts-settings-common-grid data-prts-settings-group><h3 data-prts-settings-group-title>当前会话动效</h3>
               <label data-prts-setting-row="sessionEffect">
                 <span><strong>动效样式</strong></span>
@@ -827,6 +842,10 @@ export function createThemeSettingsOverlay({
     }
     if (target.hasAttribute('data-prts-setting-key')) {
       const raw = target.dataset.prtsSettingValue
+      if (target.dataset.prtsSettingKey === 'sessionPinStyle') {
+        playSessionPin(target.querySelector('[data-prts-pin-sample]'))
+        if (currentPreferences.sessionPinStyle === raw) return
+      }
       if (target.dataset.prtsSettingKey === 'sessionFlowPalette') {
         sessionFlowColorDirty.clear()
         sessionFlowColorDrafts = {}

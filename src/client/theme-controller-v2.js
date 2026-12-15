@@ -19,6 +19,7 @@ const ROOT_ATTRIBUTES = [
   'data-prts-particle-pattern',
   'data-prts-session-flow',
   'data-prts-session-flow-style',
+  'data-prts-session-pin-style',
   'data-prts-session-glow',
   'data-prts-session-flow-palette',
   'data-prts-session-flow-speed',
@@ -830,6 +831,7 @@ export function createThemeController({ document, window, cssText = '', workbenc
       setDataset('prtsParticlePattern', 'orthogonal')
       setDataset('prtsSessionFlow', preferences.sessionFlow ? 'on' : 'off')
       setDataset('prtsSessionFlowStyle', preferences.sessionFlowStyle)
+      setDataset('prtsSessionPinStyle', preferences.sessionPinStyle)
       setDataset('prtsSessionGlow', preferences.sessionGlow ? 'on' : 'off')
       setDataset('prtsSessionFlowPalette', preferences.sessionFlowPalette)
       applySandColors(root, preferences)

@@ -22,6 +22,9 @@ The following packaged material is expressly excluded from the MIT License:
 
 - `src/assets/faction-emblems/*.png` — unmodified transparent faction marks obtained from Hypergryph's public Arknights official page (`https://ak.hypergryph.com/`) for Rhodes Island, Lungmen, Penguin Logistics, Rhine Lab, and Reunion. Public accessibility of the source files does not itself grant reuse or redistribution rights;
 - `src/assets/rhodes-dsh.svg` — a derivative redraw based on the recognizable Rhodes Island emblem and used by the P.R.T.S. top bar;
+- `src/assets/session-pins/*.svg` contains simplified illustrations for pinned sessions. The reference images are not bundled.
+  - Chi Xiao uses the [modern design sheet](https://arknights.wiki.gg/wiki/File:Chi_Xiao_full_size.jpg) for its silhouette and [Ch’en’s Elite 2 artwork](https://prts.wiki/w/陈) for its red accent. The Amiya marker draws on both poses of Guard Amiya’s [“于万千宇宙之中” outfit](https://prts.wiki/w/时装回廊/忒斯特收藏#于万千宇宙之中), illustrated by 三目YYB.
+  - The Skadi marker’s silhouette and colors draw on [Skadi’s artwork](https://prts.wiki/w/斯卡蒂).
 - `src/assets/prts-original-avatar.png` — the original 180×180 P.R.T.S. avatar obtained from the referenced Arknights Wiki page at `https://arknights.wiki.gg/wiki/File:PRTS.png`. The wiki page's fair-use designation is specific to that page and does not grant this package or its users permission to reuse or redistribute the image;
 - `src/assets/task-stamp.png` — the unmodified 39×39 blue mission-stamp asset indexed at `https://prts.wiki/w/文件:任务_印章.png` and retrieved from `https://media.prts.wiki/1/1f/任务_印章.png` on 2026-11-25. Used only as the task-register heading decoration; the game's reward-stamp semantics are not added to DSH;
 - franchise-identifying labels and UI motifs used to create the fan-theme presentation.
