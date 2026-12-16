@@ -1,4 +1,14 @@
 import { createPreviewContentCache } from './preview-markdown.js'
+
+// Computer use presents a question through a dedicated, host-owned card.
+export function previewInteractionKind(pending) {
+  if (pending?.kind !== 'question' || pending.questions?.length !== 1) return pending?.kind
+  const [item] = pending.questions
+  if (item.intent?.kind === 'approval') return 'permission'
+  if (item.id === 'cua-first-use' && item.detail && !item.intent) return 'notice'
+  return 'question'
+}
+
 export function canAnswerPreview(pending) {
   if (pending?.kind === 'approval') return pending.answerable === true && typeof pending.answer === 'function'
   const question = pending?.questions?.[0]
@@ -17,6 +27,20 @@ export function pendingQuestionPreview(pending) {
     return [question, options].filter(Boolean).join('：')
   }).join('；')
   return text ? text.slice(0, 240) : '有待回答的问题，请打开会话查看'
+}
+
+function pendingPreviewText(pending, kind) {
+  if (kind === 'approval') {
+    const reason = pending.displayReason?.['zh-CN'] || pending.displayReason?.zh || pending.reason || pending.displayReason?.en
+    return [pending.toolName, reason || '请进入会话查看操作详情'].filter(Boolean).join('：')
+  }
+  if (kind === 'notice') return '自动电脑操作'
+  const first = pending.questions?.[0]
+  if (kind === 'permission') {
+    const prompt = first.intent.display?.question
+    return [first.intent.subject?.name, prompt?.['zh-CN'] || prompt?.zh || first.question].filter(Boolean).join('：')
+  }
+  return first?.question || pendingQuestionPreview(pending)
 }
 
 // Read the host's assembled Chat view rather than interpreting raw stream events.
@@ -159,6 +183,34 @@ export function createPreviewReplySelector() {
   }
 }
 
+// Deadlines update on the card, independently of the session status. Keep
+// the ticking text outside the live heading and leave focused controls intact.
+function observePreviewQuestion(pending, label, validate) {
+  let timer
+  const update = () => {
+    const snapshot = pending.getSnapshot?.()
+    const ms = snapshot?.autoReject?.remainingMs
+    if (snapshot?.closed || !Number.isFinite(ms)) {
+      timer?.remove()
+      timer = undefined
+    } else {
+      if (!timer) {
+        timer = label.ownerDocument.createElement('small')
+        timer.setAttribute('role', 'timer')
+        label.after(timer)
+      }
+      timer.textContent = Math.max(0, Math.ceil(ms / 1000)) + ' 秒后超时'
+    }
+    validate()
+  }
+  const unsubscribe = pending.subscribe?.(update)
+  update()
+  return () => {
+    unsubscribe?.()
+    timer?.remove()
+  }
+}
+
 function previewStatusFields(status) {
   const pending = status?.pendingInteraction
   return [status?.running, status?.completionUnread, status?.completionFailed, pending, pending?.answer,
@@ -218,6 +270,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     window.cancelAnimationFrame(old.refresh)
     old.unsubscribe?.()
     old.unsubscribeStatus?.()
+    old.unsubscribeQuestion?.()
     if (keepWarm && old.reference && old.source) {
       releaseWarm(old.id)
       const entry = { reference: old.reference, source: old.source, contentCache: old.contentCache }
@@ -467,6 +520,12 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     actions.setAttribute('data-prts-preview-actions', '')
     panel.append(actions)
     const pendingNow = () => getSessionStatus?.()?.getSnapshot().get(id)?.pendingInteraction
+    const watchQuestion = pending => {
+      if (current.watchedQuestion === pending) return
+      current.unsubscribeQuestion?.()
+      current.watchedQuestion = pending
+      current.unsubscribeQuestion = pending && observePreviewQuestion(pending, label, () => current.validate?.())
+    }
     const button = (text, action) => {
       const el = panel.ownerDocument.createElement('button')
       el.type = 'button'
@@ -562,17 +621,24 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       const onKey = event => { if (event.key === 'Escape') { event.preventDefault(); stop() } }
       panel.addEventListener('keydown', onKey)
       const onEnter = () => pending.holdFocus?.()
+      const holdDeadline = () => {
+        const snapshot = pending.getSnapshot?.()
+        if (!busy && snapshot?.autoReject && !snapshot.closed && pendingNow() === pending) snapshot.autoReject.hold()
+      }
       const onOutside = event => { if (!panel.contains(event.target) && !anchor?.contains(event.target)) stop() }
       panel.addEventListener('pointerenter', onEnter)
+      const holdEvents = approval ? [] : ['mousemove', 'focusin', 'keydown']
+      for (const type of holdEvents) panel.addEventListener(type, holdDeadline)
       panel.ownerDocument.addEventListener('pointerdown', onOutside)
       current.cleanupEditor = () => {
         pending.releaseFocus?.()
         panel.removeEventListener('keydown', onKey)
         panel.removeEventListener('pointerenter', onEnter)
+        for (const type of holdEvents) panel.removeEventListener(type, holdDeadline)
         panel.ownerDocument.removeEventListener('pointerdown', onOutside)
       }
       current.validate = () => {
-        if (!busy && (pendingNow() !== pending || (approval && !pending.answerable))) {
+        if (!busy && (pendingNow() !== pending || pending.getSnapshot?.().closed || (approval && !pending.answerable))) {
           message.textContent = '问题已更新或结束，请进入会话查看。'
           submit.disabled = true
           for (const el of choices.children) el.disabled = true
@@ -701,11 +767,18 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     let previousOutputPhase
     const render = (fromChatUpdate = false) => {
       if (active !== current) return
-      if (current.editor) { current.validate?.(); if (pendingNow() === current.editingPending) renderApprovalDetails(current.editingPending); return }
+      if (current.editor) {
+        current.validate()
+        if (pendingNow() === current.editingPending) renderApprovalDetails(current.editingPending)
+        else watchQuestion(undefined)
+        return
+      }
       const status = getSessionStatus?.()?.getSnapshot().get(id)
       const pending = status?.pendingInteraction === current.answeredPending
         ? undefined : status?.pendingInteraction
       const approval = pending?.kind === 'approval'
+      const kind = previewInteractionKind(pending)
+      const nativeCard = kind === 'permission' || kind === 'notice'
       const question = approval || pending?.kind === 'question' || pending?.kind === 'plan-review'
       const failedUnread = status?.completionUnread === true && status.completionFailed === true
       const summaryState = current.group?.getAttribute('data-prts-session-summary-group')
@@ -713,7 +786,11 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         : status?.running || (current.answeredPending && status?.pendingInteraction === current.answeredPending) ? 'ongoing'
         : status?.completionUnread ? failedUnread ? 'error' : 'done'
         : status?.running === false ? 'done' : summaryState || ''
-      if (current.state && current.state !== state && !follows(current.state)) return
+      if (current.state && current.state !== state && !follows(current.state)) {
+        watchQuestion(undefined)
+        return
+      }
+      watchQuestion(pending?.kind === 'question' ? pending : undefined)
 
       const snapshot = source?.getSnapshot()
       const running = state === 'ongoing'
@@ -731,6 +808,8 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       panel.toggleAttribute('data-prts-preview-approval', approval)
       panel.setAttribute('data-prts-preview-state', state)
       let statusLabel = approval ? '等待审批 · 仅本次授权'
+        : kind === 'permission' ? '等待审批 · 请进入会话处理'
+        : kind === 'notice' ? '首次使用说明 · 请进入会话查看'
         : question ? '等待你的选择'
         : outputPhase === 'text' ? '运行中 · 正在输出'
         : outputPhase === 'reasoning' ? '运行中 · 正在思考'
@@ -748,8 +827,9 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         if (!actions.contains(closeSticky)) actions.replaceChildren(closeSticky)
       } else actions.replaceChildren()
       const first = question ? pending.questions?.[0] : undefined
-      const labels = (first?.options ?? []).slice(0, 3).map(option => option.label)
-      const remaining = Math.max(0, (first?.options?.length ?? 0) - 3)
+      const options = nativeCard ? [] : first?.options ?? []
+      const labels = options.slice(0, 3).map(option => option.label)
+      const remaining = Math.max(0, options.length - 3)
       if (remaining) labels.push('另有 ' + remaining + ' 个选项')
       if ((pending?.questions?.length ?? 0) > 1) labels.push('共 ' + pending.questions.length + ' 个问题')
       const signature = JSON.stringify(labels)
@@ -834,9 +914,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       const excerpt = latestAssistantReply(snapshot)
       panel.toggleAttribute('data-prts-preview-empty', !question && !excerpt)
       const text = question
-        ? approval
-          ? [pending.toolName, pending.displayReason?.['zh-CN'] || pending.displayReason?.zh || pending.reason || pending.displayReason?.en || '请进入会话查看操作详情'].filter(Boolean).join('：')
-          : first?.question || pendingQuestionPreview(pending)
+        ? pendingPreviewText(pending, kind)
         : source ? excerpt || '暂无正文回复，可进入会话查看执行记录。' : '正在读取…'
       if (previousText !== text || previousQuestion !== question) {
         const extendsReply = previousQuestion === question && previousText && text.startsWith(previousText)

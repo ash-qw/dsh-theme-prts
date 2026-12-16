@@ -1,7 +1,7 @@
 import { createRunningMarker, createSessionStatusSignal } from './session-status-markers.js'
 import { createSessionCardReveal } from './session-card-reveal.js'
 import { playSessionPin } from './session-pin.js'
-import { createSessionSummaryPreview, scrollSummaryTitle } from './session-summary-preview.js'
+import { createSessionSummaryPreview, previewInteractionKind, scrollSummaryTitle } from './session-summary-preview.js'
 import { ensureFacilityGraphic, ensureFacilityTextureDefs, renderFacilityGraphic } from './facility-vector.js'
 import { createSessionLifelineAnimator } from './session-lifeline.js'
 
@@ -47,6 +47,8 @@ const SUMMARY_LABELS = Object.freeze({
 })
 const PENDING_LABELS = Object.freeze({
   approval: '待授权',
+  permission: '待授权',
+  notice: '待查看',
   'plan-review': '待审阅',
   question: '待回答',
 })
@@ -96,7 +98,7 @@ function visibleSessionSummaries(sessions, workspaces, sessionStatus) {
     if (!summary || summary.blank || summary.origin === 'subagent' || archived.has(id)) return []
     const status = statuses?.get?.(id)
     const title = summary.displayTitle || id
-    const pendingLabel = PENDING_LABELS[status?.pendingInteraction?.kind]
+    const pendingLabel = PENDING_LABELS[previewInteractionKind(status?.pendingInteraction)]
     const runningSubagent = list.projectionsBySession?.[id]?.values?.subagentCatalog?.some(child =>
       (statuses?.get?.(child.id)?.running ?? list.byId[child.id]?.running) === true)
     const running = status?.running ?? summary.running

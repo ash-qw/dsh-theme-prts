@@ -45,8 +45,10 @@ Under Accessibility → Session previews, enable the states you want to see. Hov
 | State | What you can do |
 | --- | --- |
 | Running | Check whether the model is thinking or writing, view tool progress, and read completed replies. The default is the latest five |
-| Pending | Review questions or approval requests and submit a choice |
+| Pending | Review questions or approval requests. You can respond directly when the preview has a submit button |
 | Completed | Read the final reply for this turn |
+
+DSH `0.3.0-rc.3` sets a time limit on some requests. The preview shows how many seconds remain. For the Computer Use introduction and permission requests, open the session to review the details and respond. Hovering over these read-only previews leaves the countdown running.
 
 You can choose whether the preview follows a session when it finishes running or you resolve a request. By default, double-click the preview body or blank space to open that session. A count appears only when at least one session has that status.
 

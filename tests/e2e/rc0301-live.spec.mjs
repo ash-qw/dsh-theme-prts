@@ -1,5 +1,6 @@
 import { test, expect, request } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { supportedDshVersions } from '../helpers/dsh-versions.mjs'
 
 const state = process.env.PRTS_RC030_STATE
 const origin = process.env.PRTS_LIVE_URL || 'http://127.0.0.1:3080'
@@ -41,7 +42,7 @@ test('0.3.0 RC serves the installed theme, its two settings entries and authenti
   await page.goto(origin)
   const source = await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8')
   expect((await (await bundle).text()).includes(source.trimEnd())).toBe(true)
-  expect(['0.3.0-rc.1', '0.3.0-rc.2']).toContain(await page.evaluate(() => window.__DSH_BOOT__?.release?.version))
+  expect(supportedDshVersions).toContain(await page.evaluate(() => window.__DSH_BOOT__?.release?.version))
   const { shell, toggle } = await openThemeSettings(page)
   await expect(toggle).toBeEnabled()
   await page.keyboard.press('Escape')

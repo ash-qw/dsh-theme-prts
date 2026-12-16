@@ -15,7 +15,9 @@ function closestWithClassSuffix(node, suffix) {
 
 function isPendingInteractionAction(button) {
   if (!button || button.tagName !== 'BUTTON') return false
-  if (button.closest('[data-approval-key]')) return true
+  // Computer Use swaps its two native actions on macOS and can omit settings.
+  if (button.closest('[data-cua-first-use]')) return hasClassSuffix(button.parentElement, '_actionRow')
+  if (button.closest('[data-approval-key]')) return !button.closest('[data-approval-scroll]')
   if (button.closest('[data-question-key]')) {
     return hasClassSuffix(button, '_waitButton') || Boolean(closestWithClassSuffix(button, '_footerActions'))
   }
@@ -51,7 +53,11 @@ function classify(button) {
   if (hasClassSuffix(button, '_inspectButton')) return 'inspect'
 
   const approval = button.closest('[data-approval-key]')
-  if (approval) return hasClassSuffix(button, '_reject') ? 'danger' : 'cta'
+  if (approval) {
+    // Risk information sits in the scrollable details, outside the decision row.
+    if (button.closest('[data-approval-scroll]')) return null
+    return hasClassSuffix(button, '_reject') ? 'danger' : 'cta'
+  }
   if (hasClassSuffix(button, '_modalAction') || button.closest('[role="dialog"]')) return 'cta'
 
   const userRow = closestWithClassSuffix(button, '_userRow')
@@ -65,7 +71,7 @@ export function createConversationControlAdapter({ document, window, root }) {
     document, window, root, classify,
     attribute: CONVERSATION_CONTROL_ATTRIBUTE,
     attributeFilter: [
-      'class', 'data-approval-key', 'data-turn-process', 'data-compaction-seq', 'data-compaction-disclosure',
+      'class', 'data-approval-key', 'data-approval-scroll', 'data-turn-process', 'data-compaction-seq', 'data-compaction-disclosure',
       'data-submission-echo', 'data-pending-steering', 'data-chat-flow-kind', 'data-message-role',
       'role', 'data-tool', 'data-turn-trigger', 'data-changed-files', 'data-presented-file',
       'data-produced-files-row', 'data-composer-quote', 'data-quote-preview', 'data-quote-popover',

@@ -152,6 +152,33 @@ test('removed back-to-bottom finishes tap contraction then fades in place',async
   expect(result.samples.at(-1).alpha).toBe(0)
 })
 
+async function expectPendingActionRemoval(button) {
+  await button.hover()
+  await expect(button).toHaveAttribute('data-prts-corner-target', '')
+  await expect(button.page().locator('[data-prts-body-target-frame]')).toHaveCSS('opacity', '1')
+  const result = await button.evaluate(async button => {
+    const frame = document.querySelector('[data-prts-body-target-frame]')
+    const initial = frame.firstElementChild.style.transform
+    for (const type of ['pointerdown', 'pointerup']) {
+      button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' }))
+    }
+    button.click()
+    const samples = []
+    for (let i = 0; i < 35; i++) {
+      await new Promise(requestAnimationFrame)
+      samples.push({
+        pressed: frame.hasAttribute('data-pressed'),
+        alpha: Number(frame.style.opacity),
+        position: frame.firstElementChild.style.transform,
+      })
+    }
+    return { initial, samples, removed: !button.isConnected }
+  })
+  expect(result.removed).toBe(true)
+  expect(result.samples.some(s => s.pressed && s.alpha === 1 && s.position !== result.initial)).toBe(true)
+  expect(result.samples.at(-1).alpha).toBe(0)
+}
+
 for (const kind of ['question', 'plan-review', 'approval']) {
   test(`${kind} action contracts after removal; choice rows stay native`,async({page})=>{
     await start(page)
@@ -166,16 +193,45 @@ for (const kind of ['question', 'plan-review', 'approval']) {
       await page.locator('#pending-wait').hover()
       await expect(page.locator('#pending-wait')).toHaveAttribute('data-prts-corner-target','')
     }
-    const b=page.locator('#pending-submit');await b.hover();await page.waitForTimeout(300)
-    const result=await b.evaluate(async b=>{
-      const f=document.querySelector('[data-prts-body-target-frame]'),initial=f.firstElementChild.style.transform
-      b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));b.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'mouse'}));b.click()
-      const samples=[];for(let i=0;i<35;i++){await new Promise(requestAnimationFrame);samples.push({pressed:f.hasAttribute('data-pressed'),alpha:Number(f.style.opacity),position:f.firstElementChild.style.transform})}
-      return {initial,samples,removed:!b.isConnected}
-    })
-    expect(result.removed).toBe(true)
-    expect(result.samples.some(s=>s.pressed && s.alpha===1 && s.position!==result.initial)).toBe(true)
-    expect(result.samples.at(-1).alpha).toBe(0)
+    await expectPendingActionRemoval(page.locator('#pending-submit'))
+  })
+}
+
+for (const macOS of [false, true]) {
+  test(`Computer Use first-use actions keep their native order and countdown (macOS: ${macOS})`, async ({ page }) => {
+    await start(page)
+    await page.evaluate(macOS => {
+      const panel = document.createElement('div')
+      panel.setAttribute('data-cua-first-use', 'fixture')
+      panel.style.cssText = 'position:fixed;left:500px;top:250px;z-index:100'
+      const settings = '<button class="host_settings">插件设置</button>'
+      const acknowledge = '<button class="host_acknowledge">知道了 (30s)</button>'
+      panel.innerHTML = `<section role="region">
+        <div class="host_body" tabindex="0"><button>说明</button></div>
+        <div class="host_actionRow">${macOS ? acknowledge + settings : settings + acknowledge}</div>
+      </section>`
+      const actions = panel.querySelector('.host_actionRow')
+      actions.firstElementChild.classList.add('host_outline')
+      actions.lastElementChild.classList.add('host_primary')
+      const ack = actions.querySelector('.host_acknowledge')
+      panel.querySelector('section').addEventListener('mousemove', () => { ack.textContent = '知道了' }, { once: true })
+      actions.querySelector('.host_settings').onclick = () => { panel.dataset.opened = 'true' }
+      ack.onclick = () => panel.remove()
+      document.querySelector('[data-prts-region="operation"]').append(panel)
+    }, macOS)
+    const panel = page.locator('[data-cua-first-use]')
+    const bodyButton = panel.getByRole('button', { name: '说明' })
+    await bodyButton.hover()
+    await expect(bodyButton).not.toHaveAttribute('data-prts-corner-target')
+    const actions = panel.locator('.host_actionRow button')
+    await expect(actions).toHaveText(macOS ? ['知道了', '插件设置'] : ['插件设置', '知道了'])
+    const settings = panel.getByRole('button', { name: '插件设置' })
+    await settings.hover()
+    await expect(settings).toHaveAttribute('data-prts-corner-target', '')
+    await settings.click()
+    await expect(panel).toHaveAttribute('data-opened', 'true')
+    await expect(panel.locator('[data-prts-conversation-control]')).toHaveCount(0)
+    await expectPendingActionRemoval(panel.getByRole('button', { name: '知道了' }))
   })
 }
 

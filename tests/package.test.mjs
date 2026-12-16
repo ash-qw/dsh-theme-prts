@@ -5,6 +5,7 @@ import test from 'node:test'
 import { loadBrowserModule } from './helpers/browser-module.mjs'
 import { PARTICLE_DENSITY_PROFILES } from '../src/client/particle-field-adapter.js'
 import { decodePngAlpha } from '../scripts/png-alpha.mjs'
+import { supportedDshVersions } from './helpers/dsh-versions.mjs'
 
 async function readText(path) {
   try {
@@ -22,7 +23,7 @@ async function readBytes(path) {
   }
 }
 
-test('declares support only for DSH 0.3.0 RC 1 and RC 2', async () => {
+test('declares only the tested DSH versions', async () => {
   const source = await readText('../package.json')
   assert.ok(source, 'package.json should exist')
   const pkg = JSON.parse(source)
@@ -40,7 +41,7 @@ test('declares support only for DSH 0.3.0 RC 1 and RC 2', async () => {
   assert.equal(pkg.repository.url, 'git+https://github.com/ash-qw/dsh-theme-prts.git')
   assert.deepEqual(pkg.engines, {
     node: '>=20.9.0',
-    dsh: '0.3.0-rc.1 || 0.3.0-rc.2',
+    dsh: supportedDshVersions.join(' || '),
   })
   assert.deepEqual(lock.packages[''].engines, pkg.engines)
   assert.deepEqual(pkg.dsh.client, { platform: 'web', immediately: true })
@@ -183,7 +184,7 @@ test('the built module provides intact images, particle masks, cursor frames and
   assert.doesNotMatch(cssText, /--turn-natural-height|data-prts-follower-visible|prts-cursor-follower|--prts-source-cursor|data-prts-details-toggle/)
 })
 
-for (const version of ['0.3.0-rc.1', '0.3.0-rc.2']) {
+for (const version of supportedDshVersions) {
   test(`built client mounts and removes the shell under DSH ${version}`, t => {
     const { client, ctx, document, slots, imports, dispose } = loadBrowserModule(t, version)
     client.apply(ctx)

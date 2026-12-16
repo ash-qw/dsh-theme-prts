@@ -22,7 +22,8 @@ test('classifies only stable conversation controls without depending on localize
       </article>
       <article data-chat-flow-kind="turn-trigger"><section data-turn-trigger><button id="notice-header">收到任务消息</button></section></article>
       <section data-approval-key="approval-1">
-        <button class="fixture_reject">任意语言</button>
+        <div data-approval-scroll><button class="fixture_warningTrigger" aria-haspopup="dialog">风险</button></div>
+        <button class="fixture_reject">拒绝 (30s)</button>
         <button>任意语言</button>
       </section>
       <a href="/file">普通链接</a>
@@ -39,6 +40,8 @@ test('classifies only stable conversation controls without depending on localize
   assert.deepEqual(kinds, ['cta', 'danger', 'file', 'header', 'inspect', 'micro', 'utility', 'utility'])
   assert.equal(document.querySelector('.host_cardPreview').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
   assert.equal(document.querySelector('#notice-header').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
+  assert.equal(document.querySelector('.fixture_warningTrigger').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
+  assert.equal(document.querySelector('.fixture_reject').getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'danger')
   assert.equal(document.querySelector('a').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
   assert.equal(document.querySelector('.outside_sessionLogButton').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
 

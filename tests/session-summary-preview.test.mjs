@@ -91,6 +91,103 @@ test('pending questions take precedence over old prose and revert when answered'
   preview.stop();assert.equal(statusListener,undefined);dom.window.close()
 })
 
+test('RC3 preview follows card deadlines without changing read-only Computer Use requests', t => {
+  const { dom, panel } = fixture()
+  const { window } = dom
+  t.after(() => window.close())
+  const listeners = new Set()
+  let snapshot = {}
+  let holds = 0
+  let notify
+  const question = {
+    kind: 'question', questions: [{ id: 'cua-first-use', question: 'New feature: computer use', detail: 'Notice', options: [{ label: 'Got it' }] }],
+    getSnapshot: () => snapshot,
+    subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn) },
+    answer: () => assert.fail('native notices must stay read-only'),
+  }
+  let pending = question
+  const status = {
+    getSnapshot: () => new Map([['test', { pendingInteraction: pending }]]),
+    subscribe: fn => { notify = fn; return () => {} },
+  }
+  const preview = createSessionSummaryPreview({ window, getSessionStatus: () => status })
+  const tick = remainingMs => {
+    snapshot = { autoReject: { remainingMs, hold: () => { holds++ } } }
+    for (const listener of listeners) listener()
+  }
+  preview.show('test', panel, 'test')
+  assert.equal(listeners.size, 1)
+  assert.equal(panel.querySelector('[role="timer"]'), null)
+  tick(30001)
+  const timer = panel.querySelector('[role="timer"]')
+  assert.equal(timer.textContent, '31 秒后超时')
+  assert.equal(timer.closest('[aria-live]'), null)
+  tick(29000)
+  assert.equal(timer.textContent, '29 秒后超时')
+  assert.match(panel.textContent, /首次使用说明/)
+  assert.equal(panel.querySelector('[data-prts-preview-choices]').children.length, 0)
+  panel.dispatchEvent(new window.MouseEvent('mousemove'))
+  panel.querySelector('button:not([data-prts-tool-entry])').focus()
+  assert.equal(holds, 0)
+  pending = { kind: 'question', questions: [{ question: '下一题' }] }
+  notify()
+  assert.equal(listeners.size, 0)
+  assert.equal(timer.isConnected, false)
+  tick(1000)
+  assert.equal(panel.querySelector('[role="timer"]'), null)
+  assert.match(panel.textContent, /下一题/)
+  preview.stop()
+})
+
+test('RC3 quick answers keep selection during ticks, respect holds and discard closed cards', t => {
+  const { dom, panel } = fixture()
+  const { window } = dom
+  t.after(() => window.close())
+  let listener
+  let holds = 0
+  const hold = () => { holds++ }
+  let snapshot = { autoReject: { remainingMs: 8000, hold } }
+  const pending = {
+    kind: 'question', questions: [{ id: 'q', question: '选择方案', options: [{ label: '继续' }] }],
+    getSnapshot: () => snapshot,
+    subscribe: fn => { listener = fn; return () => { listener = undefined } },
+    answer: () => assert.fail('closed cards cannot be answered'),
+  }
+  const preview = createSessionSummaryPreview({ window, getSessionStatus: () => ({
+    getSnapshot: () => new Map([['test', { pendingInteraction: pending }]]),
+    subscribe: () => () => {},
+  }) })
+  preview.show('test', panel, 'test')
+  const choice = panel.querySelector('[data-prts-preview-choices] button')
+  const submit = panel.querySelector('[data-prts-preview-actions] button:last-of-type')
+  assert.equal(holds, 0)
+  choice.focus()
+  choice.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  choice.dispatchEvent(new window.MouseEvent('mousemove', { bubbles: true }))
+  assert.equal(holds, 3)
+  choice.click()
+  snapshot = { autoReject: { remainingMs: 0, hold } }
+  listener()
+  assert.equal(panel.querySelector('[role="timer"]').textContent, '0 秒后超时')
+  assert.equal(window.document.activeElement, choice)
+  assert.equal(choice.getAttribute('aria-pressed'), 'true')
+  assert.equal(submit.disabled, false, 'the host owns expiry')
+  snapshot = { countdown: { remainingMs: 1000, running: true } }
+  listener()
+  assert.equal(panel.querySelector('[role="timer"]'), null, 'normal foreground waits are distinct from auto-rejection')
+  panel.dispatchEvent(new window.MouseEvent('mousemove'))
+  assert.equal(holds, 3)
+  snapshot = { closed: true }
+  listener()
+  assert.equal(choice.disabled, true)
+  assert.equal(submit.disabled, true)
+  preview.stop()
+  assert.equal(listener, undefined)
+  snapshot = { autoReject: { remainingMs: 1000, hold } }
+  panel.dispatchEvent(new window.MouseEvent('mousemove'))
+  assert.equal(holds, 3)
+})
+
 test('new input and new turn boundaries prevent showing previous-turn prose',()=>{
   const snapshot=chat(['previous reply'])
   snapshot.order.push('input')

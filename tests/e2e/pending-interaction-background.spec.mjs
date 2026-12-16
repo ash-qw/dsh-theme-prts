@@ -24,8 +24,13 @@ test(`pending interaction backgrounds: ${scheme}, ${width}px`, async ({ page }) 
       document.documentElement.setAttribute('data-prts-background-mode', mode)
       document.documentElement.setAttribute(mode === 'full' ? 'data-prts-background-full' : 'data-prts-background-conversation', '')
     }, mode)
-    for (const marker of ['data-question-key', 'data-approval-key', 'data-plan-review-key']) {
-      await seat.evaluate((el, marker) => { const card = el.firstElementChild.cloneNode(true); card.setAttribute(marker, 'test'); el.replaceChildren(card) }, marker)
+    for (const marker of ['data-question-key', 'data-approval-key', 'data-plan-review-key', 'data-cua-first-use']) {
+      await seat.evaluate((el, marker) => {
+        const root = document.createElement('div')
+        root.setAttribute(marker, 'test')
+        root.append(el.querySelector('section'))
+        el.replaceChildren(root)
+      }, marker)
       await expect(seat).toHaveCSS('background-image', 'none')
       await expect(seat).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(seat.locator('section')).toHaveCSS('background-color', 'rgb(30, 30, 30)')

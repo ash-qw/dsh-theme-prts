@@ -8,7 +8,7 @@ An unofficial Arknights fan theme for personal, non-commercial use with DSH Web 
 
 ## Compatibility
 
-**Theme `5.1.0` supports only DSH `0.3.0-rc.1` and `0.3.0-rc.2`.** We tested Timeline on `0.3.0-rc.2` Web for this release. The last Web checks for `0.3.0-rc.1` were in the previous release. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, check the [historical version table](#historical-versions) first.
+**Theme `5.2.0` supports only DSH `0.3.0-rc.1`, `0.3.0-rc.2` and `0.3.0-rc.3`.** We verified theme loading, settings and asset APIs on `0.3.0-rc.3` Web. The first two versions were tested on Web in earlier releases. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, check the [historical version table](#historical-versions) first.
 
 ## Install and enable
 
@@ -36,7 +36,7 @@ npx @deepseek-ai/dsh plugin --profile web remove @ash-qw/dsh-theme-prts
 
 ## Historical versions
 
-These DSH versions are no longer supported. Find your exact DSH version in the first column. To install theme `5.1.0`, upgrade DSH first.
+These DSH versions are no longer supported. Find your exact DSH version in the first column. To install theme `5.2.0`, upgrade DSH first.
 
 | DSH version | Theme version | Guidance |
 | --- | --- | --- |
