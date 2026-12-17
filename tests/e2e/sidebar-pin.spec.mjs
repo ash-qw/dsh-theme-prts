@@ -6,6 +6,8 @@ const illustratedPins = {
   chixiao: '陈 · 赤霄',
   amiya: '阿米娅 · 于万千宇宙之中',
   skadi: '斯卡蒂 · 深海',
+  lappland: '拉普兰德 · 幼狼的牙齿',
+  lapluma: '羽毛笔 · 镰刀',
 }
 
 for (const structure of ['legacy', 'nested', 'touch']) {
@@ -172,6 +174,7 @@ test('retired pins default to Chi Xiao, share the picker artwork and support the
   const choices = picker.getByRole('button')
   await expect(choices).toHaveCount(styles.length + 1)
   expect(await choices.evaluateAll(items => new Set(items.map(item => item.offsetTop)).size)).toBe(1)
+  expect(await choices.evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth + 1))).toBe(true)
   await expect(button('chixiao')).toHaveAttribute('aria-pressed', 'true')
   const artwork = node => ({
     contact: getComputedStyle(node).backgroundImage,
@@ -190,29 +193,35 @@ test('retired pins default to Chi Xiao, share the picker artwork and support the
       await expect(sample.locator('> svg')).toBeVisible()
     } else {
       const { contact, back, illustration, clip } = samples[style]
-      expect(contact).toBe(initialContact)
-      expect(back).toBe('none')
-      expect(clip).toMatch(/^inset\(/)
+      if (style === 'lappland' || style === 'lapluma') expect(contact).not.toBe(initialContact)
+      else expect(contact).toBe(initialContact)
+      if (style === 'lappland') expect(back).toMatch(/data:image\/svg\+xml;base64,/)
+      else expect(back).toBe('none')
+      expect(clip).toMatch(style === 'lapluma' ? /^polygon\(/ : /^inset\(/)
       expect(illustration).toMatch(/data:image\/svg\+xml;base64,/)
       expect(contact).toMatch(webp)
-      for (const layer of [illustration, contact]) {
-        await page.evaluate(async layer => {
+      await page.evaluate(async layers => {
+        const sources = layers.join(' ').matchAll(/url\("([^"]+)"\)/g)
+        for (const src of new Set(Array.from(sources, match => match[1]))) {
           const image = new Image()
-          image.src = layer.match(/url\("([^"]+)"\)/)[1]
+          image.src = src
           await image.decode()
-        }, layer)
-      }
+        }
+      }, [illustration, back, contact])
     }
     await choice.click()
     await expect(choice).toHaveAttribute('aria-pressed', 'true')
     await expect(picker.locator('button[aria-pressed="true"]')).toHaveCount(1)
     await expect(root).toHaveAttribute('data-prts-session-pin-style', style)
     expect(await pin.evaluate(artwork)).toEqual(samples[style])
+    // On a 40px card the scythe handle needs extra clearance beside the menu.
+    if (style === 'lapluma') expect(await pin.evaluate(node => getComputedStyle(node, '::after').width)).toBe('38px')
     if (style === 'native') await expect(icon).toBeVisible()
     else await expect(icon).toHaveCSS('display', 'none')
     await expect.poll(savedStyle).toBe(style)
   }
   expect(new Set(styles.map(style => samples[style].illustration)).size).toBe(styles.length)
+  expect(samples.lapluma.contact).not.toBe(samples.lappland.contact)
   const lastStyle = styles.at(-1)
   const selected = samples[lastStyle]
   await page.emulateMedia({ forcedColors: 'active' })
@@ -227,13 +236,18 @@ test('retired pins default to Chi Xiao, share the picker artwork and support the
   const scheme = await root.getAttribute('data-prts-scheme')
   await page.locator('[data-prts-scheme-toggle]').click()
   await expect(root).not.toHaveAttribute('data-prts-scheme', scheme)
-  expect(await pin.evaluate(artwork)).toEqual({ ...selected, contact: otherContact })
+  const switched = await pin.evaluate(artwork)
+  expect(switched.contact).toMatch(webp)
+  expect(switched.contact).not.toBe(selected.contact)
+  if (selected.contact === initialContact) expect(switched.contact).toBe(otherContact)
+  else expect(switched.contact).not.toBe(otherContact)
+  expect(switched).toEqual({ ...selected, contact: switched.contact })
   await page.emulateMedia({ forcedColors: 'active' })
   await expect(icon).toBeVisible()
   expect(await pin.evaluate(artwork)).toMatchObject({ contact: 'none', back: 'none', illustration: 'none' })
   await page.emulateMedia({ forcedColors: 'none' })
   await expect(icon).toHaveCSS('display', 'none')
-  expect(await pin.evaluate(artwork)).toEqual({ ...selected, contact: otherContact })
+  expect(await pin.evaluate(artwork)).toEqual(switched)
   await pin.evaluate(node => node.remove())
   await expect(row.getByRole('img', { name: 'Pinned' })).toHaveCount(0)
   await expect(pin).toHaveCount(0)
@@ -264,23 +278,25 @@ for (const [style, label] of Object.entries(illustratedPins)) {
     const row = page.locator('[data-prts-session-row]').first()
     const pin = row.locator('[data-prts-session-pin]')
     await expect(page.locator('html')).toHaveAttribute('data-prts-session-pin-style', style)
+    const layers = style === 'lappland' ? ['::before', '::after'] : ['::after']
+    const events = target => layers.map(layer => ({ target, layer, iterations: 1 }))
     const entrances = () => page.evaluate(() => window.pinEntrances)
-    const card = { target: 'card', layer: '::after', iterations: 1 }
-    const preview = { target: style, layer: '::after', iterations: 1 }
+    const card = events('card')
+    const preview = events(style)
     const add = async () => {
       await row.locator('.sessionTime').evaluate(time => time.insertAdjacentHTML('afterend',
         '<span role="img" aria-label="Pinned"><svg width="14" height="14"></svg></span>'))
       await expect(pin).toHaveCount(1)
     }
     await add()
-    await expect.poll(entrances).toEqual([card])
+    await expect.poll(entrances).toEqual(card)
     await pin.evaluate(node => node.replaceWith(node.cloneNode(true)))
     await row.hover()
     await page.locator('[data-prts-rail-brand]').click()
     await page.locator('#prts-tab-flow').click()
     const choice = page.getByRole('button', { name: label, exact: true })
     await choice.click()
-    await expect.poll(entrances).toEqual([card, preview])
+    await expect.poll(entrances).toEqual([...card, ...preview])
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await choice.click()
     await page.keyboard.press('Escape')
@@ -288,7 +304,7 @@ for (const [style, label] of Object.entries(illustratedPins)) {
     await oldPin.evaluate(node => node.remove())
     await expect.poll(() => oldPin.getAttribute('data-prts-session-pin')).toBeNull()
     await add()
-    expect(await entrances()).toEqual([card, preview])
+    expect(await entrances()).toEqual([...card, ...preview])
   })
 
   test.describe(`${style} at fractional display scale`, () => {
@@ -302,11 +318,17 @@ for (const [style, label] of Object.entries(illustratedPins)) {
         }))
         const animate = Element.prototype.animate
         window.pinLayers = []
+        window.seekPin = time => {
+          for (const layer of window.pinLayers) {
+            const end = layer.effect.getComputedTiming().endTime
+            layer.currentTime = time ?? end - (layer.effect.pseudoElement ? 1 : 0)
+          }
+        }
         Element.prototype.animate = function (frames, options) {
           const animation = animate.call(this, frames, options)
-          if (this.hasAttribute('data-prts-session-pin') && options?.pseudoElement) {
+          if (this.matches('[data-prts-session-pin], [data-prts-pin-sample]')) {
             animation.pause()
-            animation.currentTime = animation.effect.getComputedTiming().endTime - 1
+            animation.currentTime = 0
             window.pinLayers.push(animation)
           }
           return animation
@@ -320,21 +342,86 @@ for (const [style, label] of Object.entries(illustratedPins)) {
         node.querySelector('.sessionTime').insertAdjacentHTML('afterend',
           '<span role="img" aria-label="Pinned"><svg width="14" height="14"></svg></span>')
       })
-      await page.waitForFunction(() => window.pinLayers.some(layer => layer.effect.pseudoElement === '::after')
-        && window.pinLayers.every(layer => layer.playState === 'paused'))
+      const checkLanding = async pin => {
+        await page.waitForFunction(() => window.pinLayers.some(layer => layer.effect.pseudoElement === '::after')
+          && window.pinLayers.every(layer => layer.playState === 'paused'))
+        const stages = await pin.evaluate((node, style) => {
+          const { effect } = window.pinLayers.find(layer => layer.effect.pseudoElement === '::after')
+          if (style === 'lapluma') {
+            const blade = getComputedStyle(node, '::after')
+            const [x, y] = blade.transformOrigin.split(' ').map(parseFloat)
+            const { duration } = effect.getTiming()
+            const frames = effect.getKeyframes().filter(frame => frame.transform && frame.computedOffset < 1).map(frame => {
+              window.seekPin(frame.computedOffset * duration)
+              return new DOMMatrixReadOnly(blade.transform)
+            })
+            window.seekPin(null)
+            return {
+              pivotX: x / parseFloat(blade.width), pivotY: y / parseFloat(blade.height),
+              approach: { x: frames[0].e, y: frames[0].f, rotation: frames[0].b },
+              swingsOnTip: frames.some(matrix => matrix.e === 0 && matrix.f === 0 && matrix.b > 0),
+              settled: new DOMMatrixReadOnly(blade.transform).b,
+            }
+          }
+          if (style !== 'lappland') return window.seekPin(null)
+          const blades = ['::before', '::after'].map(pseudo => getComputedStyle(node, pseudo))
+          const delay = effect.getTiming().delay
+          const approach = blades.map(blade => {
+            const { e: x, f: y } = new DOMMatrixReadOnly(blade.transform)
+            return { x, y }
+          })
+          const frames = [0, delay - 1, null].map(time => {
+            window.seekPin(time)
+            return { opacity: blades.map(blade => Number(blade.opacity)), contact: getComputedStyle(node).background }
+          })
+          return {
+            delay, approach, opacity: frames.map(frame => frame.opacity), contacts: new Set(frames.map(frame => frame.contact)).size,
+            positions: new Set(blades.map(blade => blade.backgroundPosition)).size,
+            pivots: new Set(blades.map(blade => blade.transformOrigin)).size,
+          }
+        }, style)
+        if (style === 'lapluma') {
+          // The tip catches on the left. The handle swings clockwise while the tip stays put.
+          expect(stages.pivotX).toBeLessThan(.5)
+          expect(stages.pivotY).toBeLessThan(.8)
+          expect(stages.approach.x).toBeGreaterThan(0)
+          expect(stages.approach.y).toBeLessThan(0)
+          expect(stages.approach.rotation).toBeLessThan(0)
+          expect(stages.swingsOnTip).toBe(true)
+          expect(stages.settled).toBeCloseTo(0, 2)
+        } else if (style === 'lappland') {
+          // Both blades enter from the upper right, the dark blade at a steeper angle.
+          const [dark, silver] = stages.approach
+          expect(dark.x).toBeGreaterThan(0)
+          expect(silver.x).toBeGreaterThan(dark.x)
+          expect(silver.y).toBeLessThan(0)
+          expect(dark.y).toBeLessThan(silver.y)
+          expect(stages.delay).toBeGreaterThan(0)
+          expect(stages).toMatchObject({ opacity: [[0, 0], [1, 0], [1, 1]], contacts: 3, positions: 2, pivots: 2 })
+        }
+        const { x, y, height } = await pin.boundingBox()
+        const width = await pin.evaluate(node => parseFloat(getComputedStyle(node, '::after').width))
+        // Computed transforms can agree even when the compositor moves the hilt outside the slot.
+        const clip = { x: x - 12, y: y - 12, width: width + 24, height: height + 24 }
+        const pixels = async () => sharp(await page.screenshot({ clip })).removeAlpha().raw().toBuffer()
+        const lastFrame = await pixels()
+        await page.evaluate(() => window.pinLayers.splice(0).forEach(layer => layer.finish()))
+        const atRest = await pixels()
+        const changed = lastFrame.filter((value, i) => Math.abs(value - atRest[i]) > 12)
+        expect(changed.length).toBeLessThan(10)
+      }
       const pin = row.locator('[data-prts-session-pin]')
-      await expect(pin).toHaveCSS('background-size', '36px 100%')
-      const { x, y, height } = await pin.boundingBox()
-      const width = await pin.evaluate(node => parseFloat(getComputedStyle(node, '::after').width))
-      // Include the hilt outside the slot and above the card.
-      const clip = { x: x - 12, y: y - 12, width: width + 24, height: height + 24 }
-      // Computed transforms can agree even when the compositor shifts the image.
-      const pixels = async () => sharp(await page.screenshot({ clip })).removeAlpha().raw().toBuffer()
-      const lastFrame = await pixels()
-      await page.evaluate(() => window.pinLayers.forEach(layer => layer.finish()))
-      const atRest = await pixels()
-      const changed = lastFrame.filter((value, i) => Math.abs(value - atRest[i]) > 12)
-      expect(changed.length).toBeLessThan(10)
+      await checkLanding(pin)
+      const contactSize = { lappland: '36px, 36px', lapluma: '36px' }
+      await expect(pin).toHaveCSS('background-size', contactSize[style] ?? '36px 100%')
+      if (style === 'lappland' || style === 'lapluma') {
+        await page.locator('[data-prts-rail-brand]').click()
+        await page.locator('#prts-tab-flow').click()
+        const choice = page.getByRole('button', { name: label, exact: true })
+        await choice.scrollIntoViewIfNeeded()
+        await choice.evaluate(node => node.click())
+        await checkLanding(choice.locator('[data-prts-pin-sample]'))
+      }
     })
   })
 }

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 144">
+  <defs>
+    <linearGradient id="edge" x1="0" y1=".6" x2="1" y2=".3">
+      <stop stop-color="#d1e1ff"/>
+      <stop offset=".3" stop-color="#fff"/>
+      <stop offset=".5" stop-color="#9cbad7"/>
+      <stop offset=".72" stop-color="#c1bad4"/>
+      <stop offset="1" stop-color="#69717f"/>
+    </linearGradient>
+    <linearGradient id="steel" x2=".7" y2="1">
+      <stop stop-color="#fafcff"/>
+      <stop offset=".48" stop-color="#6e7889"/>
+      <stop offset="1" stop-color="#d6e0ec"/>
+    </linearGradient>
+    <path id="blade" d="M-6-9C-49-12-85-4-99 43Q-75 8-35 7V2H-30V7H-6Z"/>
+    <path id="shaft" d="M-5 6H5V48L9 53V66L4 71V108L6 114-7 117V112L-4 108V66L-5 62Z"/>
+    <path id="head" d="M-15-9H14L18-13H35V-6L28-3V1L32 6H12L9 4H-15Z"/>
+    <path id="strut" d="M7 7 24 21 20 25 4 11Z"/>
+    <path id="rod" d="M22 22 4 34" fill="none" stroke-linecap="round"/>
+  </defs>
+  <g transform="translate(82 32.5) rotate(-28)" stroke-linejoin="round">
+    <g fill="#10141d" stroke="#080b12" stroke-width="7">
+      <use xlink:href="#blade"/>
+      <use xlink:href="#shaft"/>
+      <use xlink:href="#head"/>
+      <use xlink:href="#rod"/>
+      <use xlink:href="#strut" stroke-width="5"/>
+    </g>
+    <use xlink:href="#rod" stroke="#e0e7f2" stroke-width="4"/>
+    <use xlink:href="#rod" stroke="#212837" stroke-width="1.5"/>
+    <use xlink:href="#strut" fill="#303847" stroke="#dfe9f5" stroke-width="2"/>
+    <use xlink:href="#shaft" fill="#161b25" stroke="#dce8f7" stroke-width="2.8"/>
+    <path fill="#717e8e" d="M-3.5 12H0V50L-3.5 53ZM-2.5 70H0V108H-2.5ZM-5 112 3 110 4 113-5 115Z"/>
+    <path fill="#424a5b" d="M-4 52 2 48 8 53V64L-4 61Z"/>
+    <path fill="#e6eefb" d="M-4 51 2 47 7 51H2L-4 55ZM-4 82H4V88H-4Z"/>
+    <use xlink:href="#blade" fill="#171b27" stroke="#eff5ff" stroke-width="2.8"/>
+    <path fill="url(#edge)" d="M-96 36Q-77-10-16-8V-1Q-66-6-96 36Z"/>
+    <path fill="#fff" d="M-86 17Q-67-7-32-7Q-67-4-86 17Z"/>
+    <use xlink:href="#head" fill="#151a24" stroke="#e8edf8" stroke-width="2.8"/>
+    <path fill="#515967" d="M12-7 19-11H33V-8L27-5H14Z"/>
+    <path fill="#c5cedb" d="M15-3H17L18.5 0H16.5ZM19-3H21L22.5 0H20.5ZM23-3H25L26.5 0H24.5Z"/>
+    <path fill="#adf26b" d="M-3.5 20H0V29H-3.5ZM-21-6H-16V-4H-21Z"/>
+    <circle r="12.5" fill="#10131c" stroke="#090d15" stroke-width="6"/>
+    <circle r="12.5" fill="#131622" stroke="#ecf1fc" stroke-width="2.8"/>
+    <circle r="8.5" fill="url(#steel)"/>
+    <circle r="4" fill="#252b38"/>
+    <circle r="2" fill="#fff"/>
+  </g>
+</svg>

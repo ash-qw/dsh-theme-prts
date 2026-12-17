@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 320 144">
+  <defs>
+    <linearGradient id="falloff" x2="0" y2="1">
+      <stop stop-color="currentColor" stop-opacity=".76"/>
+      <stop offset="1" stop-color="currentColor" stop-opacity=".08"/>
+    </linearGradient>
+    <radialGradient id="contact">
+      <stop stop-color="#010206"/>
+      <stop offset="1" stop-color="#010206" stop-opacity="0"/>
+    </radialGradient>
+    <g id="cut">
+      <path fill="url(#falloff)" d="M-5-2H5L22 33 9 31Z"/>
+      <ellipse rx="16" ry="7" transform="rotate(15)" fill="url(#contact)"/>
+      <path fill="#030508" d="M-12-6-3-5 8-1 13 5 0 3Z"/>
+      <path fill="#f8fcff" opacity=".75" d="M-10-3 0 3 11 5 0 6Z"/>
+    </g>
+  </defs>
+  <use xlink:href="#cut" transform="translate(52 101) scale(1 .83)"/>
+  <use xlink:href="#cut" transform="translate(180 93) scale(1.1 1)"/>
+</svg>

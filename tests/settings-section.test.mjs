@@ -429,7 +429,7 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   assert.equal(document.querySelectorAll('[data-prts-setting-switch="railDefaultHidden"]').length, 1)
   const pins = document.querySelectorAll('[data-prts-pin-picker] button[data-prts-setting-key="sessionPinStyle"]')
   assert.deepEqual([...pins].map(button => button.dataset.prtsSettingValue), [
-    'chixiao', 'amiya', 'skadi', 'native',
+    'chixiao', 'amiya', 'skadi', 'lappland', 'lapluma', 'native',
   ])
   for (const button of pins) {
     const sample = button.querySelector('[data-prts-pin-sample]')

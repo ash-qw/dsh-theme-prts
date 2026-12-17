@@ -180,25 +180,28 @@ html[data-dsh-prts] [data-prts-session-pin] {
 }
 
 @media (forced-colors: none) {
-  html[data-dsh-prts] { --prts-pin-contact: url("__PRTS_CONTACT_DARK__"); }
-  html[data-dsh-prts][data-prts-scheme="light"] { --prts-pin-contact: url("__PRTS_CONTACT_LIGHT__"); }
+  html[data-dsh-prts] {
+    /* __PRTS_CONTACT_DARK__ */
+    &[data-prts-scheme="light"] { /* __PRTS_CONTACT_LIGHT__ */ }
+    /* __PRTS_PIN_RULES__ */
+  }
 
   html[data-dsh-prts][data-prts-session-pin-style]:not([data-prts-session-pin-style="native"]) [data-prts-session-row]:has([data-prts-session-pin] > svg) {
     container: prts-pinned-row / inline-size;
 
-    /* The art can overhang the menu without intercepting clicks. */
+    /* Click through the overhang. */
     & > :is([data-prts-session-resting], [data-prts-session-pin]) { z-index: 6; }
 
     & [data-prts-session-pin] {
-      --prts-pin-width: min(42px, var(--prts-facility-height) + 2px);
-      /* Swords align with the native 14px pin tip at 25% / 70%. */
+      --prts-pin-width: min(var(--prts-pin-max, 42px), var(--prts-facility-height) + 2px);
+      /* Anchor to the native pin tip. */
       --prts-pin-offset-y: calc(5.425px - var(--prts-facility-height) * .2);
       width: calc(11.85px + var(--prts-pin-width) * .25);
       height: var(--prts-facility-height);
       flex: none;
       position: relative;
+      & > svg { display: none; }
     }
-    & [data-prts-session-pin] > svg { display: none; }
 
     & [data-prts-session-pickup] {
       transform-origin: left center;
@@ -219,29 +222,28 @@ html[data-dsh-prts] [data-prts-session-pin] {
     }
   }
 
-  html[data-dsh-prts] {
-    /* __PRTS_PIN_RULES__ */
-  }
-
   html[data-dsh-prts][data-prts-session-pin-style]:not([data-prts-session-pin-style="native"]) [data-prts-session-pin]:has(> svg),
   html[data-dsh-prts] [data-prts-pin-sample]:not([data-prts-pin-sample="native"]) {
-    background: var(--prts-pin-contact) 0 var(--prts-pin-offset-y, 0px) / var(--prts-pin-width, 100%) 100% no-repeat;
+    background: var(--prts-pin-layer, 0 var(--prts-pin-offset-y, 0px) / var(--prts-pin-width, 100%) 100%) no-repeat;
+    background-image: var(--prts-pin-contact);
 
-    &::after {
-      content: "";
+    &::before, &::after {
       position: absolute;
       inset: auto auto calc(30% - var(--prts-pin-offset-y, 0px)) 0;
       width: var(--prts-pin-width, 100%);
       aspect-ratio: 10/9;
       /* Shift 1/9 height before rasterization. */
       margin-bottom: calc(var(--prts-pin-width, 100%) * -.1);
-      transform-origin: 25% 88.889%;
-      /* Keep the sword on the same subpixels as it settles. */
+      /* Avoid snapping at rest. */
       rotate: -.05deg;
       will-change: transform;
       pointer-events: none;
-      clip-path: inset(0 0 11.111%);
-      background: var(--prts-pin-art) center / contain no-repeat;
+      clip-path: var(--prts-pin-clip, inset(0 0 11.111%));
+    }
+    &::after {
+      content: "";
+      transform-origin: var(--prts-pin-pivot, 25% 88.889%);
+      background: var(--prts-pin-art) var(--prts-pin-face, center / contain) no-repeat;
     }
   }
 }

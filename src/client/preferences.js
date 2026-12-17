@@ -16,6 +16,8 @@ export const SESSION_PIN_STYLES = Object.freeze({
   chixiao: '陈 · 赤霄',
   amiya: '阿米娅 · 于万千宇宙之中',
   skadi: '斯卡蒂 · 深海',
+  lappland: '拉普兰德 · 幼狼的牙齿',
+  lapluma: '羽毛笔 · 镰刀',
   native: '原生图钉',
 })
 

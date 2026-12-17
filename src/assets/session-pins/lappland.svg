@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 320 144">
+  <defs>
+    <clipPath id="black"><path d="M0 0H160V144H71L62 130 40 125H0Z"/></clipPath>
+    <clipPath id="silver"><path d="M0 0H160V144H39L30 122 8 117H0Z"/></clipPath>
+    <path id="blade" d="M-15 10 32-54 51-83 61-76 40-48-7 16Z"/>
+    <path id="guard" fill-rule="evenodd" d="M33-83C77-90 79-23 34-22ZM40-76 41-29C69-35 66-73 40-76Z"/>
+    <path id="grip" d="M52-82 74-118 82-113 61-76Z"/>
+    <g id="fittings" stroke-linejoin="round">
+      <path d="m80-112 1 15" stroke="#0b0e16" stroke-width="6"/>
+      <path d="m80-111 1 12" stroke="#a4abbe" stroke-width="2"/>
+      <use xlink:href="#grip" stroke="#090c12" stroke-width="8"/>
+      <use xlink:href="#grip" fill="#eeedf3" stroke="#fff" stroke-width="3"/>
+      <path fill="#171a24" d="M73-115 75-118 83-113 81-110ZM69-110 78-107 71-103 67-105ZM63-101 73-98 66-94 62-96ZM58-92 68-89 61-85 57-87Z"/>
+      <use xlink:href="#guard" stroke="#090b12" stroke-width="8"/>
+      <use xlink:href="#guard" fill="#262836" stroke="#e8ecf7" stroke-width="2.8"/>
+      <path fill="#f8f9ff" d="M33-83H37V-64L34-60ZM42-83Q53-83 60-74L55-70Q49-76 42-77ZM60-63 65-65 67-54 61-52Z"/>
+      <path fill="#888fa2" d="M34-44 39-50V-24H35ZM41-30Q52-32 58-42L62-38Q55-27 41-24Z"/>
+    </g>
+  </defs>
+  <!-- The two 160 × 144 cells share the same fittings. Each blade pivots at its own cut. -->
+  <g clip-path="url(#black)">
+    <g transform="translate(52 128) rotate(-124) scale(.92 -.92)" stroke-linejoin="round">
+      <use xlink:href="#blade" stroke="#090c14" stroke-width="8"/>
+      <use xlink:href="#blade" fill="#161823" stroke="#f0f2fd" stroke-width="3"/>
+      <path fill="#697283" d="M-9 6 34-54 51-80 53-77 36-53Z"/>
+      <use xlink:href="#fittings" transform="translate(14 -20) scale(.82)"/>
+    </g>
+  </g>
+  <g transform="translate(160)" clip-path="url(#silver)">
+    <g transform="translate(20 120) rotate(26)" stroke-linejoin="round">
+      <use xlink:href="#blade" stroke="#090c14" stroke-width="8"/>
+      <use xlink:href="#blade" fill="#fff" stroke="#edf0fa" stroke-width="3"/>
+      <path fill="#585f70" d="M5 0 40-49 59-76 56-78 36-50 0 0Z"/>
+      <use xlink:href="#fittings" transform="translate(18 -26) scale(.78)"/>
+    </g>
+  </g>
+</svg>

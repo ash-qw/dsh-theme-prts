@@ -105,8 +105,9 @@ test('spine controls and their in-page color editor fit a narrow viewport', asyn
   }
   const pins = page.getByRole('group', { name: '会话置顶标记' })
   const choices = pins.getByRole('button')
-  await expect(choices).toHaveCount(4)
-  expect(await choices.evaluateAll(items => new Set(items.map(item => item.offsetTop)).size)).toBe(2)
+  await expect(choices).toHaveCount(6)
+  const rowSizes = await choices.evaluateAll(items => Object.values(Object.groupBy(items, item => item.offsetTop)).map(row => row.length))
+  expect(rowSizes).toEqual([3, 3])
   expect(await pins.evaluate(node => [node, ...node.children].every(item => item.scrollWidth <= item.clientWidth + 1))).toBe(true)
   await choices.last().scrollIntoViewIfNeeded()
   await expect(choices.last()).toBeInViewport()

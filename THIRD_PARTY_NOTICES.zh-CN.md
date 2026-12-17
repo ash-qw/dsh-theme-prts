@@ -29,6 +29,8 @@
 - `src/assets/session-pins/*.svg` 为会话置顶标记绘制的简化图形，包内未收录参考原图。
   - 赤霄的轮廓参考[现代赤霄设定图](https://arknights.wiki.gg/wiki/File:Chi_Xiao_full_size.jpg)，红色取自[陈的精二立绘](https://prts.wiki/w/陈)。阿米娅的图形参考三目YYB 绘制的近卫时装[「于万千宇宙之中」](https://prts.wiki/w/时装回廊/忒斯特收藏#于万千宇宙之中)的两种动作形态。
   - 深海的轮廓与配色参考[斯卡蒂](https://prts.wiki/w/斯卡蒂)的立绘。
+  - 拉普兰德的双剑参考[《明日方舟官方美术设定集 VOL.1 RESET》](https://prts.wiki/w/明日方舟官方美术设定集VOL.1_RESET)第 181 页的[干员设定图](https://arknights.wiki.gg/wiki/File:Lappland_Concept_Art.png)。武器名称「幼狼的牙齿」出自[拉普兰德的模组故事](https://prts.wiki/w/拉普兰德#“幼狼的牙齿”)。
+  - 羽毛笔的镰刀参考[《明日方舟官方美术设定集 VOL.3》](https://prts.wiki/w/明日方舟官方美术设定集VOL.3#目录)第 55 页的武器设定图和[羽毛笔的原版立绘](https://prts.wiki/w/羽毛笔)。
 - `src/assets/prts-original-avatar.png`：从 [Arknights Wiki 对应页面](https://arknights.wiki.gg/wiki/File:PRTS.png) 获取的 180×180 P.R.T.S. 头像原图。该 Wiki 页面的合理使用标注仅适用于其页面，并不授予本包或其用户再利用、再分发该图像的许可；
 - `src/assets/task-stamp.png`：PRTS [任务印章文件页](https://prts.wiki/w/文件:任务_印章.png)收录的 39×39 蓝色任务印章原图，于 2026-11-25 从 `https://media.prts.wiki/1/1f/任务_印章.png` 获取，未修改。仅用于任务清单抬头装饰，不向 DSH 添加游戏奖励印章的功能；
 - 为呈现同人主题而使用的、具有作品识别特征的名称标签及界面视觉元素。

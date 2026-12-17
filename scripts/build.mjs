@@ -72,10 +72,35 @@ const [rawCssText, stabilizationCss, rawRefinementCss, themeSettingsWorkbenchCss
 
 const svgData = async path => `data:image/svg+xml;base64,${(await readFile(resolve(root, path))).toString('base64')}`
 
-async function pinShadow(svg) {
-  const art = await sharp(Buffer.from(svg), { density: 144 })
-    .resize(160).webp({ lossless: true }).toBuffer()
+async function pinShadow(svg, color, cell) {
+  // Only the cast shadow follows the palette. Keep the contact crease dark.
+  const image = sharp(Buffer.from(svg.replaceAll('currentColor', color)), { density: 144 })
+    .resize({ height: 144 })
+  if (cell != null) image.extract({ left: cell * 160, top: 0, width: 160, height: 144 })
+  const art = await image.webp({ lossless: true }).toBuffer()
   return `data:image/webp;base64,${art.toString('base64')}`
+}
+
+const pinLayerSize = '--prts-pin-layer: 0 calc(70% + var(--prts-pin-offset-y, 0px)) / var(--prts-pin-width, 100%) auto;'
+const pinLayers = {
+  // Each blade in the two-cell sprite pivots at its own cut, (52, 128) and (20, 120).
+  lappland: `
+    ${pinLayerSize}
+    --prts-pin-contact: var(--prts-pin-pair);
+    --prts-pin-pivot: 12.5% 83.333%;
+    --prts-pin-face: right / 200% 100%;
+    &::before {
+      content: "";
+      transform-origin: 32.5% 88.889%;
+      background: var(--prts-pin-art) left / 200% 100% no-repeat;
+    }`,
+  // Clip the tip at (16, 98) and keep the handle clear of the menu on tall cards.
+  lapluma: `
+    ${pinLayerSize}
+    --prts-pin-max: 38px;
+    --prts-pin-contact: var(--prts-pin-hook);
+    --prts-pin-pivot: 10% 68.056%;
+    --prts-pin-clip: polygon(0 64.72%, 25% 73.056%, 25% 100%, 100% 100%, 100% 0, 0 0);`,
 }
 
 const illustratedPins = Object.keys(SESSION_PIN_STYLES).filter(name => name !== 'native')
@@ -84,14 +109,20 @@ const pinRules = await Promise.all(illustratedPins.map(async name => {
   return `&[data-prts-session-pin-style="${name}"] [data-prts-session-pin]:has(> svg),
     & [data-prts-pin-sample="${name}"] {
       --prts-pin-art: url("${image}");
+      ${pinLayers[name] ?? ''}
     }`
 }))
-// Only the cast shadow changes with the palette. Keep the contact crease dark in both.
 const contact = await readFile(resolve(root, 'src/assets/session-pins/contact.svg'), 'utf8')
+const pair = await readFile(resolve(root, 'src/assets/session-pins/contact-pair.svg'), 'utf8')
+const hook = await readFile(resolve(root, 'src/assets/session-pins/contact-hook.svg'), 'utf8')
+const pinShadows = async color => `
+  --prts-pin-contact: url("${await pinShadow(contact, color)}");
+  --prts-pin-hook: url("${await pinShadow(hook, color)}");
+  --prts-pin-pair: url("${await pinShadow(pair, color, 0)}"), url("${await pinShadow(pair, color, 1)}");`
 const refinementCss = rawRefinementCss
   .replace('/* __PRTS_PIN_RULES__ */', pinRules.join('\n'))
-  .replace('__PRTS_CONTACT_DARK__', await pinShadow(contact.replaceAll('currentColor', '#5e686f')))
-  .replace('__PRTS_CONTACT_LIGHT__', await pinShadow(contact.replaceAll('currentColor', '#020409')))
+  .replace('/* __PRTS_CONTACT_DARK__ */', await pinShadows('#5e686f'))
+  .replace('/* __PRTS_CONTACT_LIGHT__ */', await pinShadows('#020409'))
 
 const menuCardCss = applyMenuLettering(rawMenuCardCss)
 const missionDispatchCss = await readFile(resolve(root, 'src/styles/mission-dispatch.css'), 'utf8')
