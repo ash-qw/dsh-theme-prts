@@ -1005,6 +1005,36 @@ test('running hover previews latest tool calls while no prose is emitted',async(
   expect(await page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.openedSessionIds)).toEqual([])
 })
 
+test('rc.4 Bash without a description updates the open tool preview on a nonzero exit',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false,motion:'reduced'})))
+  await page.goto('/tests/fixtures/rc7-harness.html')
+  const command='npm run check'
+  const call={name:'bash',argsRaw:JSON.stringify({command})}
+  const publish=root=>page.evaluate(root=>window.__PRTS_FIXTURE_RUNTIME__.previewChat.set({
+    order:['tool'],nodes:new Map([['tool',{kind:'tool-call',data:{root}}]])
+  }),root)
+  await publish({...call,callId:'check',phase:'start',time:100,turn:1,step:1,subCalls:[]})
+  await page.locator('[data-prts-session-summary-trigger="ongoing"]').hover()
+  await page.locator('[data-prts-session-summary-item="fixture-session"]').hover()
+  const entry=page.locator('[data-prts-tool-entry]:visible')
+  await expect(entry).toContainText('执行中')
+  await entry.hover()
+  const record=page.locator('[data-prts-tool-history]:visible [data-prts-tool-record]')
+  await expect(record.locator('small')).toHaveText('执行中')
+  await expect(record.locator('p')).toHaveText(command)
+
+  await publish({
+    kind:'tool-result',callId:'check',name:'bash',call,callTime:100,time:200,seq:2,subCalls:[],
+    isError:false,meta:{cwd:'/workspace/project'},content:[{type:'text',text:'private-check-output\n[exit code: 2]'}]
+  })
+  await expect(entry).toContainText('失败')
+  await expect(entry).toContainText('bash')
+  await expect(record.locator('small')).toHaveText('失败')
+  await expect(record.locator('p')).toHaveText(command)
+  await expect(page.locator('[data-prts-summary-reply]:not([data-prts-reply-detail]):visible')).not.toContainText(/private-check-output|\[exit code: 2\]|\/workspace\/project/)
+  expect(await page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.openedSessionIds)).toEqual([])
+})
+
 for(const unreadFirst of [false,true]) test(`current session completion removes its open previews when read: unreadFirst=${unreadFirst}`,async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false,motion:'reduced'})))
   await page.goto('/tests/fixtures/rc7-harness.html')

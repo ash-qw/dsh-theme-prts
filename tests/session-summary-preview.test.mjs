@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
-import {createSessionSummaryPreview,latestAssistantReply,scrollSummaryTitle,pendingQuestionPreview,completedPreviewReplies} from '../src/client/session-summary-preview.js'
+import {createSessionSummaryPreview,latestAssistantReply,scrollSummaryTitle,pendingQuestionPreview,completedPreviewReplies,previewToolCalls} from '../src/client/session-summary-preview.js'
 
 const chat = texts => ({order:texts.map((_,i)=>String(i)),nodes:new Map(texts.map((text,i)=>[String(i),{kind:'assistant-step',data:{blocks:[{kind:'text',text}]}}]))})
 const wait = (window,ms=250) => new Promise(resolve=>window.setTimeout(resolve,ms))
@@ -470,8 +470,40 @@ test('removing the summary anchor closes sticky previews and releases ownership'
   dom.window.close()
 })
 
-test('tool history collects calls after settled prose and summarizes only key arguments',async()=>{
-  const {previewToolCalls}=await import('../src/client/session-summary-preview.js')
+function shellPreview({ name = 'bash', args = {}, cwd = '/workspace', output = '\n[exit code: 2]', ...fields } = {}) {
+  const root = {
+    kind: 'tool-result', callId: 'build', name, isError: false, meta: { cwd },
+    call: { name, argsRaw: JSON.stringify({ command: 'npm run build', ...args }) },
+    content: [{ type: 'text', text: output }], ...fields,
+  }
+  return previewToolCalls({ order: ['tool'], nodes: new Map([['tool', { kind: 'tool-call', data: { root } }]]) })[0]
+}
+
+test('rc.4 shell previews reflect terminal exit failures even when the tool itself succeeded', () => {
+  assert.deepEqual(shellPreview(), { key: 'build', name: 'bash', status: '失败', summary: 'npm run build' })
+  assert.equal(shellPreview({ cwd: 'C:\\project', output: 'log\n[killed by signal: SIGTERM]' }).status, '失败')
+  assert.equal(shellPreview({ cwd: '\\\\host\\share', output: '\n[exit code: null]' }).status, '失败')
+  for (const name of ['bash', 'pwsh']) {
+    const record = shellPreview({ name, args: { description: '构建客户端' }, cwd: null, output: '\n[exit code: -1]' })
+    assert.equal(record.status, '失败')
+    assert.equal(record.summary, '构建客户端')
+  }
+  assert.equal(shellPreview({ isError: true, call: null, content: [] }).status, '失败')
+})
+
+test('shell preview ignores ambiguous results, background launches and ordinary output', () => {
+  for (const fields of [
+    { cwd: null }, { cwd: 'relative' }, { name: 'pwsh' }, { name: 'read' }, { call: null },
+    { args: { run_in_background: true } }, { args: { run_in_background: 'false' } },
+    { args: { description: ' ' } }, { args: { timeoutMs: 0 } }, { args: { workdir: 42 } },
+    { args: { command: '' } }, { content: [{ type: 'image' }] },
+    { content: [{ type: 'text', text: '\n[exit code: 2]' }, { type: 'text', text: 'more' }] },
+    { output: '\n[exit code: 0]' }, { output: 'log [exit code: 2]' }, { output: '[exit code: 2]' },
+    { output: 'log\n[exit code: 2]\nmore' }, { output: '\n[exit code: 2]\n\n(Full formatted result stored at: /file)' },
+  ]) assert.equal(shellPreview(fields).status, '已完成', JSON.stringify(fields))
+})
+
+test('tool history collects calls after settled prose and summarizes only key arguments',()=>{
   const snapshot=chat(['正文'])
   snapshot.nodes.get('0').data.status='settled'
   snapshot.order.unshift('old')
@@ -516,8 +548,7 @@ test('preview acquires and coalesces updates on the next frame without fixed tim
   dom.window.close()
 })
 
-test('tool summary cache follows mutable argument changes',async()=>{
-  const {previewToolCalls}=await import('../src/client/session-summary-preview.js')
+test('tool summary cache follows mutable argument changes',()=>{
   const root={name:'exec',phase:'start',argsRaw:'{"command":"first"}'}
   const snapshot={order:['tool'],nodes:new Map([['tool',{kind:'tool-call',data:{root}}]])}
   assert.equal(previewToolCalls(snapshot)[0].summary,'first')

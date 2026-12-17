@@ -81,20 +81,51 @@ function assistantOutputPhase(snapshot) {
   }
 }
 
+// DSH settles a shell call even when its command exits unsuccessfully.
+// Only foreground, one-shot commands have a single exit status.
+function foregroundCommand(args) {
+  return typeof args?.command === 'string' && args.command.trim() !== ''
+    && (args.run_in_background === undefined || args.run_in_background === false)
+    && (args.timeoutMs === undefined || (Number.isFinite(args.timeoutMs) && args.timeoutMs > 0))
+    && (args.workdir === undefined || typeof args.workdir === 'string')
+    && (args.description === undefined || (typeof args.description === 'string' && args.description.trim() !== ''))
+}
+
+function failedShellExit(call, summary) {
+  const name = call.call?.name
+  if ((name !== 'bash' && name !== 'pwsh') || !summary.foreground) return false
+  // Since rc.4, a missing description can also mean one-shot Bash. Only
+  // its recorded absolute cwd distinguishes it from a persistent shell.
+  if (!summary.described) {
+    const cwd = call.meta?.cwd
+    if (name !== 'bash' || typeof cwd !== 'string' || !/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(cwd)) return false
+  }
+  if (call.content?.length !== 1) return false
+  const block = call.content[0]
+  if (block?.type !== 'text' || typeof block.text !== 'string' || !block.text.endsWith(']')) return false
+  const newline = block.text.lastIndexOf('\n')
+  if (newline < 0) return false
+  const marker = block.text.slice(newline + 1)
+  const exit = /^\[exit code: (-?\d+|null)\]$/.exec(marker)
+  if (exit) return exit[1] === 'null' || Number(exit[1]) !== 0
+  return /^\[killed by signal: [^\]]+\]$/.test(marker)
+}
+
 // Call objects may be mutable on older hosts; compare raw arguments before reuse.
 const toolSummaryCache = new WeakMap()
 function toolSummary(call) {
   const raw = call.argsRaw ?? call.call?.argsRaw ?? ''
   const cached = toolSummaryCache.get(call)
-  if (cached?.raw === raw) return cached.text
+  if (cached?.raw === raw) return cached
   let args
   try { args = JSON.parse(raw) } catch {}
   const summary = ['description', 'command', 'cmd', 'file_path', 'filePath', 'path', 'query', 'pattern', 'url']
     .map(field => args?.[field]).find(value => typeof value === 'string' && value.trim())
   const normalized = summary?.replace(/\s+/g, ' ').trim()
   const text = normalized ? normalized.slice(0, 160) + (normalized.length > 160 ? '…' : '') : ''
-  toolSummaryCache.set(call, {raw, text})
-  return text
+  const result = {raw, text, foreground: foregroundCommand(args), described: args?.description !== undefined}
+  toolSummaryCache.set(call, result)
+  return result
 }
 
 // Only calls after the latest settled prose belong to the current progress preview.
@@ -118,14 +149,13 @@ export function previewToolCalls(snapshot) {
     if (node?.kind === 'tool-call') visit(node.data?.root, order[i])
   }
   return calls.sort((a, b) => (b.call.callTime ?? b.call.time ?? 0) - (a.call.callTime ?? a.call.time ?? 0)).map(({call, key}) => {
-    const text = toolSummary(call)
+    const summary = toolSummary(call)
     return {
       key,
       name: call.name || call.call?.name || '工具调用',
-      status: call.kind === 'tool-result' ? call.isError ? '失败' : '已完成'
+      status: call.kind === 'tool-result' ? (call.isError || failedShellExit(call, summary) ? '失败' : '已完成')
         : call.phase === 'preparing' ? '准备中' : '执行中',
-      summary: text ? text
-        : call.phase === 'preparing' ? '正在准备调用…' : '暂无操作摘要',
+      summary: summary.text || (call.phase === 'preparing' ? '正在准备调用…' : '暂无操作摘要'),
     }
   })
 }
