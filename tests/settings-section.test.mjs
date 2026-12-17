@@ -4,7 +4,7 @@ import { createDom } from './helpers/dom.mjs'
 import test from 'node:test'
 import { DEFAULT_PREFERENCES, SESSION_PIN_STYLES } from '../src/client/preferences.js'
 import { applyPrtsPlugin } from '../src/client/index.js'
-import { supportedDshVersions } from './helpers/dsh-versions.mjs'
+import { dshFixtureVersions } from './helpers/dsh-versions.mjs'
 
 const fixture = await readFile(new URL('./fixtures/rc7-harness.html', import.meta.url), 'utf8')
 
@@ -129,7 +129,7 @@ test('plugin settings tab exposes only theme and startup switches', async () => 
   assert.equal(safeButtons.find(button => button.props['aria-label'] === '播放启动动画').props.disabled, false)
 })
 
-for (const version of supportedDshVersions) {
+for (const version of dshFixtureVersions) {
   test(`${version} registers the settings section and subscribes to the standalone session status service`, async t => {
     const dom = createDom(fixture, { url: 'http://localhost/', pretendToBeVisual: true })
     const { window } = dom

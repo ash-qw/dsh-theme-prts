@@ -8,9 +8,9 @@ An unofficial Arknights fan theme for personal, non-commercial use with DSH Web 
 
 ## Compatibility
 
-**The development build supports DSH `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3` and `0.3.0-rc.4`.** The published npm release `5.2.0` supports only the first three versions. Support for `rc.4` is still unreleased.
+**Versions allowed to load the theme.** The development build declares `>=0.3.0-rc.1 <0.3.0`. This includes `0.3.0-rc.1` and subsequent RCs in the same series. The stable `0.3.0` release and other version lines require separate review. The published npm release `5.2.0` still supports only `0.3.0-rc.1` through `0.3.0-rc.3`.
 
-We verified theme loading, settings and asset APIs on `0.3.0-rc.4` Web. The first three versions were tested on Web in earlier releases. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, check the [historical version table](#historical-versions) first.
+**Tested on Web.** We verified theme loading, settings and asset APIs on `0.3.0-rc.4`. Earlier releases were tested on `0.3.0-rc.1`, `0.3.0-rc.2` and `0.3.0-rc.3`. Later RCs may have compatibility issues until tested. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, see the [historical version table](#historical-versions).
 
 ## Install and enable
 

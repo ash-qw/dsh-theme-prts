@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createDom } from './dom.mjs'
-import { supportedDshVersions } from './dsh-versions.mjs'
+import { verifiedDshVersions } from './dsh-versions.mjs'
 
 const [fixture, source] = await Promise.all([
   readFile(new URL('../fixtures/rc7-harness.html', import.meta.url), 'utf8'),
@@ -9,7 +9,7 @@ const [fixture, source] = await Promise.all([
 ])
 
 // Use the same entry point as DSH. No imports or plugin globals are supplied to the bundle.
-export function loadBrowserModule(t, version = supportedDshVersions.at(-1)) {
+export function loadBrowserModule(t, version = verifiedDshVersions.at(-1)) {
   const dom = createDom(fixture, {
     url: 'http://localhost/', pretendToBeVisual: true, runScripts: 'outside-only',
   })

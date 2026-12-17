@@ -5,7 +5,7 @@ import test from 'node:test'
 import { loadBrowserModule } from './helpers/browser-module.mjs'
 import { PARTICLE_DENSITY_PROFILES } from '../src/client/particle-field-adapter.js'
 import { decodePngAlpha } from '../scripts/png-alpha.mjs'
-import { supportedDshVersions } from './helpers/dsh-versions.mjs'
+import { dshFixtureVersions, matchesDshRange } from './helpers/dsh-versions.mjs'
 
 async function readText(path) {
   try {
@@ -23,7 +23,17 @@ async function readBytes(path) {
   }
 }
 
-test('declares only the tested DSH versions', async () => {
+test('allows later 0.3.0 RC builds while keeping earlier prereleases and stable releases out', () => {
+  for (const version of [...dshFixtureVersions, '0.3.0-rc.5']) {
+    assert.equal(matchesDshRange(version), true, version)
+  }
+  for (const version of ['0.2.2-rc.5', '0.3.0-alpha.4', '0.3.0-beta.1', '0.3.0-rc.0',
+    '0.3.0', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1', '0.4.0-rc.1']) {
+    assert.equal(matchesDshRange(version), false, version)
+  }
+})
+
+test('declares the DSH engine range and keeps package metadata in sync', async () => {
   const source = await readText('../package.json')
   assert.ok(source, 'package.json should exist')
   const pkg = JSON.parse(source)
@@ -41,7 +51,7 @@ test('declares only the tested DSH versions', async () => {
   assert.equal(pkg.repository.url, 'git+https://github.com/ash-qw/dsh-theme-prts.git')
   assert.deepEqual(pkg.engines, {
     node: '>=20.9.0',
-    dsh: supportedDshVersions.join(' || '),
+    dsh: '>=0.3.0-rc.1 <0.3.0',
   })
   assert.deepEqual(lock.packages[''].engines, pkg.engines)
   assert.deepEqual(pkg.dsh.client, { platform: 'web', immediately: true })
@@ -184,7 +194,7 @@ test('the built module provides intact images, particle masks, cursor frames and
   assert.doesNotMatch(cssText, /--turn-natural-height|data-prts-follower-visible|prts-cursor-follower|--prts-source-cursor|data-prts-details-toggle/)
 })
 
-for (const version of supportedDshVersions) {
+for (const version of dshFixtureVersions) {
   test(`built client mounts and removes the shell under DSH ${version}`, t => {
     const { client, ctx, document, slots, imports, dispose } = loadBrowserModule(t, version)
     client.apply(ctx)

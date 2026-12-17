@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-
-const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
-const supportedVersions = pkg.engines.dsh.split(' || ')
+import { dshRange, matchesDshRange } from '../helpers/dsh-versions.mjs'
 
 test.use({ locale: 'zh-CN', storageState: process.env.PRTS_RC022_STATE || undefined })
 test.beforeEach(() => {
@@ -145,7 +143,7 @@ test('supported 0.2.2 host loads the current client and authenticated theme serv
     version: window.__DSH_BOOT__?.release?.version,
     theme: window.__DSH_BOOT__?.entries.some(entry => entry.id === '@ash-qw/dsh-theme-prts'),
   }))
-  expect(supportedVersions).toContain(boot.version)
+  expect(matchesDshRange(boot.version), `DSH ${boot.version} must satisfy ${dshRange}`).toBe(true)
   expect(boot.theme).toBe(true)
   const expected = (await readFile(new URL('../../lib/client.js', import.meta.url), 'utf8')).trim()
   expect((await Promise.all(scripts)).some(script => script.includes(expected))).toBe(true)
