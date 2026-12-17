@@ -233,7 +233,8 @@ html[data-dsh-prts] [data-prts-session-pin] {
       inset: auto auto calc(30% - var(--prts-pin-offset-y, 0px)) 0;
       width: var(--prts-pin-width, 100%);
       aspect-ratio: 10/9;
-      translate: 0 11.111%;
+      /* Shift 1/9 height before rasterization. */
+      margin-bottom: calc(var(--prts-pin-width, 100%) * -.1);
       transform-origin: 25% 88.889%;
       /* Keep the sword on the same subpixels as it settles. */
       rotate: -.05deg;

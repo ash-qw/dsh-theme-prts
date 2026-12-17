@@ -70,27 +70,28 @@ const [rawCssText, stabilizationCss, rawRefinementCss, themeSettingsWorkbenchCss
   )),
 ])
 
-async function pinImage(svg) {
+const svgData = async path => `data:image/svg+xml;base64,${(await readFile(resolve(root, path))).toString('base64')}`
+
+async function pinShadow(svg) {
   const art = await sharp(Buffer.from(svg), { density: 144 })
     .resize(160).webp({ lossless: true }).toBuffer()
   return `data:image/webp;base64,${art.toString('base64')}`
 }
 
-const readPin = name => readFile(resolve(root, 'src/assets/session-pins', name + '.svg'), 'utf8')
 const illustratedPins = Object.keys(SESSION_PIN_STYLES).filter(name => name !== 'native')
 const pinRules = await Promise.all(illustratedPins.map(async name => {
-  const image = await pinImage(await readPin(name))
+  const image = await svgData(`src/assets/session-pins/${name}.svg`)
   return `&[data-prts-session-pin-style="${name}"] [data-prts-session-pin]:has(> svg),
     & [data-prts-pin-sample="${name}"] {
       --prts-pin-art: url("${image}");
     }`
 }))
 // Only the cast shadow changes with the palette. Keep the contact crease dark in both.
-const contact = await readPin('contact')
+const contact = await readFile(resolve(root, 'src/assets/session-pins/contact.svg'), 'utf8')
 const refinementCss = rawRefinementCss
   .replace('/* __PRTS_PIN_RULES__ */', pinRules.join('\n'))
-  .replace('__PRTS_CONTACT_DARK__', await pinImage(contact.replaceAll('currentColor', '#5e686f')))
-  .replace('__PRTS_CONTACT_LIGHT__', await pinImage(contact.replaceAll('currentColor', '#020409')))
+  .replace('__PRTS_CONTACT_DARK__', await pinShadow(contact.replaceAll('currentColor', '#5e686f')))
+  .replace('__PRTS_CONTACT_LIGHT__', await pinShadow(contact.replaceAll('currentColor', '#020409')))
 
 const menuCardCss = applyMenuLettering(rawMenuCardCss)
 const missionDispatchCss = await readFile(resolve(root, 'src/styles/mission-dispatch.css'), 'utf8')
@@ -98,7 +99,6 @@ const engineeringRecordCss = await readFile(resolve(root, 'src/styles/engineerin
 const taskRegisterCss = (await readFile(resolve(root, 'src/styles/task-register.css'), 'utf8'))
   .replaceAll('__PRTS_TASK_STAMP__', `data:image/png;base64,${(await readFile(resolve(root, 'src/assets/task-stamp.png'))).toString('base64')}`)
 
-const svgData = async path => `data:image/svg+xml;base64,${(await readFile(resolve(root, path))).toString('base64')}`
 const timelineCss = (await readFile(resolve(root, 'src/styles/timeline.css'), 'utf8'))
   .replace('__PRTS_TIMELINE_FORK__', await svgData('src/vendor/phosphor/git-fork.svg'))
   .replace('__PRTS_TIMELINE_MAP__', await svgData('src/assets/topographic-map.svg'))

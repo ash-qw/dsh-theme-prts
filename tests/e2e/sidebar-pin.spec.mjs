@@ -96,6 +96,7 @@ for (const structure of ['legacy', 'nested', 'touch']) {
               pin: box('[data-prts-session-pin]'), face: box('[data-prts-facility-face]'),
               title: box('[data-prts-row-title]'), menu: rect.toJSON(),
               bladeWidth: parseFloat(blade.width), pivot: parseFloat(blade.transformOrigin),
+              marginBottom: parseFloat(blade.marginBottom), translate: blade.translate,
               bottom: parseFloat(blade.bottom), shadowWidth: parseFloat(contact.backgroundSize),
               shadowY: parseFloat(contact.backgroundPositionY),
               menuReachable: !rect.width || menu.contains(document.elementFromPoint(rect.left + 3, rect.top + 4)),
@@ -115,6 +116,8 @@ for (const structure of ['legacy', 'nested', 'touch']) {
           expect(bounds.face.right - bounds.pin.left - bounds.pivot).toBeCloseTo(17.85, 1)
           expect(bounds.pin.bottom - bounds.bottom - bounds.face.top).toBeCloseTo(height / 2 + 5.425, 1)
           expect(bounds.bladeWidth).toBe(width === 148 ? 22 : Math.min(42, height + 2))
+          expect(bounds.translate).toBe('none')
+          expect(bounds.marginBottom).toBeCloseTo(-bounds.bladeWidth * .1, 1)
           expect(bounds.shadowWidth).toBe(bounds.bladeWidth)
           expect(bounds.shadowY + height * .7).toBeCloseTo(height - bounds.bottom, 1)
         }
@@ -190,8 +193,9 @@ test('retired pins default to Chi Xiao, share the picker artwork and support the
       expect(contact).toBe(initialContact)
       expect(back).toBe('none')
       expect(clip).toMatch(/^inset\(/)
+      expect(illustration).toMatch(/data:image\/svg\+xml;base64,/)
+      expect(contact).toMatch(webp)
       for (const layer of [illustration, contact]) {
-        expect(layer).toMatch(webp)
         await page.evaluate(async layer => {
           const image = new Image()
           image.src = layer.match(/url\("([^"]+)"\)/)[1]
