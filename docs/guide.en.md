@@ -20,6 +20,8 @@ The optional loading animation hides incoming Baker text behind three dots until
 
 **Timeline.** Click the progress bar above the composer to open or close the task tree. The double diamond marks the percentage completed. With segmented progress on, teal shows completed work, blue shows work in progress, gray dashes show pending work, and orange stripes show blocked work. Hover over a segment to see its tasks.
 
+**Goals.** Set a goal with `/goal` to see a small card above the composer. Blue means ongoing, amber means inactive, gray means paused, and red-orange means blocked. Hover over a blocked goal to see why. Use the buttons on the right to edit, clear, pause, or resume the goal.
+
 ## Backgrounds
 
 In Conversation background, choose a mode, upload the image, and confirm. You can drop one file at a time onto its upload area. PNG, JPEG, WebP, and AVIF images up to 10 MB and 40 megapixels are supported. The server converts them to WebP within 3840 × 2160.

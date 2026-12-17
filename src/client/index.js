@@ -23,6 +23,7 @@ import { createThemeController } from './theme-controller-v2.js'
 import { createParticleFieldAdapter } from './particle-field-adapter.js'
 import { createToBottomAdapter } from './to-bottom-adapter.js'
 import { createConversationControlAdapter } from './conversation-control-adapter.js'
+import { createGoalAdapter } from './goal-adapter.js'
 import { createMissionDispatchAdapter } from './mission-dispatch-adapter.js'
 import { createLayoutStabilityDiagnostics } from './layout-stability-diagnostics.js'
 import { createSidebarControlAdapter } from './sidebar-control-adapter.js'
@@ -146,7 +147,9 @@ export function applyPrtsPlugin(ctx, environment) {
   const toBottom = createToBottomAdapter({ document, window })
   const conversationControls = createConversationControlAdapter({ document, window })
   const missionDispatch = createMissionDispatchAdapter({ document, window, emblemImage: assets.settingsEmblem })
-  const embeddedConversations = createEmbeddedConversationAdapter({ document, window, emblemImage: assets.settingsEmblem })
+  const translateGoal = contextService(ctx, 'locale')?.bind?.('goal')
+  const goal = createGoalAdapter({ document, window, translateGoal })
+  const embeddedConversations = createEmbeddedConversationAdapter({ document, window, emblemImage: assets.settingsEmblem, translateGoal })
   const layoutDiagnostics = createLayoutStabilityDiagnostics({ document, window })
   const sidebarControls = createSidebarControlAdapter({
     document,
@@ -238,6 +241,7 @@ export function applyPrtsPlugin(ctx, environment) {
     toBottom.dispose()
     conversationControls.dispose()
     missionDispatch.dispose()
+    goal.dispose()
     layoutDiagnostics.dispose()
     sidebarControls.dispose()
     composerSurface.dispose()
@@ -365,6 +369,7 @@ export function applyPrtsPlugin(ctx, environment) {
     toBottom.start()
     conversationControls.start()
     missionDispatch.start()
+    goal.start()
     layoutDiagnostics.start()
     sidebarControls.start(preferences)
     updateComposerSurface()

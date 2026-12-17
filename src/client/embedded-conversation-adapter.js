@@ -1,12 +1,13 @@
 import { createAssistantGlassAdapter } from './assistant-glass-adapter.js'
 import { createComposerGlassAdapter } from './composer-glass-adapter.js'
 import { createConversationControlAdapter } from './conversation-control-adapter.js'
+import { createGoalAdapter } from './goal-adapter.js'
 import { createMissionDispatchAdapter } from './mission-dispatch-adapter.js'
 import { createToBottomAdapter } from './to-bottom-adapter.js'
 
 // One occurrence per native sidebar tab, including /side and floating panes.
 // Session ownership, draft state and navigation remain with the host.
-export function createEmbeddedConversationAdapter({ document, window, emblemImage }) {
+export function createEmbeddedConversationAdapter({ document, window, emblemImage, translateGoal }) {
   const roots = new Map()
   let observer, preferences
   const selector = '[data-sidebar-chat]'
@@ -26,6 +27,7 @@ export function createEmbeddedConversationAdapter({ document, window, emblemImag
       composer: createComposerGlassAdapter(options),
       controls: createConversationControlAdapter(options),
       mission: createMissionDispatchAdapter(options),
+      goal: createGoalAdapter({ ...options, translateGoal }),
       bottom: createToBottomAdapter(options),
     }
     roots.set(root, adapters)

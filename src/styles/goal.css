@@ -1,0 +1,220 @@
+/* The host owns the dock, actions, error and inline editor. The two pseudo
+   elements stay on the same bar when React switches to and from editing. */
+@media not (forced-colors: active) {
+  html[data-dsh-prts] [data-prts-goal-phase] {
+    --goal-card: #92dfff;
+    --goal-signal: #84ddff;
+    --goal-plate: #11232e;
+    --goal-edge: #587786;
+    --goal-slot: #050f16;
+    --goal-rule: #76909f;
+    --goal-ink: #edf4f7;
+    --goal-text: #d6e4e9;
+    --goal-muted: #b9cdd6;
+    --goal-error: #ff9372;
+    &[data-prts-goal-phase="paused"] { --goal-card: #b0c0c7; --goal-signal: #a0b3bd; }
+    &[data-prts-goal-phase="disarmed"] { --goal-card: #ffd489; --goal-signal: #ffd17a; }
+    &[data-prts-goal-phase="blocked"] { --goal-card: #ff9f83; --goal-signal: var(--goal-error); }
+  }
+  html[data-dsh-prts][data-prts-scheme="light"] [data-prts-goal-phase] {
+    --goal-card: #8bdafb;
+    --goal-signal: #166994;
+    --goal-plate: #fafcfd;
+    --goal-edge: #9eb9c5;
+    --goal-slot: #405966;
+    --goal-rule: #688493;
+    --goal-ink: #172d38;
+    --goal-text: #304957;
+    --goal-muted: #425d6c;
+    --goal-error: #a83d24;
+    &[data-prts-goal-phase="paused"] { --goal-card: #c6d1d5; --goal-signal: #536877; }
+    &[data-prts-goal-phase="disarmed"] { --goal-card: #f4be6f; --goal-signal: #915000; }
+    &[data-prts-goal-phase="blocked"] { --goal-card: #ff9f83; --goal-signal: var(--goal-error); }
+  }
+
+  html[data-dsh-prts] [data-goal-bar][data-prts-goal-phase] {
+    container: prts-goal / inline-size;
+    & > div {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: minmax(34px, auto);
+      align-items: center;
+      height: auto;
+      gap: 0;
+      padding: 0 6px 0 58px;
+      border: 1px solid var(--goal-edge);
+      border-radius: 8px;
+      box-shadow: none;
+      background:
+        linear-gradient(var(--goal-edge) 1px, var(--goal-slot) 1px 4px, var(--goal-rule) 4px) 8px 21px / 42px 5px no-repeat,
+        color-mix(in srgb, var(--goal-plate) 80%, var(--prts-active-glass));
+      backdrop-filter: var(--prts-active-glass-filter);
+      -webkit-backdrop-filter: var(--prts-active-glass-filter);
+      & > span:first-child { display: none; }
+      & > span:nth-child(2):where(:not([role="alert"])) {
+        grid-area: 1 / 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--goal-ink);
+        font: 700 13px/22px var(--prts-body);
+        letter-spacing: .05px;
+      }
+      & > span:nth-child(3) {
+        grid-area: 1 / 2;
+        margin: 0 8px 0 10px;
+        padding-left: 10px;
+        background: linear-gradient(color-mix(in srgb, var(--goal-rule) 42%, transparent) 0 100%) left center / 1px 13px no-repeat;
+        color: var(--goal-text);
+        font: 400 13px/22px var(--prts-body);
+        opacity: var(--prts-goal-reveal, 1);
+      }
+      & > [role="alert"] {
+        grid-column: 1 / -1;
+        padding-bottom: 5px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        color: var(--goal-error);
+      }
+      & > div:last-child {
+        grid-area: 1 / 3;
+        gap: 2px;
+      }
+      & button {
+        background: transparent;
+        box-shadow: none;
+        border-radius: 4px;
+        color: var(--goal-muted);
+        &:enabled:hover { color: var(--goal-ink); background-color: color-mix(in srgb, currentColor 9%, transparent); }
+        &:enabled:active { opacity: .75; }
+        &:focus-visible { outline: 1.5px solid var(--goal-signal); outline-offset: -2px; }
+      }
+      & button:nth-child(2):not(:last-child):enabled:hover { color: var(--goal-error); }
+      & button:nth-child(3) { width: 30px; margin-left: 2px; color: var(--goal-signal); }
+      &:has(> textarea) {
+        align-items: end;
+        padding-block: 3px;
+        grid-template-rows: auto;
+        & > textarea {
+          grid-area: 1 / 1 / 2 / 3;
+          padding: 3px 4px;
+          margin-right: 8px;
+          border: 0;
+          border-bottom: 1px solid var(--goal-signal);
+          border-radius: 0;
+          background: transparent;
+          color: var(--goal-ink);
+          caret-color: var(--goal-signal);
+          font: 400 13px/20px var(--prts-body);
+        }
+        & button:first-child { color: var(--goal-signal); }
+      }
+    }
+    &:not([data-prts-goal-phase="unknown"]) button:nth-child(3) {
+      & > :is(span, svg) { display: none; }
+      &::before {
+        content: "";
+        width: 11px;
+        height: 12px;
+        background: currentColor;
+        clip-path: polygon(7% 0, 100% 50%, 7% 100%);
+      }
+    }
+    &[data-prts-goal-phase="active"] button:nth-child(3)::before {
+      width: 10px;
+      clip-path: none;
+      background: linear-gradient(to right, currentColor 30%, transparent 30% 70%, currentColor 70%);
+    }
+    & > div::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      left: 22px;
+      top: 27px;
+      width: 14px;
+      height: 1.5px;
+      background: var(--goal-signal);
+    }
+    &[data-prts-goal-phase="paused"] > div::after { opacity: 0; }
+    &[data-prts-goal-phase="disarmed"] > div::after {
+      background: linear-gradient(to right, var(--goal-signal) 40%, transparent 40% 60%, var(--goal-signal) 60%);
+    }
+    &[data-prts-goal-phase="blocked"] > div::after { height: 2px; }
+  }
+  /* The bottom edge stays behind the slot while the rest of the card moves. */
+  html[data-dsh-prts] [data-goal-bar][data-prts-goal-phase] > div::before,
+  html[data-dsh-prts] [data-prts-goal-eject] {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 0;
+    inset: 3px auto auto 13px;
+    width: 32px;
+    height: 30px;
+    border-radius: 2px 2px 0 0;
+    background: url("__PRTS_GOAL_CARD__") center / 32px 30px no-repeat, var(--goal-card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 19px, 0 19px);
+  }
+  html[data-dsh-prts] [data-prts-goal-eject] {
+    position: fixed;
+    margin: 4px 0 0 14px;
+    z-index: 1000;
+    opacity: 0;
+  }
+
+  @container prts-goal (max-width: 435px) {
+    html[data-dsh-prts] [data-goal-bar][data-prts-goal-phase] > div:not(:has(> textarea)) {
+      padding: 0 4px 4px 0;
+      grid-template-columns: 58px minmax(0, 1fr) auto;
+      grid-template-rows: 35px 22px;
+      & > span:nth-child(2) { grid-area: 1 / 2; font-size: 12px; }
+      & > span:nth-child(3) { grid-area: 2 / 1 / 3 / -1; margin: 0 5px 0 10px; padding: 0; background: none; }
+      & > [role="alert"] { margin-left: 10px; padding: 0; }
+    }
+  }
+}
+
+@property --prts-goal-reveal {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html[data-dsh-prts]:not([data-prts-motion="reduced"]) {
+    & [data-goal-bar][data-prts-goal-phase] > div {
+      animation: prts-goal-reveal .62s ease-out;
+      &::before {
+        animation: prts-goal-in .43s cubic-bezier(.4, 0, .22, 1);
+        transition: background-color .2s;
+      }
+      &::after { transition: opacity .17s, background-color .17s; }
+    }
+    & [data-goal-bar][data-prts-goal-phase="active"] > div::after {
+      animation: prts-goal-read .46s .16s ease-out backwards;
+    }
+    & [data-prts-goal-eject] { animation: prts-goal-out .26s ease-out both; }
+  }
+}
+@keyframes prts-goal-in {
+  0%, 10% { transform: translateY(-13px); clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 32px, 0 32px); }
+  80% { transform: translateY(.5px); clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 18.5px, 0 18.5px); }
+  100% { transform: translateY(0); clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 19px, 0 19px); }
+}
+@keyframes prts-goal-reveal {
+  0%, 38% { --prts-goal-reveal: .35; }
+  74%, 100% { --prts-goal-reveal: 1; }
+}
+@keyframes prts-goal-read {
+  0%, 10% { transform: scaleX(0); opacity: 0; }
+  44% { transform: scale(2.7, 1.36); opacity: 1; background-color: color-mix(in srgb, var(--goal-signal) 52%, white); }
+  63% { transform: scaleX(2.35); background-color: var(--goal-signal); }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+@keyframes prts-goal-out {
+  0% { transform: translateY(0); opacity: 1; }
+  40% { opacity: 1; }
+  100% { transform: translateY(-18px); opacity: 0; clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 37px, 0 37px); }
+}
