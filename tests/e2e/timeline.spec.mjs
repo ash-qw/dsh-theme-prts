@@ -102,6 +102,14 @@ const marker = bar => bar.locator(':scope > span:first-child').evaluate(node => 
     animation: style.animationName, right: style.right }
 })
 
+async function expectDockIcon(dock) {
+  const icon = await dock.evaluate(node => {
+    const style = getComputedStyle(node, '::after')
+    return { display: style.display, content: style.content, mask: style.maskImage, hit: style.pointerEvents }
+  })
+  expect(icon).toMatchObject({ display: 'block', content: '""', mask: /data:image\/svg\+xml/, hit: 'none' })
+}
+
 for (const scheme of ['dark', 'light']) for (const width of [1440, 320]) {
   test(`timeline preserves weighted parts, controls and native fallback (${scheme}, ${width})`, async ({ page }) => {
     await mount(page, scheme, width)
@@ -114,11 +122,12 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 320]) {
       const titleBox = await dock.locator('.timeline-dock-title').boundingBox()
       const trackBox = await progress.boundingBox()
       expect(trackBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height)
+      expect(trackBox.x).toBeLessThan(titleBox.x)
       expect(trackBox.width).toBeGreaterThan(90)
     }
     await expect(dock.locator('.timeline-dock-percent')).toHaveCSS('color',
       scheme === 'dark' ? 'rgb(140, 239, 217)' : 'rgb(0, 119, 101)')
-    expect(await dock.evaluate(node => getComputedStyle(node, '::after').maskImage)).toContain('data:image/svg+xml')
+    await expectDockIcon(dock)
     for (const bar of [progress, panel.locator('.timeline-overall .timeline-progress')]) {
       await expect(bar).toHaveAttribute('aria-valuenow', '16.67')
       expect(await marker(bar)).toMatchObject({ content: '""', hit: 'none', transform: /matrix\(0\.707/ })
@@ -173,6 +182,28 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 320]) {
     await expect(active).toHaveCSS('transform', 'none')
   })
 }
+
+test('timeline keeps the icon beside a completed tree title as the composer narrows and widens', async ({ page }) => {
+  await mount(page, 'dark', 1440)
+  const dock = page.locator('.timeline-dock-bar')
+  await dock.evaluate(node => {
+    node.querySelector('.timeline-dock-remove').remove()
+    node.querySelector('.timeline-dock-percent').textContent = '100.00%'
+    const progress = node.querySelector('.timeline-progress')
+    node.dataset.status = progress.dataset.status = 'done'
+    progress.setAttribute('aria-valuenow', '100')
+    progress.innerHTML = '<span data-part="done" style="width:100%"></span>'
+  })
+  for (const width of [361, 360, 249, 361]) {
+    await page.locator('.timeline-dock').evaluate((node, width) => { node.style.width = width + 'px' }, width)
+    await expectDockIcon(dock)
+    const title = await dock.locator('.timeline-dock-title').boundingBox()
+    const track = await dock.getByRole('progressbar').boundingBox()
+    expect(track.y >= title.y + title.height).toBe(width <= 360)
+    expect(await dock.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await expect(dock.locator('.timeline-dock-toggle')).toHaveCSS('width', '28px')
+  }
+})
 
 test('timeline keeps the completion marker for endpoint and single-part progress, excluding settings', async ({ page }) => {
   await mount(page, 'dark', 390)
