@@ -15,10 +15,11 @@ export function createCursorAdapter({ document, window, assets }) {
   let lastPoint
   const heroTextSelector = '[data-phase="hero"] [class$="_titleGroup"]'
   const documentTextSelector = '[data-textpreview-body], [data-textpreview-plain], [data-document-markdown], [data-code-preview]'
+  const reportScrollSelector = '.dsh-timeline .timeline-scroll'
   const controlSelector = 'a[href], button, summary, input, textarea, select, [contenteditable], [role="button"], [role="toolbar"], [role="tab"]'
   const interactiveSelector = 'a[href], button, summary, input, textarea, select, label, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="tab"], [role="treeitem"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="slider"], [role="spinbutton"], [data-prts-workspace-row], [data-prts-session-row], .dsh-partner-sidebar-row'
   const regionProbe = createTextRegionProbe({ document, window, onChange: refreshTextHit,
-    excludedSelector: `${documentTextSelector}, [data-prts-theme-settings], [data-chat-flow-kind], [data-message-role], [data-submission-echo], [data-pending-steering], ${interactiveSelector}, [contenteditable], [role="toolbar"], [data-text-interaction-exclude], [data-code-block-banner], [inert], [aria-disabled="true"], :disabled, [hidden], [data-image-preview], [data-prts-region-stage], [data-prts-cursor-feedback], svg, canvas, iframe, img, video, audio` })
+    excludedSelector: `${documentTextSelector}, ${reportScrollSelector}, [data-prts-theme-settings], [data-chat-flow-kind], [data-message-role], [data-submission-echo], [data-pending-steering], ${interactiveSelector}, [contenteditable], [role="toolbar"], [data-text-interaction-exclude], [data-code-block-banner], [inert], [aria-disabled="true"], :disabled, [hidden], [data-image-preview], [data-prts-region-stage], [data-prts-cursor-feedback], svg, canvas, iframe, img, video, audio` })
   let feedbackHost, feedbackRoot, refractionFilter
   const ripples = new Set()
   const artwork = createRippleArtwork()
@@ -178,6 +179,12 @@ export function createCursorAdapter({ document, window, assets }) {
     if (!lastPoint) return
     if (pendingMove) pendingMove.refreshTarget = true
     else move({ ...lastPoint, refreshTarget: true })
+  }
+  function onScroll(event) {
+    // Report ticks ignore pointer events and cards are buttons. CSS already
+    // follows the pointer unless we own a temporary cursor or a pressed hand.
+    if (!handCursor && !textTarget && !resizeTarget && event.target?.matches?.(reportScrollSelector)) return
+    refreshTextHit()
   }
   let resizeTarget
   let resizeOriginal
@@ -384,7 +391,7 @@ export function createCursorAdapter({ document, window, assets }) {
     clearPendingMove()
     applyMove(event)
   }
-  const events = [['pointerdown', down], ['pointerup', up], ['pointermove', move], ['pointerover', over], ['pointercancel', resetInteraction], ['blur', blur], ['dragstart', resetInteraction], ['pointerout', leave], ['scroll', refreshTextHit], ['resize', refreshTextHit]]
+  const events = [['pointerdown', down], ['pointerup', up], ['pointermove', move], ['pointerover', over], ['pointercancel', resetInteraction], ['blur', blur], ['dragstart', resetInteraction], ['pointerout', leave], ['scroll', onScroll], ['resize', refreshTextHit]]
   function dispose() {
     resetInteraction()
     interference.dispose()

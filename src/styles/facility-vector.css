@@ -940,12 +940,16 @@ html[data-dsh-prts] [data-prts-running-marker] circle {
   stroke: currentColor;
   stroke-width: 1.7;
   stroke-linecap: round;
-  transform-origin: 12px 12px;
+}
+/* Keep the running signal visible under reduced motion. */
+html[data-dsh-prts] [data-prts-running-orbit] {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: center;
   animation: prts-running-room-orbit 2.4s linear infinite;
 }
-@keyframes prts-running-room-orbit { to { transform: rotate(360deg); } }
-/* Preserve this small status animation under reduced motion: it signals ongoing work. */
-
+@keyframes prts-running-room-orbit { to { transform: rotate(1turn); } }
 
 html[data-dsh-prts] [data-prts-summary-dismissed] [data-prts-session-summary-popover] {
   opacity: 0 !important;

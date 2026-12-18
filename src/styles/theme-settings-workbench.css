@@ -1239,7 +1239,8 @@ html[data-dsh-prts] [data-prts-theme-settings] [data-prts-preview-feature] {
   & [data-prts-preview-status] > [data-prts-setting-row] > span > strong { font-weight: 650; }
   & [data-prts-preview-status] > [data-prts-setting-row] > span { position: relative; padding-left: 24px; }
   & [data-prts-settings-status-marker] { position: absolute; left: 0; top: 2px; display: grid; place-items: center; width: 16px; height: 16px; }
-  & [data-prts-running-marker] circle { animation: none; stroke-dashoffset: 2.25; }
+  & [data-prts-running-orbit] { animation: none; }
+  & [data-prts-running-marker] circle { stroke-dashoffset: 2.25; }
   & [data-prts-preview-details] [data-prts-setting-row] + [data-prts-setting-row] { border-top: 1px solid color-mix(in srgb, var(--prts-line) 45%, transparent); }
 }
 html[data-dsh-prts] [data-prts-theme-settings] [data-prts-ai-tools] { padding-inline: 0; }

@@ -723,6 +723,37 @@ test('adapts the ungrouped workspace create button without a management menu', (
   dom.window.close()
 })
 
+test('session status menus only remeasure on scroll when their anchors can move', async t => {
+  const { window } = new JSDOM(`<aside data-prts-region="sessions"><div data-slot="sidebar.workspaces">
+    <div data-sidebar-workspace-header><span>会话</span><button>搜索</button></div>
+    <div role="tree"></div>
+  </div></aside>
+  <div class="dsh-timeline"><div class="timeline-scroll"></div></div>`, { pretendToBeVisual: true })
+  const { document } = window
+  const list = createStore({ byId: { a: { running: true }, b: { completed: true } } })
+  const adapter = createSidebarControlAdapter({ document, window, sessions: { list } })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const frame = () => new Promise(resolve => window.requestAnimationFrame(resolve))
+  await frame()
+  const triggers = document.querySelectorAll('[data-prts-session-summary-trigger]')
+  assert.equal(triggers.length, 2)
+  let reads = 0
+  for (const trigger of triggers) trigger.getBoundingClientRect = () => { reads++; return new window.DOMRect() }
+  const scroll = node => node.dispatchEvent(new window.Event('scroll'))
+  scroll(document.querySelector('.timeline-scroll'))
+  scroll(document.querySelector('[role="tree"]'))
+  await frame()
+  assert.equal(reads, 0)
+  scroll(document.querySelector('aside'))
+  scroll(document.querySelector('aside'))
+  await frame()
+  assert.equal(reads, 2)
+  scroll(document)
+  await frame()
+  assert.equal(reads, 4)
+})
+
 test('unchanged streaming summaries do not rescan all sidebar cards', async () => {
   const rows=Array.from({length:40},(_,i)=>`<div role="treeitem" aria-selected="false" data-row-key="session:${i}"><span data-state="ongoing"></span><span data-session-title>会话${i}</span><span><span><button type="button">…</button></span></span></div>`).join('')
   const dom=new JSDOM(`<aside data-prts-region="sessions"><div data-slot="sidebar.workspaces"><header><span>工作区</span><button>搜索</button></header><div role="tree">${rows}</div></div></aside>`,{pretendToBeVisual:true})

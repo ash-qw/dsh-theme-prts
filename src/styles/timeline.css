@@ -224,7 +224,49 @@
     }
     & .timeline-tab-count { background: var(--prts-route-soft); font-size: 10px; }
     & .timeline-tabs:has(+ [role="tabpanel"] > .timeline-task-tree) { margin-bottom: 0; }
+    & .timeline-schedule {
+      /* DSH reserves the first 52px for time. Start the grid at the first
+         report column so the labels need neither a solid cover nor a blur layer. */
+      --prts-route-ruler: 52px;
+      /* DSH sets the canvas height and positions ticks and reports absolutely.
+         Keep their layout local without promoting the scrolling viewport. */
+      & .timeline-canvas { contain: layout size; }
+      & .timeline-tick {
+        inset-inline-start: var(--prts-route-ruler);
+        & > time {
+          inset-inline-start: calc(3px - var(--prts-route-ruler));
+          text-align: center;
+          background: transparent;
+          color: var(--prts-route-ink);
+        }
+        &.timeline-tick-minor > time {
+          color: color-mix(in srgb, var(--prts-route-muted) 60%, var(--prts-route-ink));
+        }
+      }
+      /* The current time can overlap the first tick as the scale moves. */
+      & :is(.timeline-now, .timeline-column-headers) {
+        background: color-mix(in srgb, var(--prts-route-plate) 40%, transparent);
+        backdrop-filter: var(--prts-active-glass-filter);
+        -webkit-backdrop-filter: var(--prts-active-glass-filter);
+      }
+      & .timeline-now {
+        color: color-mix(in srgb, var(--prts-route-active) 60%, var(--prts-route-ink));
+        padding-block: 1px;
+        text-align: center;
+        text-wrap: balance;
+        word-break: keep-all;
+      }
+      & .timeline-column-headers {
+        & :is(.timeline-ruler-heading, button) { color: var(--prts-route-muted); }
+        & button[aria-pressed="true"] {
+          color: var(--prts-route-ink);
+          background: color-mix(in srgb, var(--timeline-level) 12%, transparent);
+        }
+      }
+    }
   }
+  html[data-dsh-prts][data-prts-glass="off"] .dsh-timeline:not(.timeline-settings) .timeline-schedule
+    :is(.timeline-now, .timeline-column-headers) { background: var(--prts-route-plate); }
   /* The dock host already paints the user's sidebar wallpaper and blur. */
   html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],
     [data-prts-background-mode="split"][data-prts-background-conversation])
@@ -389,8 +431,9 @@
     }
   }
 }
-@media (prefers-reduced-transparency: reduce) {
-  html[data-dsh-prts] .timeline-dock .timeline-dock-bar::before {
+@media (prefers-reduced-transparency: reduce) and (forced-colors: none) {
+  html[data-dsh-prts] .timeline-dock .timeline-dock-bar::before,
+  html[data-dsh-prts] .dsh-timeline:not(.timeline-settings) .timeline-schedule :is(.timeline-now, .timeline-column-headers) {
     background: var(--prts-route-plate);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

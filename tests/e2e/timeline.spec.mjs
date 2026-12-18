@@ -183,6 +183,129 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 320]) {
   })
 }
 
+for (const [scheme, width] of [['dark', 1440], ['light', 320]]) {
+  test(`report dates sit beside the grid without opaque labels (${scheme}, ${width})`, async ({ page }) => {
+    await mount(page, scheme, width)
+    await page.getByRole('tab', { name: '报告' }).click()
+    // DSH Schedule draws each grid line behind an absolutely positioned time.
+    await page.addStyleTag({ content: `
+      .timeline-schedule { --timeline-level: #478fff; --base: ${scheme === 'dark' ? '#080a0c' : '#fff'}; }
+      .timeline-column-headers, .timeline-columns { display:grid; grid-template-columns:52px 1fr 48px; }
+      .timeline-column-headers, .timeline-now, .timeline-tick time { background:var(--base); }
+      .timeline-column-headers button[aria-pressed=true] { background:color-mix(in srgb,var(--timeline-level) 5%,var(--base)); box-shadow:inset 0 -2px var(--timeline-level); }
+      .timeline-scroll { height:190px; overflow:auto; }
+      .timeline-canvas { position:relative; height:800px; }
+      .timeline-now { position:absolute; top:0; width:51px; z-index:3; padding:3px 2px; border-top:1px solid; pointer-events:none; }
+      .timeline-tick { position:absolute; inset-inline:0; border-top:1px solid; pointer-events:none; }
+      .timeline-tick time { position:absolute; inset-inline-start:3px; top:-7px; width:45px; }
+      .timeline-now, .timeline-tick time { font-size:9px; line-height:12px; }
+      .timeline-columns { position:absolute; inset:0; pointer-events:none; }
+    ` })
+    const panel = page.locator('.dsh-timeline')
+    await panel.locator('[role=tabpanel]').evaluate(node => {
+      node.innerHTML = `<section class="timeline-schedule">
+        <div class="timeline-column-headers"><span class="timeline-ruler-heading">时间</span>
+          <button aria-pressed="true">15m</button><button aria-pressed="false">1h</button>
+        </div>
+        <div class="timeline-scroll"><div class="timeline-canvas">
+          <div class="timeline-now">现在 · 12月18日 23:16</div>
+          <div class="timeline-tick timeline-tick-minor" style="top:46px"><time>12月18日</time></div>
+          <div class="timeline-tick timeline-tick-major" style="top:126px"><time>23:00</time></div>
+          <div class="timeline-columns"><span></span><div class="timeline-column"></div><div></div></div>
+        </div></div></section>`
+    })
+    const ticks = panel.locator('.timeline-tick')
+    const now = panel.locator('.timeline-now')
+    const headers = panel.locator('.timeline-column-headers')
+    const firstColumn = await panel.locator('.timeline-column').boundingBox()
+    for (const tick of await ticks.all()) {
+      const time = tick.locator('time')
+      await expect(time).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(time).toHaveCSS('backdrop-filter', 'none')
+      const box = await time.boundingBox()
+      expect(box.x + box.width).toBeLessThan(firstColumn.x)
+      expect((await tick.boundingBox()).x).toBe(firstColumn.x)
+    }
+    const opacity = locator => locator.evaluate(node => {
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.fillStyle = getComputedStyle(node).backgroundColor
+      ctx.fillRect(0, 0, 1, 1)
+      return ctx.getImageData(0, 0, 1, 1).data[3]
+    })
+    for (const layer of [now, headers]) {
+      await expect(layer).toHaveCSS('backdrop-filter', /blur\(/)
+      expect(await opacity(layer)).toBeLessThan(160)
+    }
+    const selected = headers.locator('[aria-pressed=true]')
+    expect(await opacity(selected)).toBeLessThan(160)
+    await expect(selected).not.toHaveCSS('box-shadow', 'none')
+    const scroll = panel.locator('.timeline-scroll')
+    const top = (await ticks.last().boundingBox()).y
+    await scroll.evaluate(node => { node.scrollTop = 80 })
+    expect((await ticks.last().boundingBox()).y).toBe(top - 80)
+    await configure(page, 'glass', 'off')
+    await expect(now).toHaveCSS('backdrop-filter', 'none')
+    expect(await opacity(now)).toBe(255)
+    await page.emulateMedia({ forcedColors: 'active' })
+    await expect(ticks.first()).toHaveCSS('inset-inline-start', '0px')
+    await page.emulateMedia({ forcedColors: 'none' })
+    await configure(page, 'enabled', false)
+    await expect(ticks.first().locator('time')).toHaveCSS('inset-inline-start', '3px')
+    expect(await opacity(ticks.first().locator('time'))).toBe(255)
+  })
+}
+
+test('long report times and summaries stay pinned while scrolling in both directions', async ({ page }) => {
+  await mount(page, 'dark', 1440)
+  await page.getByRole('tab', { name: '报告' }).click()
+  const panel = page.locator('.dsh-timeline [role=tabpanel]')
+  await panel.evaluate(node => {
+    node.innerHTML = `<section class="timeline-schedule">
+      <div class="timeline-scroll" style="height:190px;overflow:auto">
+        <div class="timeline-canvas" style="position:relative;height:800px">
+          <button class="timeline-block" data-density="full" style="position:absolute;top:40px;height:650px;width:100%;overflow:hidden">
+            <span class="timeline-block-content" style="position:absolute;inset-inline:0;display:flex;flex-direction:column">
+              <span class="timeline-block-time">16:30 · 63h 24m</span>
+              <span class="timeline-block-copy">长报告摘要</span>
+            </span>
+          </button>
+        </div>
+      </div></section>`
+    // DSH Schedule updates the inline offset on scroll, including reverse scroll.
+    const scroll = node.querySelector('.timeline-scroll')
+    const card = scroll.querySelector('.timeline-block')
+    const content = card.querySelector('.timeline-block-content')
+    scroll.onscroll = () => { content.style.top = Math.max(0, scroll.scrollTop - card.offsetTop) + 'px' }
+  })
+  const scroll = panel.locator('.timeline-scroll')
+  // A separate scrolling layer can move ahead of the offset update, even
+  // when the final DOM coordinates match after each scroll event.
+  await expect(scroll).toHaveCSS('will-change', 'auto')
+  await expect(scroll).toHaveCSS('contain', 'none')
+  await expect(scroll.locator('.timeline-canvas')).toHaveCSS('contain', 'size layout')
+  expect(await scroll.evaluate(node => node.scrollHeight)).toBe(800)
+  const positions = await scroll.evaluate(async node => {
+    const card = node.querySelector('.timeline-block')
+    const labels = card.querySelectorAll('.timeline-block-time, .timeline-block-copy')
+    const samples = []
+    for (const top of [80, 210, 420, 260, 100]) {
+      const scrolled = new Promise(resolve => node.addEventListener('scroll', resolve, { once: true }))
+      node.scrollTop = top
+      await scrolled
+      samples.push([...labels].map(label => label.getBoundingClientRect().top - node.getBoundingClientRect().top))
+    }
+    return samples
+  })
+  const [time, summary] = positions[0]
+  expect(time).toBeGreaterThanOrEqual(0)
+  expect(summary).toBeGreaterThan(time)
+  expect(summary).toBeLessThan(190)
+  for (const sample of positions) expect(sample).toEqual([time, summary])
+  await configure(page, 'enabled', false)
+  await expect(scroll.locator('.timeline-canvas')).toHaveCSS('contain', 'none')
+  expect(await scroll.evaluate(node => [node.scrollTop, node.scrollHeight])).toEqual([100, 800])
+})
+
 test('timeline keeps the icon beside a completed tree title as the composer narrows and widens', async ({ page }) => {
   await mount(page, 'dark', 1440)
   const dock = page.locator('.timeline-dock-bar')

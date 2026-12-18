@@ -761,6 +761,10 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     const scheduleBounds = () => {
       if (boundsFrame === undefined) boundsFrame = window.requestAnimationFrame(checkBounds)
     }
+    const onScroll = event => {
+      // Scrolling a sibling pane cannot move this menu's anchor.
+      if (event.target === document || event.target.contains?.(trigger)) scheduleBounds()
+    }
     const boundsObserver = window.ResizeObserver ? new window.ResizeObserver(scheduleBounds) : undefined
     boundsObserver?.observe(popover)
     // Re-entering the trigger need not re-enter its group (the list is a descendant).
@@ -768,7 +772,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     trigger.addEventListener('pointerenter', checkBounds)
     trigger.addEventListener('focus', checkBounds)
     window.addEventListener('resize', scheduleBounds)
-    document.addEventListener('scroll', scheduleBounds, true)
+    document.addEventListener('scroll', onScroll, true)
     window.visualViewport?.addEventListener('resize', scheduleBounds)
     window.visualViewport?.addEventListener('scroll', scheduleBounds)
     const entries = new Map()
@@ -848,7 +852,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       boundsObserver?.disconnect()
       window.cancelAnimationFrame(boundsFrame)
       window.removeEventListener('resize', scheduleBounds)
-      document.removeEventListener('scroll', scheduleBounds, true)
+      document.removeEventListener('scroll', onScroll, true)
       window.visualViewport?.removeEventListener('resize', scheduleBounds)
       window.visualViewport?.removeEventListener('scroll', scheduleBounds)
       for (const {button} of entries.values()) { stopTitles.get(button)?.(); stopTitles.delete(button) }

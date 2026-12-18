@@ -108,6 +108,38 @@ test('file preview movement and scrolling never enter character hit testing, eve
   }
 })
 
+test('timeline scrolling skips idle cursor probes but follows a pressed hand between reports', () => {
+  const state = setup()
+  const { document, window, fire } = state
+  document.body.insertAdjacentHTML('beforeend', `<div class="dsh-timeline"><div class="timeline-scroll">
+    <div class="timeline-canvas" style="cursor:url(data:image/png;base64,AA),default"><time>12:00</time></div>
+  </div></div>`)
+  const scroll = document.querySelector('.timeline-scroll')
+  const canvas = scroll.querySelector('.timeline-canvas')
+  const first = document.querySelector('button')
+  const second = first.cloneNode(true)
+  canvas.append(first, second)
+  let hits = 0, probes = 0
+  document.elementFromPoint = () => { hits++; return second }
+  document.caretPositionFromPoint = () => { probes++ }
+  window.MutationObserver = class { constructor() { probes++ } observe() {} disconnect() {} }
+  fire('pointermove', { clientX: 12, clientY: 30, buttons: 0 }, canvas)
+  for (let i = 0; i < 16; i++) fire('scroll', {}, scroll)
+  assert.equal(probes, 0)
+  assert.equal(hits, 0)
+
+  fire('pointerdown', { clientX: 12, clientY: 30 }, first)
+  assert.ok(first.hasAttribute('data-prts-hand-active'))
+  fire('scroll', {}, scroll)
+  assert.equal(hits, 1)
+  assert.ok(!first.hasAttribute('data-prts-hand-active'))
+  assert.ok(second.hasAttribute('data-prts-hand-active'))
+  fire('pointercancel', {}, second)
+  assert.ok(!second.hasAttribute('data-prts-hand-active'))
+  state.adapter.dispose()
+  state.dom.window.close()
+})
+
 test('conversation bodies never query caret positions or create character ranges', () => {
   for (const markup of [
     '<article data-chat-flow-kind="assistant-step"><div data-markdown>Response</div></article>',

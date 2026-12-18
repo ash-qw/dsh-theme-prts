@@ -21,8 +21,10 @@ test('native running SVG and summary signals use the same A and segmented ring',
   const { document } = dom.window
   const marker = createRunningMarker(document)
   assert.equal(marker.outerHTML, createSessionStatusSignal(document, 'ongoing').firstElementChild.outerHTML)
-  assert.equal(marker.querySelector('text').textContent, 'A')
-  assert.equal(marker.querySelector('circle').getAttribute('stroke-dasharray'), '4.5 11.208')
+  const orbit = marker.querySelector('foreignObject > svg[data-prts-running-orbit]')
+  assert.equal(orbit.namespaceURI, marker.namespaceURI)
+  assert.equal(marker.querySelector(':scope > text').textContent, 'A')
+  assert.equal(orbit.querySelector('circle').getAttribute('stroke-dasharray'), '4.5 11.208')
   dom.window.close()
 })
 

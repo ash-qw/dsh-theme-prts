@@ -461,7 +461,7 @@ test('@facility-vector running SVG markers restore native children when the stat
   await expect(spinner.locator('[data-prts-running-marker]')).toHaveCount(1)
   await expect(native).toHaveCSS('display', 'none')
   await expect(spinner).toHaveCSS('animation-name', 'none')
-  await expect(spinner.locator('[data-prts-running-marker] circle')).toHaveCSS('animation-name', 'prts-running-room-orbit')
+  await expect(spinner.locator('[data-prts-running-orbit]')).toHaveCSS('animation-name', 'prts-running-room-orbit')
   await spinner.evaluate(node => node.setAttribute('data-state', 'done'))
   await expect(spinner).not.toHaveAttribute('data-prts-running-surface')
   await expect(spinner.locator('[data-prts-running-marker]')).toHaveCount(0)
