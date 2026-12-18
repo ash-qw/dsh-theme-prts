@@ -41,3 +41,50 @@ test('the desktop edge tab slides in without resizing or intercepting the sideba
   await page.mouse.move(65, y)
   await expect.poll(right).toBe(12)
 })
+
+for (const mode of ['overlay', 'docked']) {
+  test(`collapsed DSH workspace and account buttons receive clicks with the PRTS rail ${mode}`, async ({ page }) => {
+    await page.addInitScript(mode => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
+      version: 12, enabled: true, bootAnimation: false, railDefaultHidden: mode === 'overlay',
+    })), mode)
+    await page.goto('/tests/fixtures/rc2-harness.html')
+    const root = page.locator('html')
+    await expect(root).toHaveAttribute('data-prts-rail-mode', mode)
+    const frame = page.locator('[data-prts-region="frame"]')
+    await frame.evaluate(node => {
+      // DSH keeps both display:contents slots mounted and swaps in 36px controls.
+      // Put search alongside the edge tab to test their actual hit targets.
+      node.dataset.sidebarCollapsed = 'true'
+      node.style.gridTemplateColumns = '56px minmax(0, 1fr) 0px'
+      const sidebar = node.querySelector('[data-slot="sidebar"]')
+      sidebar.innerHTML = `
+        <div style="display:flex; flex-direction:column">
+          <div data-slot="sidebar.workspaces">
+            <div style="margin-top:calc(50vh - 80px)">
+              <div data-sidebar-workspace-header><button aria-label="Add workspace">+</button></div>
+              <div style="margin-top:12px"><button aria-label="Search sessions">⌕</button></div>
+              <div data-sidebar-list-area></div>
+            </div>
+          </div>
+          <div data-slot="sidebar.settings">
+            <div data-slot="settings.launcher"><button aria-label="Account menu">…</button></div>
+          </div>
+        </div>`
+      for (const button of sidebar.querySelectorAll('button')) {
+        Object.assign(button.style, { width: '36px', height: '36px' })
+        button.addEventListener('click', () => { node.dataset.clicked = button.ariaLabel })
+      }
+    })
+    for (const name of ['Add workspace', 'Search sessions', 'Account menu']) {
+      const button = frame.getByRole('button', { name, exact: true })
+      await expect(button).toHaveCSS('pointer-events', 'auto')
+      await button.click()
+      await expect(frame).toHaveAttribute('data-clicked', name)
+    }
+    await expect(root).not.toHaveAttribute('data-prts-rail-open')
+    if (mode === 'overlay') {
+      await page.locator('[data-prts-rail-launcher]').click()
+      await expect(root).toHaveAttribute('data-prts-rail-open', '')
+    }
+  })
+}

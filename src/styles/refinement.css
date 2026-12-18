@@ -21,13 +21,6 @@ html[data-dsh-prts] [data-prts-region="frame"] > [data-shell-overlay] > * {
   pointer-events: auto;
 }
 
-/* Restore the host Settings entry. The Rhodes mark remains the theme-only entry. */
-html[data-dsh-prts] [data-prts-region="sessions"] [data-slot="sidebar.settings"] {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-}
-
 html[data-dsh-prts] [data-prts-region="sessions"] [data-slot="sidebar.settings"] > button {
   color: var(--prts-ink) !important;
 }

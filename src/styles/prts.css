@@ -872,14 +872,8 @@ html[data-dsh-prts] [data-prts-region="operation"] {
   color: var(--prts-ink);
 }
 
-html[data-dsh-prts] [data-prts-region="frame"][data-sidebar-collapsed] [data-prts-region="sessions"] :is(
-  [data-slot="sidebar.workspaces"],
-  [data-slot="sidebar.settings"]
-) {
-  opacity: 0;
-  pointer-events: none;
-}
-
+/* The collapsed DSH rail still uses the workspace and account slots. Only
+   hide our card decorations while the wide rows leave the sidebar. */
 html[data-dsh-prts] [data-sidebar-collapsed] :is([data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector]) {
   visibility: hidden; content-visibility: hidden;
 }
