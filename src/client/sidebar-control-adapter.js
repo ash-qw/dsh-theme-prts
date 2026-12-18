@@ -116,6 +116,16 @@ function setSidebarAttribute(node, attribute, value) {
   if (node.getAttribute(attribute) !== value) node.setAttribute(attribute, value)
 }
 
+function rowSessionId(row) {
+  return row.getAttribute('data-session-id') || row.getAttribute('data-row-key')?.replace(/^session:/, '')
+}
+
+function sessionPressRow(event) {
+  if (event.button !== 0 || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+    || event.target.closest?.('[data-prts-session-actions], button, a, input, textarea, select, [role="button"], [contenteditable]')) return
+  return event.target.closest?.('[data-prts-session-row][aria-selected="false"]:not([aria-description], [aria-disabled="true"])')
+}
+
 function markSidebarNode(node, attribute, next) {
   if (!node) return
   setSidebarAttribute(node, attribute, '')
@@ -441,8 +451,15 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     stopSessionStatus = source?.subscribe?.(onSummarySourceChange) ?? (() => {})
   }
 
-  let selectionTarget, selectionTargetTimer
+  let selectionTarget, selectionTargetTimer, cardPress
   function clearSelectionTarget() {
+    if (!selectionTarget) return
+    if (cardPress) {
+      cardPress.listeners.abort()
+      window.cancelAnimationFrame(cardPress.frame)
+      window.clearTimeout(cardPress.delivery)
+      cardPress = undefined
+    }
     selectionTarget = undefined
     window.clearTimeout(selectionTargetTimer)
     document?.removeEventListener('pointerdown', interruptSelectionTarget, true)
@@ -455,11 +472,72 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       clearSelectionTarget()
     }
   }
-  function setSelectionTarget(id) {
+  function setSelectionTarget(id, press) {
     clearSelectionTarget()
     selectionTarget = id
+    cardPress = press
     selectionTargetTimer = window.setTimeout(clearSelectionTarget, 4000)
     document.addEventListener('pointerdown', interruptSelectionTarget, true)
+    if (press) syncSelection(pickupRoot)
+    else queueScan()
+  }
+
+  function syncSelection(root) {
+    let active
+    const rows = selectionTarget ? '[data-prts-session-row]' : '[data-prts-session-row]:is([aria-selected="true"], [data-prts-selection-target])'
+    for (const row of root?.querySelectorAll(rows) ?? []) {
+      const current = row.getAttribute('aria-selected') === 'true'
+      const selected = selectionTarget ? rowSessionId(row) === selectionTarget : current
+      if (selectionTarget && (selected || current)) setSidebarAttribute(row, 'data-prts-selection-target', String(selected))
+      else row.removeAttribute('data-prts-selection-target')
+      if (selected && (!active || row === cardPress?.row)) active = row
+    }
+    lifelineAnimator.setTarget(active, active?.querySelector('[data-prts-session-lifeline]'))
+  }
+
+  function beginCardPress(event) {
+    const row = sessionPressRow(event)
+    const id = row && rowSessionId(row)
+    if (!id || event.isPrimary === false) return
+    // Only change the theme's visuals. DSH owns aria-selected and opens on click.
+    const press = { row, listeners: new window.AbortController() }
+    setSelectionTarget(id, press)
+    const { signal } = press.listeners
+    const capture = { capture: true, signal }
+    window.addEventListener('blur', clearSelectionTarget, { signal })
+    document.addEventListener('dragstart', clearSelectionTarget, capture)
+    document.addEventListener('pointercancel', clearSelectionTarget, capture)
+    document.addEventListener('pointerup', up => {
+      if (up.pointerId !== event.pointerId) return
+      if (!row.contains(up.target)) return clearSelectionTarget()
+      // A release need not produce a click (e.g. a cancelled native drag).
+      window.clearTimeout(selectionTargetTimer)
+      selectionTargetTimer = window.setTimeout(clearSelectionTarget, 0)
+    }, capture)
+    pickupRoot.addEventListener('click', click => {
+      if (sessionPressRow(click) !== row || rowSessionId(row) !== id) return clearSelectionTarget()
+      press.listeners.abort()
+      window.clearTimeout(selectionTargetTimer)
+      selectionTargetTimer = window.setTimeout(clearSelectionTarget, 1000)
+      if (press.painted || !click.isTrusted || click.detail !== 1) return
+      // A very fast click can run the entire synchronous conversation mount
+      // before the first paint. Deliver it to the same row after that paint,
+      // retaining DSH's archived-session guard and bubbling handlers.
+      click.stopPropagation()
+      press.click = click
+    }, capture)
+    press.frame = window.requestAnimationFrame(() => {
+      press.painted = true
+      if (!press.click) return
+      // Run navigation as a task after paint. Mounting inside a second frame
+      // callback also blocks that frame's layout and delays the conversation.
+      press.delivery = window.setTimeout(() => {
+        if (!row.isConnected || !pickupRoot.contains(row) || rowSessionId(row) !== id) return clearSelectionTarget()
+        const target = press.click.target
+        if (row.contains(target)) target.dispatchEvent(press.click)
+        else row.click()
+      }, 0)
+    })
   }
 
   let pendingReveal, revealTimer
@@ -971,6 +1049,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   }
   function pickupDown(event) {
     if (sessionPointerInput(event)) clearPickup()
+    else if (event.pointerType === 'mouse') beginCardPress(event)
   }
 
   function queueScan() {
@@ -993,8 +1072,6 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     const next = new Set()
     const nextPins = new Map()
     const nextVectorOwners = new Set()
-    let activeLifelineRow
-    let activeLifeline
     if (root) {
       for (const projection of root.querySelectorAll('[data-prts-owned-projection]')) projection.remove()
       for (const row of root.querySelectorAll('div[role="treeitem"][aria-expanded]')) {
@@ -1017,7 +1094,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         registerVector(controls.menu, { kind: 'button' }, next, nextVectorOwners)
         registerVector(controls.create, { kind: 'button' }, next, nextVectorOwners)
       }
-      const rowSessionId = row => row.getAttribute('data-session-id') || row.getAttribute('data-row-key')?.replace(/^session:/, '')
+      if (cardPress && (!root.contains(cardPress.row) || rowSessionId(cardPress.row) !== selectionTarget)) clearSelectionTarget()
       if (selectionTarget && Array.from(root.querySelectorAll('[role="treeitem"][aria-selected="true"]')).some(row => rowSessionId(row) === selectionTarget)) clearSelectionTarget()
       // The RC workspace browser also renders unkeyed search hits as treeitems.
       const keyedRows = root.querySelector('[data-sidebar-workspace-header]') !== null
@@ -1051,13 +1128,6 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         registerVector(face, { kind: 'face', topNotch: true, sessionNotch: true, texture: 'pickup' }, next, nextVectorOwners)
         registerVector(spine, { kind: 'spine' }, next, nextVectorOwners)
         const id = rowSessionId(row)
-        const selected = selectionTarget ? id === selectionTarget : row.getAttribute('aria-selected') === 'true'
-        if (selectionTarget) row.setAttribute('data-prts-selection-target', String(selected))
-        else row.removeAttribute('data-prts-selection-target')
-        if (!activeLifelineRow && selected) {
-          activeLifelineRow = row
-          activeLifeline = face.querySelector('[data-prts-session-lifeline]')
-        }
         markSidebarNode(row, 'data-prts-session-row', next)
         if (state) {
           setSidebarAttribute(row, 'data-prts-session-state', state)
@@ -1097,7 +1167,6 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       summaryRoot = undefined
       summarySignature = ''
     }
-    lifelineAnimator.setTarget(activeLifelineRow, activeLifeline)
     for (const node of owned) {
       if (next.has(node)) continue
       if (node.hasAttribute?.('data-prts-running-marker')
@@ -1111,6 +1180,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       }
       for (const attribute of OWNED_ATTRIBUTES) node.removeAttribute?.(attribute)
     }
+    syncSelection(root)
     syncVectorOwners(nextVectorOwners)
     pinStates = nextPins
     owned = next
@@ -1172,7 +1242,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       observer = new window.MutationObserver(mutations => {
         syncContextMenuSource()
         const relevant = mutations.filter(mutation => {
-          if (mutation.target.closest?.('[data-prts-owned-session-summary]')) return false
+          if (mutation.target.closest?.('[data-prts-owned-session-summary], [data-prts-owned-facility]')) return false
           if (mutation.type === 'childList' && !mutation.target.closest('[role="treeitem"]')) {
             const changed = [...mutation.addedNodes, ...mutation.removedNodes]
             if (changed.length && changed.every(node => node.nodeType === 1
@@ -1181,6 +1251,8 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
           }
           if (mutation.type === 'attributes') {
             const row = mutation.target.closest('[data-prts-session-row], [data-prts-workspace-row]')
+            if (cardPress && mutation.attributeName === 'aria-selected' && row === mutation.target
+              && row.getAttribute('aria-selected') === 'true') clearSelectionTarget()
             if (mutation.attributeName === 'aria-expanded' && row && mutation.target === menuRows.get(row)) {
               syncRowMenu(row, menuRows.get(row))
               return false

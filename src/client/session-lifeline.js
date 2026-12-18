@@ -293,9 +293,11 @@ export function createSessionLifelineAnimator({ document, window }) {
       row = nextRow
       lifeline = nextLifeline
       filaments = filamentNodes(lifeline)
-      rowVisible = !visibilityObserver
-      if (row) visibilityObserver?.observe(row)
       hovered = !touchPointer?.matches && !row?.hasAttribute('data-prts-session-touch') && Boolean(row?.matches?.(':hover'))
+      // The pointer already hit this row. Start its effect on the selection
+      // frame, before the first asynchronous intersection report.
+      rowVisible = hovered || !visibilityObserver
+      if (row) visibilityObserver?.observe(row)
       flowTime = STATIC_TIME
       strength = hovered ? 0 : 1
       row?.addEventListener?.('pointerenter', onPointerEnter)
