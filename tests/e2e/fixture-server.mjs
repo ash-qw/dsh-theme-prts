@@ -252,6 +252,7 @@ const fixtureBootstrap = `
   const connectionState = observable('connected')
   const openedSessionIds = []
   const previewReferences = new Set()
+  const sessionEvents = observable({ revision: 0 })
   const previewChat = observable({order:['reply'],nodes:new Map([['reply',{kind:'assistant-step',data:{status:'settled',blocks:[{kind:'text',text:'正在检查会话状态，当前进度正常。'}]}}]])})
   const uiConversation = { binding() { return { target() { return previewChat } } } }
   const sessions = {
@@ -265,7 +266,7 @@ const fixtureBootstrap = `
       openedSessionIds.push(sessionId)
     },
     binding(sessionId) {
-      return sessionId === 'fixture-session' ? { session: sessionState } : undefined
+      return sessionId === 'fixture-session' ? { session: sessionState, eventSource: sessionEvents } : undefined
     },
   }
   const connection = { hostDescription, state: connectionState }
@@ -278,6 +279,7 @@ const fixtureBootstrap = `
   }
   window.__PRTS_FIXTURE_RUNTIME__ = {
     sessionList,
+    sessionEvents,
     sessionStatus,
     sessionState,
     sessionFaces,
