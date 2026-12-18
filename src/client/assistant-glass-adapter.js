@@ -10,6 +10,7 @@ const CONTENT_HINT_SELECTOR = [
   '[data-slot*="markdown" i]',
   '.markdown-body',
   '[class*="_markdown_"]',
+  '[class$="_markdown"]',
 ].join(', ')
 const EXCLUDED_SELECTOR = [
   '[role="toolbar"]',

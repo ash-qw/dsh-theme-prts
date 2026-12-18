@@ -32,6 +32,7 @@ for (const fixture of ['rc2', 'rc7']) {
           return {
             active: card.hasAttribute('data-prts-composer-glass-active'),
             surfaces: card.querySelectorAll('[data-prts-composer-glass-surface]').length,
+            signals: card.querySelectorAll(':scope > [data-prts-composer-signal]').length,
             blur: style?.backdropFilter,
             opacity: style?.opacity,
             tint: style?.backgroundColor,
@@ -40,7 +41,7 @@ for (const fixture of ['rc2', 'rc7']) {
           }
         })
         expect(state).toEqual({
-          active: true, surfaces: 1, blur: 'blur(5px) saturate(1)', opacity: '1',
+          active: true, surfaces: 1, signals: 1, blur: 'blur(5px) saturate(1)', opacity: '1',
           tint: scheme === 'dark' ? 'rgba(31, 40, 47, 0.5)' : 'rgba(244, 249, 251, 0.5)',
           focused: true, draft: 'keep this draft',
         })

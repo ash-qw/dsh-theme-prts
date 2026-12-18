@@ -1335,7 +1335,7 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role
   left: -80px;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"])),
+html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surface] {
   position: relative;
   box-sizing: border-box;
@@ -1362,7 +1362,7 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
 }
 
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
-  :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"]))),
+  :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))),
   [data-prts-ai-surface],
   [data-message-role="assistant"],
   [data-message-role="user"],
@@ -1866,7 +1866,7 @@ html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [d
     border-radius: 16px 0 16px 16px !important;
   }
 
-  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"])),
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
   html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surface],
   html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="assistant"] {
     padding: 10px 16px !important;

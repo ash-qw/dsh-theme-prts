@@ -73,7 +73,7 @@ test('tracks menus added after startup and removes every owned marker', async ()
   assert.equal(dom.window.document.querySelector('[data-prts-composer-signal]'), null)
 })
 
-test('releases the signal owned by a composer after that composer is replaced', async () => {
+test('moves the signal to a replacement composer before the next animation frame', async () => {
   const dom = new JSDOM('<!doctype html><body><main data-prts-region="operation"><div data-composer-card>旧输入框</div></main></body>', { pretendToBeVisual: true })
   const { document } = dom.window
   const adapter = createComposerGlassAdapter({ document, window: dom.window })
@@ -83,11 +83,16 @@ test('releases the signal owned by a composer after that composer is replaced', 
 
   const nextComposer = document.createElement('div')
   nextComposer.setAttribute('data-composer-card', '')
-  oldComposer.replaceWith(nextComposer)
-  await flushComposerScan(dom.window)
+  const wrapper = document.createElement('section')
+  wrapper.append(nextComposer)
+  oldComposer.replaceWith(wrapper)
+  await Promise.resolve()
 
   assert.equal(oldComposer.querySelector('[data-prts-composer-signal]'), null)
-  assert.ok(nextComposer.querySelector('[data-prts-composer-signal]'))
+  const signal = nextComposer.querySelector('[data-prts-composer-signal]')
+  assert.ok(signal)
+  await flushComposerScan(dom.window)
+  assert.deepEqual([...nextComposer.querySelectorAll('[data-prts-composer-signal]')], [signal])
   adapter.dispose()
 })
 
@@ -292,16 +297,21 @@ test('each composer keeps its own controlled popup instead of borrowing a global
   assert.equal(document.querySelector('#second').dataset.prtsGlassControl, 'permission')
 })
 
-test('removing the native composer marker releases signals and control ownership', async testContext => {
+test('toggling the native composer marker updates signal and control ownership before the next frame', async testContext => {
   const dom = new JSDOM('<body><main data-prts-region="operation"><div data-composer-card><button aria-haspopup="listbox">+</button></div></main></body>', { pretendToBeVisual: true })
   const { document } = dom.window
   const adapter = createComposerGlassAdapter({ document, window: dom.window })
   testContext.after(() => { adapter.dispose(); dom.window.close() })
   adapter.start()
-  document.querySelector('[data-composer-card]').removeAttribute('data-composer-card')
-  await flushComposerScan(dom.window)
+  const card = document.querySelector('[data-composer-card]')
+  card.removeAttribute('data-composer-card')
+  await Promise.resolve()
   assert.equal(document.querySelector('[data-prts-composer-signal]'), null)
   assert.equal(document.querySelector('[data-prts-glass-control]'), null)
+  card.setAttribute('data-composer-card', '')
+  await Promise.resolve()
+  assert.equal(card.querySelectorAll('[data-prts-composer-signal]').length, 1)
+  assert.equal(card.querySelector('button').dataset.prtsGlassControl, 'action')
 })
 
 test('settings launcher portals receive the system category without changing their controls', async testContext => {

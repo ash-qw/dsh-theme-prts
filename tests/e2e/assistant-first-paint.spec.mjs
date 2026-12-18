@@ -105,7 +105,7 @@ for (const scheme of ['dark', 'light']) {
         expect(frames.second).toEqual(frames.first)
       })
     }
-    test(`history body geometry is stable before deferred marking (${scheme}, ${width})`, async ({ page }) => {
+    for (const markdown of ['_markdown_fixture_5', 'fixture_markdown']) test(`history body geometry is stable before deferred marking (${markdown}, ${scheme}, ${width})`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.addInitScript(scheme => {
         localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
@@ -116,19 +116,19 @@ for (const scheme of ['dark', 'light']) {
       await expect(page.locator('html')).toHaveAttribute('data-prts-conversation-style', 'deck-chat')
       await expect(page.locator('[data-prts-startup]')).toBeHidden()
       await page.addStyleTag({ content: '.history_body { padding: 0; }' })
-      const geometry = await page.evaluate(() => {
+      const geometry = await page.evaluate(markdown => {
         const sample = document.createElement('section')
         sample.style.cssText = 'width:100%;min-width:0'
         sample.innerHTML = `
           <div data-chat-flow-kind="assistant-step" data-chat-group-part="response">
-            <div class="history_body"><div class="_markdown_fixture_5" data-text-interaction-source>
+            <div class="history_body"><div class="${markdown}" data-text-interaction-source>
               <p>延迟扫描前后的正文几何必须保持一致。</p>
               <div class="md-code-block"><div data-code-block-banner>text</div><div data-code-block-content><pre><code>example</code></pre></div></div>
               <div class="md-table-wide"><table><tbody><tr><td>分页表格</td></tr></tbody></table></div>
             </div></div>
           </div>
           <div data-chat-flow-kind="assistant-step" data-chat-group-part="reasoning">
-            <div class="history_body"><div class="_markdown_fixture_5"><p>推理过程不套用正文气泡。</p></div></div>
+            <div class="history_body"><div class="${markdown}"><p>推理过程不套用正文气泡。</p></div></div>
           </div>
         `
         document.querySelector('[data-conversation-scroll]').prepend(sample)
@@ -148,7 +148,7 @@ for (const scheme of ['dark', 'light']) {
         const reasoningPadding = getComputedStyle(sample.querySelector('[data-chat-group-part="reasoning"] .history_body')).padding
         sample.remove()
         return { unmarked, before, after, reasoningPadding }
-      })
+      }, markdown)
       expect(geometry.unmarked).toBe(true)
       expect(geometry.before.padding).toBe(width < 760 ? '10px 16px' : '12px 22px')
       expect(geometry.after).toEqual(geometry.before)

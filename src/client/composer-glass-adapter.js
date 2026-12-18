@@ -2,6 +2,7 @@ const CONTROL_ATTRIBUTE = 'data-prts-glass-control'
 const MENU_ATTRIBUTE = 'data-prts-glass-menu'
 const COMPOSER_SIGNAL_ATTRIBUTE = 'data-prts-composer-signal'
 const POPUP_SELECTOR = '[data-menu-material], [data-trigger-menu], [role="menu"], [role="listbox"]'
+const IMMEDIATE_SELECTOR = `[data-composer-card], ${POPUP_SELECTOR}`
 const TRIGGER_SELECTOR = 'button[aria-haspopup="menu"], button[aria-haspopup="listbox"], [data-slot="conversation.input.permission"] button'
 const PRESET_TRIGGER_SELECTOR = '[data-slot="conversation.hero.agentPreset"] button[aria-haspopup="menu"]'
 const SYSTEM_TRIGGER_SELECTOR = '[data-slot="settings.launcher"] button[aria-haspopup="menu"]'
@@ -92,12 +93,13 @@ export function createComposerGlassAdapter({ document, window, root }) {
   function onMutations(mutations) {
     const relevant = mutations.filter(mutationTouchesComposer)
     if (!relevant.length) return
-    const openingPopup = relevant.some(mutation =>
-      (mutation.type === 'attributes' && ['aria-expanded', 'aria-controls'].includes(mutation.attributeName))
+    // Attach the signal in the same batch as the new composer, before layout.
+    const scanImmediately = relevant.some(mutation =>
+      (mutation.type === 'attributes' && ['aria-expanded', 'aria-controls', 'data-composer-card'].includes(mutation.attributeName))
       || [...(mutation.addedNodes ?? [])].some(node => node.nodeType === 1
-        && (node.matches(POPUP_SELECTOR) || node.querySelector(POPUP_SELECTOR))),
+        && (node.matches(IMMEDIATE_SELECTOR) || node.querySelector(IMMEDIATE_SELECTOR))),
     )
-    if (openingPopup) {
+    if (scanImmediately) {
       cancelScan()
       scan()
     } else queueScan()

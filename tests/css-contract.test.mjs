@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { loadBrowserModule } from './helpers/browser-module.mjs'
 
 const css = (await Promise.all([
   readFile(new URL('../src/styles/prts.css', import.meta.url), 'utf8'),
@@ -20,6 +21,13 @@ const addedCss = (await Promise.all([
 function includesAll(values) {
   for (const value of values) assert.ok(css.includes(value), `missing CSS contract: ${value}`)
 }
+
+test('task captions avoid unqualified positional pseudo-elements in the compiled CSS', t => {
+  // In Chromium with DSH styles, this form makes document.title changes
+  // invalidate the conversation even when the task panel is absent.
+  const { client: { cssText } } = loadBrowserModule(t)
+  assert.doesNotMatch(cssText, /\[data-testid=["']?todo-panel["']?\][^{}]*>\s*:nth-child\(2\)::after/)
+})
 
 test('native semantic tokens follow theme surfaces without flattening status or syntax colors', () => {
   const aliases = css.match(/html\[data-dsh-prts\] body\s*\{([^}]+)\}/)?.[1]
@@ -224,7 +232,7 @@ test('keeps the native turn navigator while adding chat avatars and asymmetric b
     '[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])::before',
     ':is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering]))::after',
     ':is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"])',
-    '[class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"]))',
+    '[class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))',
     '[data-prts-ai-surface]',
     'border-radius: 18px 0 18px 18px',
     'border-radius: 0 18px 18px 18px',
