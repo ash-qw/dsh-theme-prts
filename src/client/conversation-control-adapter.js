@@ -7,7 +7,9 @@ function hasClassSuffix(node, suffix) {
 }
 
 function closestWithClassSuffix(node, suffix) {
-  for (let current = node; current?.nodeType === 1; current = current.parentElement) {
+  // Skip unrelated ancestors natively, then check the exact class token.
+  const selector = `[class*="${suffix}"]`
+  for (let current = node.closest(selector); current; current = current.parentElement?.closest(selector)) {
     if (hasClassSuffix(current, suffix)) return current
   }
   return null

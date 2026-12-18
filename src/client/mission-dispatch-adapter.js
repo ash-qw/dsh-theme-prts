@@ -103,10 +103,9 @@ export function createMissionDispatchAdapter({ document, window, emblemImage, ro
     owned.set(card, next)
   }
 
-  function collect(node, pending) {
+  function collectAdded(node, pending) {
     if (node?.nodeType !== 1) return
-    const card = node.closest('[data-turn-trigger]')
-    if (card) pending.add(card)
+    if (node.matches('[data-turn-trigger]')) pending.add(node)
     for (const child of node.querySelectorAll('[data-turn-trigger]')) pending.add(child)
   }
 
@@ -125,9 +124,11 @@ export function createMissionDispatchAdapter({ document, window, emblemImage, ro
       observer = new window.MutationObserver(mutations => {
         const pending = new Set()
         for (const mutation of mutations) {
-          // The host can replace a header's children while keeping its button.
-          collect(mutation.target, pending)
-          for (const node of mutation.addedNodes) collect(node, pending)
+          // A replaced header affects its own card. Only newly mounted subtrees
+          // can introduce other cards, so don't rescan older sibling messages.
+          const owner = mutation.target.closest('[data-turn-trigger]')
+          if (owner) pending.add(owner)
+          for (const node of mutation.addedNodes) collectAdded(node, pending)
         }
         for (const card of owned.keys()) if (!operation.contains(card)) release(card)
         for (const card of pending) decorate(card)

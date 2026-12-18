@@ -12,7 +12,8 @@ test('classifies only stable conversation controls without depending on localize
   const dom = new JSDOM(`<!doctype html><html><body>
     <main data-prts-region="operation">
       <header><button class="nL4_yW_sessionLogButton"><span>任意语言</span></button></header>
-      <div class="Md3f7G_older"><button>任意语言</button></div>
+      <div class="Md3f7G_older extra"><div class="inner_olderLabel"><button id="history">任意语言</button></div></div>
+      <div class="other_olderLabel"><button id="similar">任意语言</button></div>
       <div data-produced-files-row><button>report.md</button></div>
       <button class="P4kPIW_showFolder">任意语言</button>
       <article data-chat-flow-kind="assistant-step">
@@ -38,6 +39,8 @@ test('classifies only stable conversation controls without depending on localize
     .map(node => node.getAttribute(CONVERSATION_CONTROL_ATTRIBUTE))
     .sort()
   assert.deepEqual(kinds, ['cta', 'danger', 'file', 'header', 'inspect', 'micro', 'utility', 'utility'])
+  assert.equal(document.querySelector('#history').getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'utility')
+  assert.equal(document.querySelector('#similar').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
   assert.equal(document.querySelector('.host_cardPreview').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
   assert.equal(document.querySelector('#notice-header').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
   assert.equal(document.querySelector('.fixture_warningTrigger').hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)

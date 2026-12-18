@@ -24,6 +24,7 @@ for (const scheme of ['dark', 'light']) for (const style of ['native', 'deck-cha
             <details><summary id="summary">Details</summary>More text</details>
             <div role="toolbar" id="toolbar">Toolbar <button id="action">Action</button></div>
             <button id="nested-control"><span data-markdown>Markdown-like control label</span></button>
+            <div role="button"><div data-markdown><p id="control-paragraph">Action <code>label</code></p></div></div>
             <a href="#"><span class="markdown-label" id="nested-link">Markdown-like link label</span></a>
             <span data-text-interaction-exclude id="excluded" style="user-select:none">Chrome label</span>
             <div id="drag" style="cursor:grab">Native drag</div><button id="disabled" disabled>Unavailable</button>
@@ -105,6 +106,7 @@ for (const scheme of ['dark', 'light']) for (const style of ['native', 'deck-cha
       ['#chrome', 'default'], ['#outside', 'default'], ['#language', 'default'], ['#toolbar', 'default'], ['#excluded', 'default'], ['#blank', 'default'],
       ['#retry', 'pointer'], ['#link span', 'pointer'], ['#copy', 'pointer'], ['#summary', 'pointer'], ['#action', 'pointer'],
       ['#nested-control span', 'pointer'], ['#nested-link', 'pointer'],
+      ['#control-paragraph', 'pointer'], ['#control-paragraph code', 'pointer'],
       ['#drag', 'grab'], ['#disabled', 'not-allowed'], ['#input', 'text'], ['#resize', 'ew-resize'],
     ]) {
       await page.locator(selector).hover()

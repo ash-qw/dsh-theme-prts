@@ -1354,10 +1354,8 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surf
   color: inherit;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
-  [data-prts-ai-surface],
-  [data-message-role="assistant"]
-) :is(p, li, h1, h2, h3, h4, h5, h6) {
+html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surface] :is(p, li, h1, h2, h3, h4, h5, h6),
+html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="assistant"] :is(p, li, h1, h2, h3, h4, h5, h6) {
   color: var(--prts-ink) !important;
 }
 

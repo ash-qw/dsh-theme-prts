@@ -401,6 +401,67 @@ test('pauses particle rendering during bulk hydration and resumes after stable f
   adapter.dispose()
 })
 
+test('hydration counting stops as soon as the accumulated burst reaches the pause threshold', async t => {
+  const { dom, scroller } = fixture()
+  const { window } = dom
+  const { document } = window
+  const adapter = createParticleFieldAdapter({ document, window, emblem: '<svg />', emblemMasks: masksFor() })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.update({ enabled: true, motion: 'full' })
+  const history = document.createElement('section')
+  history.innerHTML = '<article data-chat-flow-kind="assistant-step"></article>'.repeat(8)
+  scroller.append(history)
+  await Promise.resolve()
+  assert.equal(adapter.inspect().hydrationPaused, false)
+
+  const batch = history.cloneNode(true)
+  let counted = 0
+  for (const row of batch.children) {
+    const matches = row.matches.bind(row)
+    row.matches = selector => {
+      if (selector.includes('[data-chat-flow-kind]')) counted++
+      return matches(selector)
+    }
+  }
+  scroller.append(batch)
+  await Promise.resolve()
+  assert.equal(adapter.inspect().hydrationPaused, true)
+  assert.equal(counted, 2, 'two mutation records and ten rows already meet the threshold')
+})
+
+test('canvas batches preserve per-particle colors and alpha during emblem transitions', t => {
+  const { dom, scroller, step } = fixture()
+  const { window } = dom
+  const { document } = window
+  let fills = [], points
+  window.CanvasRenderingContext2D = class {}
+  window.HTMLCanvasElement.prototype.getContext = () => ({
+    setTransform() {}, clearRect() { fills = [] },
+    beginPath() { points = 0 }, moveTo() {}, arc() { points++ },
+    fill() { fills.push([this.fillStyle, points]) },
+  })
+  const adapter = createParticleFieldAdapter({ document, window, emblem: '<svg />', emblemMasks: masksFor() })
+  t.after(() => { adapter.dispose(); window.close() })
+  const emblem = n => ({ kind: 'custom', key: String(n), targets: {
+    standard: Array.from({ length: n }, (_, i) => ({ x: i / 10, y: 0 })),
+  } })
+  adapter.setCustomEmblemConfiguration({ conversation: [emblem(2), emblem(5)] })
+  adapter.update({ enabled: true, motion: 'full', conversationParticleDensity: 'standard' })
+  assert.deepEqual(fills, [['rgba(238,246,242,0.72)', 2]])
+  scroller.scrollTop = 800
+  scroller.dispatchEvent(new window.Event('scroll'))
+  step()
+  assert.deepEqual(fills, [['rgba(238,246,242,0.72)', 2], ['rgba(238,246,242,0)', 3]])
+  step(450)
+  assert.equal(fills.length, 2)
+  assert.deepEqual(fills[0], ['rgba(46,215,228,0.72)', 2])
+  assert.match(fills[1][0], /^rgba\(46,215,228,0\.\d+\)$/)
+  assert.notEqual(fills[0][0], fills[1][0])
+  assert.equal(fills[1][1], 3)
+  document.documentElement.dataset.prtsScheme = 'light'
+  step(450)
+  assert.deepEqual(fills, [['rgba(41,49,46,0.66)', 5]])
+})
 
 test('performs zero layout and computed-style reads inside a particle animation frame', () => {
   const { dom, step } = fixture()

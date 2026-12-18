@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 // The Chromium headless shell stubs window.find, even for visible text.
 test.use({ channel: 'chromium' })
 
-async function mount(page, conversationStyle = 'native') {
+async function mount(page, conversationStyle = 'native', { streaming = true, delayedScroll = false, running = false } = {}) {
   await page.addInitScript(conversationStyle => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
     version: 12, enabled: true, bootAnimation: false, conversationStyle,
   })), conversationStyle)
@@ -11,14 +11,14 @@ async function mount(page, conversationStyle = 'native') {
   await expect(page.locator('html')).toHaveAttribute('data-prts-conversation-style', conversationStyle)
   await page.addStyleTag({ content: `
     [data-conversation-scroll] { position:fixed; top:30px; left:350px; width:800px; height:400px; overflow:auto; }
-    [data-chat-flow] { width:700px; margin:auto; }
+    [data-chat-flow] { width:var(--history-width, 700px); margin:auto; }
     [data-chat-flow-kind] { display:flex; flex-direction:column; }
     .layout_body { display:flex; flex-direction:column; }
     .layout_markdown { padding:3px; border:1px solid; line-height:22px; font-size:var(--dsh-content-font-size,14px); }
     .layout_markdown p { margin:0; }
   ` })
-  return page.evaluate(() => {
-    const { sessionList } = window.__PRTS_FIXTURE_RUNTIME__
+  return page.evaluate(({ streaming, delayedScroll, running }) => {
+    const { sessionList, sessionEvents } = window.__PRTS_FIXTURE_RUNTIME__
     const scroll = document.querySelector('[data-conversation-scroll]')
     const main = scroll.closest('[data-slot="conversation"]')
     main.dataset.conversationVariant = 'main'
@@ -29,10 +29,24 @@ async function mount(page, conversationStyle = 'native') {
           <div class="layout_markdown" data-markdown data-text-interaction-source>${body}</div>
         </div></div>
       </div>`
-    const markup = '<div data-chat-flow><div data-slot="conversation.chat.flow">'
-      + row('old:1', prose.replace('Existing', 'Archived')) + row('small', 'Short') + row('media', prose + '<img alt="image">')
-      + row('stream', prose, 'data-streaming') + row('fold', prose + '<details><summary>More</summary></details>')
-      + row('last') + '</div></div>'
+    const step = (turn, index, live = false) => row(`14:assistant-step${turn}:${index}`, prose,
+      `data-chat-turn="${turn}"${live ? ' data-streaming' : ''}`)
+    const history = running
+      ? step(1, 1) + step(2, 1) + step(2, 2) + step(3, 1, true) + row('last')
+      : row('old:1', prose.replace('Existing', 'Archived')) + row('small', 'Short') + row('media', prose + '<img alt="image">')
+      + (streaming ? row('stream', prose, 'data-streaming') : '')
+      + row('fold', prose + '<details><summary>More</summary></details>')
+      + row('last')
+    const markup = '<div data-chat-flow><div data-slot="conversation.chat.flow">' + history + '</div></div>'
+    window.publishChange = (change, delta = 1) => sessionEvents.set({
+      revision: sessionEvents.getSnapshot().revision + delta,
+      change,
+      get entries() { throw new Error('Layout caching must not materialize the event history') },
+    })
+    window.appendEvent = (type, turn, step = 1, delta = 1) => window.publishChange({
+      kind: 'append',
+      entries: [{ type: type === 'assistant/live-chunk' ? 'transient' : 'event', event: { type, data: { turn, step } } }],
+    }, delta)
     window.readLayout = () => {
       const text = scroll.querySelector('[data-text-interaction-source]')
       const rect = text.getBoundingClientRect()
@@ -53,8 +67,10 @@ async function mount(page, conversationStyle = 'native') {
       // Read synchronously just as the host restores its saved scroll position.
       if (open) return window.readLayout()
     }
-    return window.showHistory(true)
-  })
+    const initial = window.showHistory(true)
+    if (delayedScroll) scroll.scrollTop = 0
+    return initial
+  }, { streaming, delayedScroll, running })
 }
 
 async function revisit(page) {
@@ -67,9 +83,82 @@ async function revisit(page) {
 }
 
 for (const style of ['native', 'deck-chat']) {
+  test(`background output preserves completed replies at scroll restoration (${style})`, async ({ page }) => {
+    const initial = await mount(page, style, { running: true })
+    const cached = ['14:assistant-step1:1', '14:assistant-step2:1', '14:assistant-step2:2']
+    // The first visit ends before the trailing debounce, while the tail is still growing.
+    const during = await page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      window.showHistory(false)
+      for (let i = 0; i < 12; i++) window.appendEvent('assistant/live-chunk', 3)
+      return window.showHistory(true)
+    })
+    expect(during).toEqual({ ...initial, cached })
+    const result = await page.evaluate(() => {
+      const sheet = document.adoptedStyleSheets.find(sheet => sheet.cssRules[0]?.style.contentVisibility === 'auto')
+      const firstRule = sheet.cssRules[0]
+      for (let i = 0; i < 40; i++) window.appendEvent('assistant/live-chunk', 3)
+      const scroll = document.querySelector('[data-conversation-scroll]')
+      return {
+        layout: window.readLayout(), sameRule: sheet.cssRules[0] === firstRule,
+        bottom: scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop,
+      }
+    })
+    expect(result).toEqual({ layout: during, sameRule: true, bottom: 0 })
+    const completed = await page.evaluate(() => {
+      window.showHistory(false)
+      window.appendEvent('assistant/message', 3)
+      window.appendEvent('step/end', 3)
+      window.publishChange({ kind: 'settle-assistant', attemptId: 'completed' })
+      window.appendEvent('turn/end', 3)
+      window.appendEvent('turn/start', 4)
+      window.appendEvent('assistant/live-chunk', 4)
+      return window.showHistory(true)
+    })
+    expect(completed).toEqual(during)
+  })
+
+  test(`switching pane widths reuses only exact history measurements (${style})`, async ({ page }) => {
+    const wide = await mount(page, style, { streaming: false })
+    const cached = () => page.evaluate(() => window.readLayout().cached)
+    await expect.poll(cached).toEqual(['old:1'])
+    const switchFrom = width => page.evaluate(async width => {
+      window.showHistory(false)
+      const scroll = document.querySelector('[data-conversation-scroll]')
+      scroll.style.setProperty('--history-width', width + 'px')
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return window.showHistory(true)
+    }, width)
+    const narrow = await switchFrom(450)
+    expect(narrow.cached).toEqual([])
+    expect(narrow.height).toBeGreaterThan(wide.height)
+    await expect.poll(cached).toEqual(['old:1'])
+    expect(await switchFrom(700)).toEqual({ ...wide, cached: ['old:1'] })
+    expect(await switchFrom(450)).toEqual({ ...narrow, cached: ['old:1'] })
+    // While the host interpolates its columns, neither saved size applies.
+    await page.locator('[data-conversation-scroll]').evaluate(scroll => scroll.style.setProperty('--history-width', '450.5px'))
+    await expect.poll(cached).toEqual([])
+    await page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.sessionEvents.set({ revision: 2 }))
+    expect(await switchFrom(700)).toEqual(wide)
+  })
+
+  test(`first layout reuses measured offscreen text without changing the reading position (${style})`, async ({ page }) => {
+    const initial = await mount(page, style, { streaming: false })
+    expect(initial.cached).toEqual([])
+    const read = () => page.evaluate(() => {
+      const scroll = document.querySelector('[data-conversation-scroll]')
+      return { ...window.readLayout(), bottom: scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop }
+    })
+    await expect.poll(read).toEqual({ ...initial, cached: ['old:1'], bottom: 0 })
+    await page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.sessionEvents.set({ revision: 1 }))
+    expect(await read()).toEqual({ ...initial, bottom: 0 })
+  })
+
   test(`stable offscreen replies keep their dimensions on repeated returns (${style})`, async ({ page }) => {
     const initial = await mount(page, style)
     expect(initial.cached).toEqual([])
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    expect(await page.evaluate(() => window.readLayout())).toEqual(initial)
     for (let i = 0; i < 3; i++) {
       expect(await revisit(page)).toEqual({ ...initial, cached: ['old:1'] })
     }
@@ -85,6 +174,97 @@ for (const style of ['native', 'deck-chat']) {
     await expect.poll(() => page.evaluate(() => window.readLayout().cached)).toEqual([])
   })
 }
+
+test('a streaming revisit can first match its measured width after the right pane settles', async ({ page }) => {
+  const initial = await mount(page, 'native', { running: true })
+  const before = await page.evaluate(async () => {
+    const next = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    await next()
+    window.showHistory(false)
+    const scroll = document.querySelector('[data-conversation-scroll]')
+    scroll.style.setProperty('--history-width', '520px')
+    await next()
+    window.appendEvent('assistant/live-chunk', 3)
+    const before = window.showHistory(true)
+    await next()
+    scroll.style.removeProperty('--history-width')
+    return before
+  })
+  expect(before.cached).toEqual([])
+  expect(before.height).toBeGreaterThan(initial.height)
+  await expect.poll(() => page.evaluate(() => window.readLayout())).toEqual({
+    ...initial, cached: ['14:assistant-step1:1', '14:assistant-step2:1', '14:assistant-step2:2'],
+  })
+})
+
+test('a settled reply joins the cache and code wrapping only removes its own rule', async ({ page }) => {
+  await mount(page, 'native', { running: true })
+  const before = await revisit(page)
+  const read = () => page.evaluate(() => window.readLayout())
+  await page.evaluate(() => {
+    window.appendEvent('assistant/message', 3)
+    document.querySelector('[data-chat-turn="3"]').removeAttribute('data-streaming')
+    window.appendEvent('turn/end', 3)
+  })
+  await expect.poll(read).toEqual({ ...before, cached: [...before.cached, '14:assistant-step3:1'] })
+  await page.locator('[data-chat-turn="3"] [data-text-interaction-source]').evaluate(text => {
+    text.dataset.codeWrap = 'false'
+  })
+  await expect.poll(read).toEqual(before)
+  await page.waitForTimeout(250)
+  expect(await read()).toEqual(before)
+})
+
+test('a retry hidden between chunks invalidates just the affected step in both widths', async ({ page }) => {
+  await mount(page, 'native', { running: true })
+  const all = ['14:assistant-step1:1', '14:assistant-step2:1', '14:assistant-step2:2']
+  expect((await revisit(page)).cached).toEqual(all)
+  const width = px => page.locator('[data-conversation-scroll]').evaluate((scroll, px) => {
+    scroll.style.setProperty('--history-width', px + 'px')
+  }, px)
+  await width(550)
+  expect((await revisit(page)).cached).toEqual(all)
+  const retry = await page.evaluate(() => {
+    window.showHistory(false)
+    window.appendEvent('assistant/live-chunk', 3)
+    window.appendEvent('llm/retry', 2, 1)
+    window.appendEvent('assistant/live-chunk', 3)
+    return window.showHistory(true).cached
+  })
+  expect(retry).toEqual([all[0], all[2]])
+  await width(700)
+  await expect.poll(() => page.evaluate(() => window.readLayout().cached)).toEqual(retry)
+  await page.evaluate(() => window.appendEvent('turn/end', 2))
+  expect(await page.evaluate(() => window.readLayout().cached)).toEqual([all[0]])
+})
+
+test('missed revisions and history replacement cannot be masked by a later live chunk', async ({ page }) => {
+  await mount(page, 'native', { running: true })
+  for (const change of ['gap', 'replace', 'prepend', 'unknown']) {
+    expect((await revisit(page)).cached).toHaveLength(3)
+    const cached = await page.evaluate(change => {
+      window.showHistory(false)
+      if (change === 'gap') window.appendEvent('assistant/live-chunk', 3, 1, 2)
+      else window.publishChange({ kind: change, entries: [] })
+      window.appendEvent('assistant/live-chunk', 3)
+      return window.showHistory(true).cached
+    }, change)
+    expect(cached).toEqual([])
+  }
+})
+
+test('a late scroll restoration still captures offscreen replies for the next visit', async ({ page }) => {
+  const initial = await mount(page, 'native', { streaming: false, delayedScroll: true })
+  const beforeScroll = await page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const scroll = document.querySelector('[data-conversation-scroll]')
+    const before = { ...window.readLayout(), top: scroll.scrollTop }
+    scroll.scrollTop = scroll.scrollHeight
+    return before
+  })
+  expect(beforeScroll).toEqual({ ...initial, top: 0 })
+  expect(await revisit(page)).toEqual({ ...initial, cached: ['old:1'] })
+})
 
 test('a changed history, including retries with the same flow key, discards cached sizes', async ({ page }) => {
   await mount(page)

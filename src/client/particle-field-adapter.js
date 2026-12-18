@@ -8,6 +8,8 @@ const DENSITY_CROSSFADE_MS = 140
 const RESIZE_SETTLE_MS = 160
 const RESIZE_RESTORE_MS = 120
 const HYDRATION_SETTLE_MS = 120
+const HYDRATION_THRESHOLD = 12
+const MESSAGE_SELECTOR = '[data-chat-flow-kind], [data-message-role]'
 const IDLE_SETTLE_FRAMES = 8
 const IDLE_SETTLE_SPEED = 0.02
 const IDLE_SETTLE_GLOW_DISTANCE = 0.15
@@ -24,7 +26,8 @@ const SIGNIFICANT_COMPONENT_AREA = 20
 const LATTICE_PHASE_DIVISIONS = 20
 const MASK_COMPONENT_CACHE = new WeakMap()
 
-function countMatchingDescendants(node, selector, limit = 16) {
+function countMatchingDescendants(node, selector, limit) {
+  if (limit <= 0 || node.childElementCount === 0) return 0
   const document = node?.ownerDocument
   if (!document?.createTreeWalker) {
     return Math.min(limit, node?.querySelectorAll?.(selector)?.length ?? 0)
@@ -32,10 +35,10 @@ function countMatchingDescendants(node, selector, limit = 16) {
   const showElement = document.defaultView?.NodeFilter?.SHOW_ELEMENT ?? 1
   const walker = document.createTreeWalker(node, showElement)
   let count = 0
-  let current = walker.firstChild()
-  while (current && count < limit) {
+  while (count < limit) {
+    const current = walker.nextNode()
+    if (!current) break
     if (current.matches?.(selector)) count += 1
-    current = walker.nextNode()
   }
   return count
 }
@@ -1374,6 +1377,8 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
       const baseAlpha = (lightScheme ? 0.66 : 0.72) + .16 * contrast
       const radiusScale = (lightScheme ? 1.12 : 1) * (1 + .08 * contrast)
       const particleBatches = typeof context.moveTo === 'function' ? new Map() : null
+      // Accent follows frame progress. Only opacity varies between particles.
+      let rgb
 
       for (const particle of particles) {
         const target = targetPosition(particle, frameGeometry)
@@ -1410,8 +1415,7 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
           0,
           1,
         )
-        const color = particleColor(target.accent, lightScheme)
-        const fillStyle = 'rgba(' + color[0] + ',' + color[1] + ',' + color[2] + ',' + alpha + ')'
+        rgb ??= particleColor(target.accent, lightScheme).join(',')
         const densityRadius = densityTransition
           ? interpolate(densityTransition.fromRadius, densityTransition.toRadius, easeInOut(densityTransition.progress))
           : particle.size
@@ -1420,19 +1424,19 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
           : densityRadius
         const radius = transitionRadius * radiusScale
         if (particleBatches) {
-          const points = particleBatches.get(fillStyle) ?? []
-          points.push(particle.x, particle.y, radius)
-          particleBatches.set(fillStyle, points)
+          const points = particleBatches.get(alpha)
+          if (points) points.push(particle.x, particle.y, radius)
+          else particleBatches.set(alpha, [particle.x, particle.y, radius])
         } else {
-          context.fillStyle = fillStyle
+          context.fillStyle = 'rgba(' + rgb + ',' + alpha + ')'
           context.beginPath()
           context.arc(particle.x, particle.y, radius, 0, Math.PI * 2)
           context.fill()
         }
       }
       if (particleBatches) {
-        for (const [fillStyle, points] of particleBatches) {
-          context.fillStyle = fillStyle
+        for (const [alpha, points] of particleBatches) {
+          context.fillStyle = 'rgba(' + rgb + ',' + alpha + ')'
           context.beginPath()
           for (let index = 0; index < points.length; index += 3) {
             context.moveTo(points[index] + points[index + 2], points[index + 1])
@@ -1656,25 +1660,24 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
 
   function registerContentMutations(mutations) {
     if (!fieldEnabled() || phoneStatic() || transition?.fromHero) return
-    let weight = mutations.length
+    // The remaining history cannot change the pause decision once the burst is large enough.
+    mutationBurstScore += mutations.length
     for (const mutation of mutations) {
+      if (mutationBurstScore >= HYDRATION_THRESHOLD) break
       for (const node of [...mutation.addedNodes, ...mutation.removedNodes]) {
         if (node?.nodeType === 1) {
-          if (node.matches?.('[data-chat-flow-kind], [data-message-role]')) weight += 1
-          weight += countMatchingDescendants(
-            node,
-            '[data-chat-flow-kind], [data-message-role]',
-          )
-        } else if (node?.nodeType === 3) weight += 1
+          if (node.matches?.(MESSAGE_SELECTOR)) mutationBurstScore += 1
+          mutationBurstScore += countMatchingDescendants(node, MESSAGE_SELECTOR, HYDRATION_THRESHOLD - mutationBurstScore)
+        } else if (node?.nodeType === 3) mutationBurstScore += 1
+        if (mutationBurstScore >= HYDRATION_THRESHOLD) break
       }
     }
-    mutationBurstScore += weight
     if (mutationBurstTimer !== undefined) window.clearTimeout?.(mutationBurstTimer)
     mutationBurstTimer = window.setTimeout?.(() => {
       mutationBurstTimer = undefined
       mutationBurstScore = 0
     }, 48)
-    if (mutationBurstScore >= 12) pauseForHydration()
+    if (mutationBurstScore >= HYDRATION_THRESHOLD) pauseForHydration()
   }
 
   function pauseForHydration() {
@@ -1959,11 +1962,15 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
             for (const mutation of mutations) {
               if (mutation.target?.closest?.('[data-prts-particle-layer], [data-prts-ambient-layer]')) continue
               if (operation?.contains?.(mutation.target)) contentChanged = true
+              if (mountChanged) continue
               for (const node of [...mutation.addedNodes, ...mutation.removedNodes]) {
                 if (node?.nodeType !== 1) continue
                 if (node.matches?.('[data-prts-region="operation"], [data-conversation-scroll]')
-                  || node.querySelector?.('[data-prts-region="operation"], [data-conversation-scroll]')) mountChanged = true
-                if (node === heroMarker || node.matches?.(HERO_SELECTOR) || node.querySelector?.(HERO_SELECTOR)) heroChanged = true
+                  || node.querySelector?.('[data-prts-region="operation"], [data-conversation-scroll]')) {
+                  mountChanged = true
+                  break
+                }
+                if (!heroChanged && (node === heroMarker || node.matches?.(HERO_SELECTOR) || node.querySelector?.(HERO_SELECTOR))) heroChanged = true
               }
             }
             if (contentChanged) registerContentMutations(mutations)

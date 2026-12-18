@@ -6,6 +6,27 @@ import { createMissionDispatchAdapter } from '../src/client/mission-dispatch-ada
 const header = '<button aria-expanded="false" aria-controls="notice-body"><span><svg><use href="#request" /></svg></span><span>Execution requested</span><time datetime="2026-11-20T09:12:00Z">17:12</time><svg></svg></button>'
 const flush = window => new Promise(resolve => window.setTimeout(resolve, 0))
 
+test('mounting history scans new branches without revisiting the entire message list', async t => {
+  const dom = new JSDOM('<main data-prts-region="operation"><div data-chat-flow></div></main>')
+  const { document } = dom.window
+  const flow = document.querySelector('[data-chat-flow]')
+  const adapter = createMissionDispatchAdapter({ document, window: dom.window })
+  t.after(() => { adapter.dispose(); dom.window.close() })
+  adapter.start()
+  const query = flow.querySelectorAll.bind(flow)
+  let rescans = 0
+  flow.querySelectorAll = selector => {
+    if (selector === '[data-turn-trigger]') rescans++
+    return query(selector)
+  }
+  for (let i = 0; i < 40; i++) flow.append(document.createElement('article'))
+  flow.insertAdjacentHTML('beforeend', `<article><section data-turn-trigger>${header}</section></article>`)
+  flow.insertAdjacentHTML('beforeend', `<section data-turn-trigger>${header}</section>`)
+  await flush(dom.window)
+  assert.equal(flow.querySelectorAll('[data-prts-mission]').length, 2)
+  assert.equal(rescans, 0)
+})
+
 test('mission decoration preserves native controls, text and handlers and fully cleans up', async () => {
   const dom = new JSDOM(`<main data-prts-region="operation"><section data-turn-trigger>${header}</section></main>`)
   const { document } = dom.window

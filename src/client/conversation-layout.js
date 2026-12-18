@@ -1,32 +1,162 @@
 // DSH restores the reading position in a layout effect, before DOM observers
-// can run. Reuse measured content boxes when the same history becomes the
-// main view again. The browser still lays out visible and searched text.
+// can run. Reuse actual content boxes after that first layout and on return.
+// The browser still lays out visible and searched text.
 const MAIN = '[data-conversation-variant="main"][data-conversation-session]'
 const FLOW = MAIN + ' [data-conversation-scroll] [data-chat-flow]'
 const ROW = '[data-chat-flow-kind="assistant-step"][data-chat-group-part="response"]:not([hidden], [data-turn-process-hidden])'
 const TEXT = '[data-text-interaction-source]:only-child'
 const UNSTABLE = 'img, video, audio, iframe, canvas, details, [data-code-wrap="false"], [aria-expanded]'
 const MAX_SESSIONS = 5
+const MAX_WIDTHS = 2
 const MAX_REPLIES = 32
 const MAX_CANDIDATES = 64
 const MIN_HEIGHT = 300
+const STEP_EVENTS = new Set([
+  'assistant/live-chunk', 'assistant/message', 'assistant/attempt', 'llm/retry', 'llm/retry-started',
+  'step/start', 'step/end', 'tool/call', 'tool/result', 'developer/message', 'system/message',
+])
+
+function stylesheet(size) {
+  return Array.from(size.rules.values(), rule => rule.css).join('\n')
+}
+
+function follows(turn, step, last) {
+  return turn > last.turn || (turn === last.turn && step > last.step)
+}
+
+// Recompute the high-water mark only when the bounded set of rules changes.
+// Unknown coordinates sort last so they always take the conservative path.
+function latestReply(sizes) {
+  let last
+  for (const size of sizes) {
+    for (const rule of size.rules.values()) {
+      if (!last || follows(rule.turn, rule.step, last)) last = rule
+    }
+  }
+  return last
+}
+
+function matchesSource(entry, source, snapshot) {
+  return source && entry.source.deref() === source && snapshot && (entry.snapshot
+    ? entry.snapshot.deref() === snapshot
+    : entry.revision === snapshot.revision)
+}
 
 export function createConversationLayout({ document, window, getSessions }) {
   const recent = new Map()
+  // DSH's unsubscribe closure holds the feed and its entire history. Keep it
+  // reachable only as long as DSH itself keeps that feed alive.
+  const subscriptions = new WeakMap()
   let operation, flow, sessions, timer, unsubscribe
   let resize, changes, typography, columnWidth, operationWidth
+  let awaitingLayout = false
 
   function drop(id) {
     const entry = recent.get(id)
     if (!entry) return
-    entry.unsubscribe?.()
+    const source = entry.source.deref()
+    subscriptions.get(source)?.()
+    subscriptions.delete(source)
     if (entry.sheet) document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== entry.sheet)
     recent.delete(id)
   }
 
   function forget() {
+    awaitingLayout = false
     for (const id of recent.keys()) drop(id)
     schedule()
+  }
+
+  // A session can first render at the previous pane width, then settle at
+  // another one. Reuse only exact observations, never interpolate during a drag.
+  function matchWidth(entry) {
+    return entry.sizes.find(size => size.operation === operationWidth && size.column === columnWidth)
+  }
+
+  function applyWidth(entry) {
+    const size = matchWidth(entry)
+    if (!size) {
+      if (entry.sheet && !entry.sheet.disabled) entry.sheet.disabled = true
+      return
+    }
+    if (!entry.sheet) {
+      entry.sheet = new window.CSSStyleSheet()
+      entry.sheet.replaceSync(stylesheet(size))
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, entry.sheet]
+    } else {
+      if (entry.applied !== size) entry.sheet.replaceSync(stylesheet(size))
+      if (entry.sheet.disabled) entry.sheet.disabled = false
+    }
+    entry.applied = size
+  }
+
+  function removeRules(id, entry, affected) {
+    let changed = false
+    for (const size of entry.sizes) {
+      const count = size.rules.size
+      for (const [key, rule] of size.rules) {
+        if (affected(rule, key)) size.rules.delete(key)
+      }
+      if (size.rules.size === count) continue
+      changed = true
+      if (entry.applied === size) entry.sheet.replaceSync(stylesheet(size))
+      size.refresh = true
+    }
+    if (!changed) return
+    entry.sizes = entry.sizes.filter(size => size.rules.size)
+    if (!entry.sizes.length) drop(id)
+    else entry.last = latestReply(entry.sizes)
+  }
+
+  function acceptEvent(id, entry, event) {
+    const type = event?.type
+    if (type === 'user/message' || type === 'request/header') return true
+    const boundary = type === 'turn/start' || type === 'turn/end'
+    if (!boundary && !STEP_EVENTS.has(type)) return false
+    const { turn, step } = event.data ?? {}
+    if (!Number.isSafeInteger(turn) || turn < 0 || (!boundary && (!Number.isSafeInteger(step) || step < 0))) return false
+    // The usual live chunk is newer than every measured reply. It needs no
+    // DOM work, history materialization, stylesheet changes or debounce timer.
+    if (!follows(turn, boundary ? -1 : step, entry.last)) {
+      removeRules(id, entry, rule => rule.turn === Infinity || (rule.turn === turn
+        && (boundary || rule.step === Infinity || rule.step === step)))
+    }
+    if (type === 'turn/end' || type === 'assistant/message') {
+      for (const size of entry.sizes) size.refresh = true
+      if (entry.current) schedule()
+    }
+    return true
+  }
+
+  function acceptChange(id, entry, snapshot) {
+    // Each delta covers exactly one revision. A later append cannot vouch for
+    // an unseen retry or history replacement with the same turn/step keys.
+    if (!Number.isSafeInteger(entry.revision) || snapshot?.revision !== entry.revision + 1) return false
+    const change = snapshot.change
+    if (change?.kind === 'append' && Array.isArray(change.entries) && change.entries.length) {
+      for (const item of change.entries) {
+        if (!acceptEvent(id, entry, item?.event)) return false
+      }
+    } else if (change?.kind === 'settle-assistant') {
+      // Retiring transient chunks alone cannot change a measured, settled reply.
+      if (change.entry && !acceptEvent(id, entry, change.entry.event)) return false
+    } else return false
+    entry.revision = snapshot.revision
+    return true
+  }
+
+  function watch(id, source, snapshot) {
+    const entry = {
+      current: true, source: new window.WeakRef(source), sizes: [],
+      revision: snapshot.revision,
+      snapshot: Number.isSafeInteger(snapshot.revision) ? undefined : new window.WeakRef(snapshot),
+    }
+    subscriptions.set(source, source.subscribe(() => {
+      if (recent.get(id) !== entry || acceptChange(id, entry, source.getSnapshot())) return
+      drop(id)
+      if (entry.current) schedule()
+    }))
+    return entry
   }
 
   function onSessions() {
@@ -40,62 +170,63 @@ export function createConversationLayout({ document, window, getSessions }) {
       if (!byId[id].retainedBy?.mainView) {
         // Removing these scoped rules before React detaches the previous view
         // would lay out its entire history just to navigate away from it.
-        entry.unsubscribe?.()
-        entry.unsubscribe = undefined
         entry.current = false
         continue
       }
       if (entry.current) continue
       const source = sessions.binding(id)?.eventSource
-      // A retry can reuse a turn/step key. Compare immutable snapshots, without
-      // retaining the session or materializing any of its event entries.
-      if (!source?.subscribe || entry.snapshot.deref() !== source.getSnapshot()) {
+      if (!matchesSource(entry, source, source?.getSnapshot?.())) {
         drop(id)
         continue
       }
       entry.current = true
-      if (!entry.sheet) {
-        entry.sheet = new window.CSSStyleSheet()
-        entry.sheet.replaceSync(entry.css)
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, entry.sheet]
-      }
-      entry.unsubscribe = source.subscribe(() => {
-        drop(id)
-        schedule()
-      })
+      applyWidth(entry)
     }
   }
 
-  function measure() {
+  function measure(useNow = false) {
     timer = undefined
     if (!flow?.isConnected || !operation.contains(flow)) return
     const id = flow.closest(MAIN)?.dataset.conversationSession
     // A skipped box may itself be using our fallback size. Never use it to
     // replace the original measurement, especially inside fit-content bubbles.
     if (!id || !sessions.list.getSnapshot().byId[id]?.retainedBy?.mainView) return
-    const cached = recent.get(id)
-    if (cached?.sheet) {
-      recent.delete(id)
-      recent.set(id, cached)
-      return
-    }
+    if (!(operationWidth > 0 && columnWidth > 0)) return
     const source = sessions.binding(id)?.eventSource
     const snapshot = source?.getSnapshot?.()
     if (!source?.subscribe || !snapshot || typeof snapshot !== 'object') return
+    let cached = recent.get(id)
+    if (cached && !matchesSource(cached, source, snapshot)) {
+      drop(id)
+      cached = undefined
+    }
+    const previous = cached && matchWidth(cached)
+    if (previous && !previous.refresh) {
+      recent.delete(id)
+      recent.set(id, cached)
+      if (useNow) applyWidth(cached)
+      return true
+    }
     const rows = flow.querySelectorAll(ROW)
     const top = flow.closest('[data-conversation-scroll]').getBoundingClientRect().top
     const scope = `[data-prts-region="operation"] [data-conversation-variant="main"][data-conversation-session="${window.CSS.escape(id)}"] [data-chat-flow]`
-    const rules = []
+    const rules = new Map()
     const start = Math.max(0, rows.length - MAX_CANDIDATES)
-    for (let i = rows.length - 1; i >= start && rules.length < MAX_REPLIES; i--) {
+    for (let i = rows.length - 1; i >= start && rules.size < MAX_REPLIES; i--) {
       const row = rows[i]
       const key = row.dataset.chatFlowKey
       if (!key || row.closest('[hidden], [data-turn-process-hidden], [data-chat-group-key]')) continue
+      const measured = previous?.rules.get(key)
+      if (measured) {
+        rules.set(key, measured)
+        continue
+      }
       const bounds = row.getBoundingClientRect()
       if (bounds.bottom > top || bounds.height < MIN_HEIGHT) continue
       const sources = row.querySelectorAll('[data-text-interaction-source]')
       const text = sources[0]
-      if (sources.length !== 1 || !text.matches(TEXT) || text.closest('[data-streaming]') || text.querySelector(UNSTABLE)) continue
+      if (sources.length !== 1 || !text.matches(TEXT)
+        || text.closest('[data-streaming], [data-code-wrap="false"]') || text.querySelector(UNSTABLE)) continue
       const box = text.getBoundingClientRect()
       if (box.bottom > top || box.height < MIN_HEIGHT || !box.width) continue
       const style = window.getComputedStyle(text)
@@ -104,19 +235,37 @@ export function createConversationLayout({ document, window, getSessions }) {
       const width = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
         - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)
       if (!(height > 0 && width > 0)) continue
-      rules.push(`${scope} ${ROW}[data-chat-flow-key="${window.CSS.escape(key)}"] ${TEXT}`
-        + `{content-visibility:auto;contain-intrinsic-size:auto ${width}px auto ${height}px}`)
+      const turn = row.dataset.chatTurn ? Number(row.dataset.chatTurn) : NaN
+      // DSH's assistant-step context key encodes turn:step. Unknown keys
+      // fall back to invalidating the entire turn, or the row on any update.
+      const parts = /^14:assistant-step(\d+):(\d+)$/.exec(key)
+      rules.set(key, {
+        turn: Number.isSafeInteger(turn) && turn >= 0 ? turn : Infinity,
+        step: parts && Number(parts[1]) === turn ? Number(parts[2]) : Infinity,
+        css: `${scope} ${ROW}[data-chat-flow-key="${window.CSS.escape(key)}"] ${TEXT}`
+          + `{content-visibility:auto;contain-intrinsic-size:auto ${width}px auto ${height}px}`,
+      })
     }
+    if (!rules.size) return
+    const entry = cached ?? watch(id, source, snapshot)
+    if (previous) entry.sizes.splice(entry.sizes.indexOf(previous), 1)
+    entry.sizes.unshift({ operation: operationWidth, column: columnWidth, rules })
+    if (entry.sizes.length > MAX_WIDTHS) {
+      const evicted = entry.sizes.pop()
+      if (evicted === entry.applied) entry.applied = undefined
+    }
+    entry.last = latestReply(entry.sizes)
     recent.delete(id)
-    if (!rules.length) return
-    recent.set(id, { current: true, snapshot: new window.WeakRef(snapshot), css: rules.join('\n') })
+    recent.set(id, entry)
+    if (useNow || (previous && entry.applied === previous)) applyWidth(entry)
     if (recent.size > MAX_SESSIONS) drop(recent.keys().next().value)
+    return true
   }
 
   function schedule() {
     window.clearTimeout(timer)
     // Keep geometry reads out of navigation, resize drags and streaming bursts.
-    if (flow) timer = window.setTimeout(measure, 180)
+    timer = flow ? window.setTimeout(measure, 180) : undefined
   }
 
   function bindFlow() {
@@ -124,23 +273,42 @@ export function createConversationLayout({ document, window, getSessions }) {
     if (flow === next) return
     if (flow) resize.unobserve(flow)
     flow = next
+    awaitingLayout = Boolean(flow)
     if (flow) resize.observe(flow)
     schedule()
   }
 
   function onResize(entries) {
     let changed = false
-    for (const { target, contentRect: { width } } of entries) {
+    let firstLayout = false
+    for (const { target, contentRect: { width, height } } of entries) {
       if (target === operation) {
         if (operationWidth !== undefined && operationWidth !== width) changed = true
         operationWidth = width
       } else if (target === flow) {
         if (columnWidth !== undefined && columnWidth !== width) changed = true
         columnWidth = width
+        firstLayout = awaitingLayout && width > 0 && height >= MIN_HEIGHT
       }
     }
-    if (changed) forget()
-    else schedule()
+    if (changed) {
+      const entry = recent.get(flow?.closest(MAIN)?.dataset.conversationSession)
+      if (entry?.current) applyWidth(entry)
+      awaitingLayout = false
+      schedule()
+      return
+    }
+    if (firstLayout) {
+      // The loading hint can precede the history. Use the first populated
+      // layout before the turn navigator's next update restyles the transcript.
+      awaitingLayout = false
+      window.clearTimeout(timer)
+      // Capture settled siblings even if the live tail never pauses for 180ms.
+      if (measure(!flow.querySelector('[data-streaming]'))) return
+    }
+    // A live tail can grow on every frame. Height-only notifications must
+    // not postpone the measurement scheduled after a column width change.
+    if (timer === undefined) schedule()
   }
 
   function onChanges(records) {
@@ -152,7 +320,12 @@ export function createConversationLayout({ document, window, getSessions }) {
       } else if (record.attributeName === 'data-code-wrap' || record.attributeName === 'data-streaming') {
         const row = record.target.closest(ROW)
         if (row && flow?.contains(row)) {
-          drop(flow.closest(MAIN)?.dataset.conversationSession)
+          const id = flow.closest(MAIN)?.dataset.conversationSession
+          const entry = recent.get(id)
+          if (entry) {
+            removeRules(id, entry, (_, key) => key === row.dataset.chatFlowKey)
+            for (const size of entry.sizes) size.refresh = true
+          }
           schedule()
         }
       }
