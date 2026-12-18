@@ -575,15 +575,22 @@ html[data-dsh-prts] [data-changed-files]{
   & button:focus-visible{box-shadow:inset 0 0 0 2px var(--prts-yellow)}
 }
 
-/* Inline file references need their own inset, unlike full delivery cards. */
-html[data-dsh-prts] [data-prts-conversation-control="file"]:is([class*="_fileLink"],[class*="_fileMention"]){
-  padding:4px 10px!important;max-width:100%;box-sizing:border-box;
-  white-space:normal;overflow-wrap:anywhere;
+/* Keep Markdown file buttons on the surrounding text baseline. The host's
+   transparent link hit area uses negative margins that would overlap prose
+   once the theme paints a border. Put the gap on the outermost inline box. */
+html[data-dsh-prts] [data-prts-conversation-control="file"][class*="_fileMention"]{
+  max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;
+  &[data-ref-chip]{padding:4px 10px!important}
+  &:not([data-ref-chip]){
+    padding:0 5px!important;line-height:1.35;border-radius:6px!important;
+    & > [class*="_linkIcon"]{margin-inline-start:0}
+  }
+  &[class*="_fileLink"]{margin-inline:.25em;max-width:calc(100% - .5em)}
 }
 
 html[data-dsh-prts] code:has(> button[data-prts-conversation-control="file"][class*="_fileMention"]){
   background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;
-  min-width:0;max-width:100%;
+  min-width:0;margin-inline:.25em;max-width:calc(100% - .5em);
 }
 
 /* Baker user bubbles are light even when the surrounding shell is dark. */

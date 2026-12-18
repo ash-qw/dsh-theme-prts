@@ -41,7 +41,8 @@ for(const scheme of ['light','dark'])test(`all file presentations share rounded 
   await expect(hit).not.toHaveAttribute('data-prts-conversation-control',/./)
   await expect(hit).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
   for(const card of await cards.all()){
-    await expect(card).toHaveCSS('border-radius','10px')
+    const inline = await card.evaluate(node => node.classList.contains('_fileMention_hash_1'))
+    await expect(card).toHaveCSS('border-radius',inline ? '6px' : '10px')
     await expect(card).toHaveCSS('corner-shape','round')
     await expect(card).toHaveCSS('clip-path','none')
     await expect(card).toHaveCSS('border-style','solid')
