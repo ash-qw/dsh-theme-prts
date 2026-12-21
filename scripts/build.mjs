@@ -134,6 +134,8 @@ const timelineCss = (await readFile(resolve(root, 'src/styles/timeline.css'), 'u
   .replace('__PRTS_TIMELINE_FORK__', await svgData('src/vendor/phosphor/git-fork.svg'))
   .replace('__PRTS_TIMELINE_MAP__', await svgData('src/assets/topographic-map.svg'))
 
+const signalCss = await readFile(resolve(root, 'src/styles/conversation-signal.css'), 'utf8')
+
 const goalCss = (await readFile(resolve(root, 'src/styles/goal.css'), 'utf8'))
   .replace('__PRTS_GOAL_CARD__', await svgData('src/assets/goal-card.svg'))
 
@@ -179,7 +181,7 @@ const cssBeforeWorkbench = await compileThemeCss(`${rawCssText}\n${stabilization
 const workbenchCss = await compileThemeCss(themeSettingsWorkbenchCss)
 const sessionPreviewCss = await compileThemeCss(await readFile(resolve(root, 'src/styles/session-preview.css'), 'utf8'))
 const sandSheet = await buildSandSheet()
-const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss.replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss.replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
 const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
 const workbenchCssStart = cssBeforeWorkbench.length + 1
 const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]

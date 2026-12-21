@@ -417,18 +417,13 @@ html[data-dsh-prts] [data-prts-particle-traversal] > span small {
 color: var(--prts-muted);
 font: 600 8px/1.35 var(--prts-mono);
 }
-html[data-dsh-prts] [data-prts-particle-traversal-output] {
-min-width: 132px;
-color: var(--prts-cyan);
-font: 800 8px/1.2 var(--prts-mono);
-text-align: right;
-}
-html[data-dsh-prts] [data-prts-session-flow-speed-output] {
+html[data-dsh-prts] :is([data-prts-particle-traversal-output], [data-prts-session-flow-speed-output]) {
 min-width: 64px;
 color: var(--prts-cyan);
 font: 800 8px/1.2 var(--prts-mono);
 text-align: right;
 }
+html[data-dsh-prts] [data-prts-particle-traversal-output] { min-width: 132px; }
 html[data-dsh-prts] [data-prts-session-flow-speed] input[type="range"] { min-width: 120px; }
 html[data-dsh-prts] [data-prts-particle-error] { margin: 8px 0 0; color: var(--prts-yellow); font: 700 8px/1.4 var(--prts-mono); }
 html[data-dsh-prts] [data-prts-setting-range-row] {
@@ -447,7 +442,14 @@ min-width: 0;
 flex: 1;
 }
 html[data-dsh-prts] [data-prts-setting-range] { accent-color: var(--prts-cyan); }
-html[data-dsh-prts] [data-prts-card-height-output] { min-width: 4ch; color: var(--prts-muted); font: 400 12px/1.5 var(--prts-body); text-align: right; }
+html[data-dsh-prts] [data-prts-theme-settings] :is([data-prts-card-height-output], [data-prts-signal-frequency]) {
+min-width: 5ch;
+text-align: right;
+color: var(--prts-ink);
+font: 500 14px/1.5 var(--prts-mono);
+}
+html[data-dsh-prts] [data-prts-signal-frequency] { margin-right: 8px; }
+html[data-dsh-prts] [data-prts-signal-settings] button[data-prts-setting-key="signalFrequency"] { flex: 0 0 60px; }
 /* Readable settings typography: information never drops below 12px. */
 html[data-dsh-prts] :is(
 [data-prts-theme-settings-header] small,
@@ -1328,7 +1330,6 @@ html[data-dsh-prts] [data-prts-theme-settings] [data-prts-card-heights] {
   & [data-prts-card-height-auto] strong small { margin-left: 3px; color: var(--prts-muted); font: 400 12px/1.5 var(--prts-body); }
   & [data-prts-card-height-controls] [data-prts-setting-range-row] { grid-template-columns: minmax(0, 1fr); padding: 12px 0; border: 0; }
   & [data-prts-card-height-controls] [data-prts-setting-range-row] + [data-prts-setting-range-row] { border-top: 1px solid var(--prts-line); }
-  & [data-prts-card-height-output] { min-width: 5ch; color: var(--prts-ink); font: 500 14px/1.5 var(--prts-mono); }
   & [data-prts-card-height-bounds] { display: flex; justify-content: space-between; gap: 12px; padding-right: calc(5ch + 8px); color: var(--prts-muted); font: 400 12px/1.5 var(--prts-body); }
   & [data-prts-card-height-bounds] small { font: inherit; }
 }

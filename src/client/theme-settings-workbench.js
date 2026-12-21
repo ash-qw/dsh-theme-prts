@@ -8,7 +8,7 @@ import { themeTransferMarkup, mountThemeTransfer } from './theme-transfer-panel.
 import { backgroundMarkup, mountBackgroundSettings } from './custom-background.js'
 import { avatarMarkup, mountAvatarSettings } from './custom-avatar.js'
 import { customEmblemMarkup, mountCustomEmblemEditor } from './custom-emblem.js'
-import { SAND_PALETTES, DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_PIN_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
+import { SIGNAL_COOLDOWNS, SAND_PALETTES, DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_PIN_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
 
 const SETTINGS_FOCUSABLE = [
   'button:not([disabled])',
@@ -55,6 +55,8 @@ function settingButtons(key, label, options) {
       ? '<small data-prts-setting-note>增强输入框的背景模糊与轻微折射，关闭时使用原有材质</small>'
       : key === 'bakerLoading'
       ? '<small data-prts-setting-note>每轮正文生成时显示三点动画，完成后显示全文；中断时保留已收到的内容</small>'
+      : key === 'signalMode'
+      ? '<small data-prts-setting-note>AI 运行时偶尔出现。仅控制彩蛋，不会更改会话权限。</small>'
       : key === 'motion'
       ? '<small data-prts-setting-note>关闭后减少装饰动效，保留运行状态等必要反馈</small><small data-prts-setting-note data-prts-effective-motion hidden>系统当前要求减少动态</small>'
       : key === 'railDefaultHidden'
@@ -197,6 +199,19 @@ export function themeSettingsMarkup() {
             <div data-prts-settings-common-grid>
               <section data-prts-settings-group="first"><h3 data-prts-settings-group-title>交互行为</h3>
               ${COMMON_CONTROLS.filter(([key]) => ['cursor', 'railDefaultHidden', 'motion'].includes(key)).map(([key, label, options]) => settingButtons(key, label, options)).join('')}
+              </section>
+              <section data-prts-settings-group data-prts-signal-settings>
+                <h3 data-prts-settings-group-title>来自过去的注视</h3>
+                ${settingButtons('signalMode', '彩蛋触发条件', [['off', '关闭'], ['full', '仅完全权限'], ['all', '所有权限']])}
+                <div data-prts-setting-row="signalFrequency" data-prts-setting-range-row>
+                  <span><strong>出现频率</strong><small id="prts-signal-note" data-prts-setting-note></small></span>
+                  <div>
+                    <input type="range" min="1" max="100" step="1" data-prts-setting-range data-prts-setting-key="signalFrequency" aria-label="彩蛋出现频率" aria-describedby="prts-signal-note">
+                    <output data-prts-signal-frequency></output>
+                    <button type="button" data-prts-setting-key="signalFrequency" data-prts-setting-value="100" aria-pressed="false">每次</button>
+                  </div>
+                </div>
+                ${settingButtons('signalCooldown', '最短间隔', SIGNAL_COOLDOWNS.map(value => [value, value ? value + ' 分钟' : '不限']))}
               </section>
               <div data-prts-setting-row="cornerColor" data-prts-settings-group><span><span data-prts-corner-heading><strong data-prts-settings-group-title role="heading" aria-level="3">交互提示框颜色</strong><span data-prts-corner-modes role="group" aria-label="编辑配色模式"><button type="button" data-prts-corner-mode="light" aria-pressed="false">☀ 日间</button><button type="button" data-prts-corner-mode="dark" aria-pressed="false">☾ 夜间</button></span><button type="button" data-prts-corner-sync role="switch" aria-checked="false" title="开启后，日间和夜间共用颜色"><span>日夜共用</span><i aria-hidden="true"></i></button></span><small data-prts-setting-note>部分按钮和卡片的四角提示颜色，危险操作保持红色。</small><small data-prts-setting-note>开启后，日夜都使用当前选定模式的配色，修改也保存到该模式；关闭后各用各的，另一套配色不变。</small></span><div data-prts-corner-presets role="group" aria-label="交互提示框预设颜色">${[['黄色','#f0c800'],['白色','#ffffff'],['青色','#65ddb0'],['蓝色','#6eb7f3'],['紫色','#b487ef']].map(([name,color]) => `<button type="button" data-prts-corner-preset="${color}" aria-label="${name}" title="${name}" aria-pressed="false" style="--swatch:${color}"><i aria-hidden="true"></i></button>`).join('')}<span data-prts-corner-picker><button type="button" data-prts-corner-custom aria-expanded="false" title="选择自定义颜色"><i data-prts-corner-preview aria-hidden="true"></i><span>自定义</span></button><input type="color" data-prts-corner-color aria-label="交互提示框颜色" value="#f0c800" tabindex="-1"><span data-prts-color-editor hidden role="group" aria-label="自定义提示框颜色">${colorEditorMarkup()}</span></span></div></div>
             </div>
@@ -393,6 +408,7 @@ export function createThemeSettingsOverlay({
   let currentPreferences
   let currentStatus
   let currentPersistence = { phase: 'idle', revision: 0 }
+  let signalFrequencyDraft
   let particleTraversalSpeedDraft
   let particleTraversalSpeedDirty = false
   let sessionFlowSpeedDraft
@@ -449,6 +465,7 @@ export function createThemeSettingsOverlay({
     if (!value) {
       closeColorEditor()
       if (currentPreferences) onPreferencePreview(cornerKey(), currentPreferences[cornerKey()])
+      commitSignalFrequency()
       commitParticleTraversalSpeed()
       commitSessionFlowSpeed()
       commitSessionFlowColors()
@@ -530,6 +547,28 @@ export function createThemeSettingsOverlay({
     const speed = normalizeParticleTraversalSpeed(value)
     if (speed === 0) return '0× · 静止 / 不重组'
     return `${conciseNumber(speed)}× · 每 ${conciseNumber(1 / speed)} 个视口重组`
+  }
+
+  function renderSignalFrequency() {
+    const value = signalFrequencyDraft ?? currentPreferences.signalFrequency ?? DEFAULT_PREFERENCES.signalFrequency
+    const range = panel.querySelector('input[data-prts-setting-key="signalFrequency"]')
+    if (range.valueAsNumber !== value) range.value = String(value)
+    range.setAttribute('aria-valuetext', value === 100 ? '100% · 每次' : value + '%')
+    const every = panel.querySelector('button[data-prts-setting-key="signalFrequency"]')
+    every.classList.toggle('is-selected', value === 100)
+    every.setAttribute('aria-pressed', String(value === 100))
+    setText(panel.querySelector('[data-prts-signal-frequency]'), value + '%')
+    setText(panel.querySelector('#prts-signal-note'), value !== 100
+      ? '每轮抽取一次，抽中后等待 30–90 秒。'
+      : currentPreferences.signalCooldown === 0
+        ? '每轮开始约 1 秒后触发。'
+        : '约 1 秒后触发。连续调试请选「不限」。')
+  }
+
+  function commitSignalFrequency() {
+    const value = signalFrequencyDraft
+    signalFrequencyDraft = undefined
+    if (value != null && value !== currentPreferences.signalFrequency) onPreferenceChange('signalFrequency', value)
   }
 
   function renderParticleTraversal() {
@@ -687,6 +726,10 @@ export function createThemeSettingsOverlay({
       toggle.setAttribute('aria-checked', String(enabled))
       toggle.classList.toggle('is-active', enabled)
     }
+    for (const key of ['signalFrequency', 'signalCooldown']) {
+      panel.querySelector(`[data-prts-setting-row="${key}"]`).hidden = currentPreferences.signalMode === 'off'
+    }
+    renderSignalFrequency()
     const cursorSelect = panel.querySelector('[data-prts-cursor-mode]')
     if (cursorSelect) cursorSelect.value = currentPreferences.cursor
     const cursorDescription = panel.querySelector('[data-prts-cursor-description]')
@@ -726,6 +769,7 @@ export function createThemeSettingsOverlay({
     if (detailSummary) detailSummary.textContent = PARTICLE_OPTIONS.find(([value]) => value === particleDetail)?.[1] ?? '标准'
     for (const button of panel.querySelectorAll('button[data-prts-setting-key]')) {
       const key = button.dataset.prtsSettingKey
+      if (key === 'signalFrequency') continue // Follows the slider during a drag.
       const actual = key === 'particleDetail'
         ? particleDetail
         : key === 'sessionFlowPalette'
@@ -851,7 +895,10 @@ export function createThemeSettingsOverlay({
         sessionFlowColorDrafts = {}
       }
       markFeedback(target)
-      onPreferenceChange(target.dataset.prtsSettingKey, raw === 'true' ? true : raw === 'false' ? false : raw)
+      const key = target.dataset.prtsSettingKey
+      const value = key === 'signalCooldown' || key === 'signalFrequency' ? Number(raw)
+        : raw === 'true' ? true : raw === 'false' ? false : raw
+      onPreferenceChange(key, value)
       return
     }
     if (target.hasAttribute('data-prts-retry-save')) { onRetrySave(); return }
@@ -900,6 +947,11 @@ export function createThemeSettingsOverlay({
     if (!target?.matches?.('input[data-prts-setting-range]')) return
     const value = Number(target.value)
     if (!Number.isFinite(value)) return
+    if (target.dataset.prtsSettingKey === 'signalFrequency') {
+      signalFrequencyDraft = value
+      renderSignalFrequency()
+      return
+    }
     if (target.dataset.prtsSettingKey === 'particleTraversalSpeed') {
       particleTraversalSpeedDraft = normalizeParticleTraversalSpeed(value)
       particleTraversalSpeedDirty = true
@@ -962,6 +1014,7 @@ export function createThemeSettingsOverlay({
       return
     }
     if (!target?.matches?.('input[data-prts-setting-range]')) return
+    if (target.dataset.prtsSettingKey === 'signalFrequency') commitSignalFrequency()
     if (target.dataset.prtsSettingKey === 'particleTraversalSpeed') commitParticleTraversalSpeed()
     if (target.dataset.prtsSettingKey === 'sessionFlowSpeed') commitSessionFlowSpeed()
   }

@@ -24,6 +24,7 @@ The JavaScript, CSS, build scripts, tests, and original DSH-specific vector inte
 
 The following packaged material is expressly excluded from the MIT License:
 
+- `src/assets/signals/*.webp` — The maintainer supplied one Priestess portrait and four story illustrations for the conversation Easter egg. The portrait was trimmed of transparent margins and converted to WebP along with three scenes. The fourth illustration (60_i25) is the reference for the animated eye in `src/client/signal-eye.js`. The corresponding reference pages are [portrait](https://arknights.wiki.gg/wiki/File:Priestess.png) · [window](https://arknights.wiki.gg/wiki/File:50_i16.png) · [gaze](https://arknights.wiki.gg/wiki/File:60_i25.png) · [hands](https://arknights.wiki.gg/wiki/File:Avg_8_9.png) · [deck](https://arknights.wiki.gg/wiki/File:Avg_ac8mi_Pre.png).
 - `src/assets/faction-emblems/*.png` — unmodified transparent faction marks obtained from Hypergryph's public Arknights official page (`https://ak.hypergryph.com/`) for Rhodes Island, Lungmen, Penguin Logistics, Rhine Lab, and Reunion. Public accessibility of the source files does not itself grant reuse or redistribution rights;
 - `src/assets/rhodes-dsh.svg` — a derivative redraw based on the recognizable Rhodes Island emblem and used by the P.R.T.S. top bar;
 - `src/assets/session-pins/*.svg` contains simplified illustrations for pinned sessions. The reference images are not bundled.

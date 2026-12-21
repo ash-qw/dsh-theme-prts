@@ -69,6 +69,9 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   glass: 'standard',
   motion: 'system',
   bootAnimation: true,
+  signalMode: 'full',
+  signalCooldown: 30,
+  signalFrequency: 15,
   composerGlass: false,
   backgroundMode: 'off',
   backgroundDim: .45,
@@ -169,7 +172,7 @@ export const PREFERENCE_GROUPS = Object.freeze({
   background: Object.freeze(['texture', 'backgroundMode', 'backgroundDim', 'heroContrast', 'sidebarOpacity', 'rightSidebarOpacity', 'railOpacity', 'bakerOpacity', 'classicUserOpacity', 'sidebarBlur', 'rightSidebarBlur', 'railBlur', 'bakerBlur', 'classicUserBlur']),
   particles: Object.freeze(['conversationParticleDensity', 'heroParticleDensity', 'particleTraversalSpeed']),
   material: Object.freeze(['glass', 'composerGlass']),
-  accessibility: Object.freeze(['motion', 'bootAnimation', 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
+  accessibility: Object.freeze(['motion', 'bootAnimation', 'signalMode', 'signalCooldown', 'signalFrequency', 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
   aiTools: Object.freeze(['aiToolsEnabled']),
   navigation: Object.freeze(['sessionPinStyle', 'railDefaultHidden', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
   conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionGlow', 'sessionFlowPalette', 'sessionSandPalette', 'sessionSandCustomColor', 'sessionSandPaletteLight', 'sessionSandCustomColorLight', 'sessionSandColorLinked', 'sessionSandColorSource', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
@@ -177,6 +180,8 @@ export const PREFERENCE_GROUPS = Object.freeze({
 
 const TEXTURES = new Set(['off', 'restrained', 'full'])
 const GLASS_STRENGTHS = new Set(['off', 'soft', 'standard', 'clear'])
+export const SIGNAL_COOLDOWNS = Object.freeze([0, 5, 30, 60])
+const SIGNAL_MODES = new Set(['off', 'full', 'all'])
 const MOTIONS = new Set(['system', 'reduced'])
 const PARTICLE_DENSITIES = new Set(['sparse', 'light', 'standard', 'dense', 'ultra'])
 const PRESETS = new Set([...Object.keys(VISUAL_PRESETS), 'custom'])
@@ -291,6 +296,10 @@ export function normalizePreferences(value) {
     texture: enumOr(input.texture, TEXTURES, DEFAULT_PREFERENCES.texture),
     glass: normalizeGlass(input),
     motion: input.motion === 'full' ? 'system' : enumOr(input.motion, MOTIONS, DEFAULT_PREFERENCES.motion),
+    signalMode: enumOr(input.signalMode, SIGNAL_MODES, DEFAULT_PREFERENCES.signalMode),
+    signalFrequency: Number.isInteger(input.signalFrequency) && input.signalFrequency >= 1 && input.signalFrequency <= 100
+      ? input.signalFrequency : DEFAULT_PREFERENCES.signalFrequency,
+    signalCooldown: SIGNAL_COOLDOWNS.includes(input.signalCooldown) ? input.signalCooldown : DEFAULT_PREFERENCES.signalCooldown,
     bakerLoading: input.bakerLoading === true,
     backgroundMode: ['off', 'split', 'full'].includes(input.backgroundMode) ? input.backgroundMode : 'off',
     sidebarOpacity: typeof input.sidebarOpacity === 'number' && Number.isFinite(input.sidebarOpacity) ? Math.min(1, Math.max(0, input.sidebarOpacity)) : .06,

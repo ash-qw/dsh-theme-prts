@@ -24,6 +24,7 @@ import { createParticleFieldAdapter } from './particle-field-adapter.js'
 import { createToBottomAdapter } from './to-bottom-adapter.js'
 import { createConversationControlAdapter } from './conversation-control-adapter.js'
 import { createConversationLayout } from './conversation-layout.js'
+import { createConversationSignal } from './conversation-signal.js'
 import { createGoalAdapter } from './goal-adapter.js'
 import { createMissionDispatchAdapter } from './mission-dispatch-adapter.js'
 import { createLayoutStabilityDiagnostics } from './layout-stability-diagnostics.js'
@@ -38,7 +39,7 @@ const PARTICLE_KEYS = new Set([
 ])
 const ASSISTANT_KEYS = new Set(['conversationStyle', 'bakerGroupAvatars', 'bakerLoading'])
 const NON_CSS_KEYS = new Set([
-  'aiToolsEnabled', 'bootAnimation', 'railDefaultHidden', 'composerGlass', 'conversationEmblem',
+  'signalMode', 'signalCooldown', 'signalFrequency', 'aiToolsEnabled', 'bootAnimation', 'railDefaultHidden', 'composerGlass', 'conversationEmblem',
   'heroParticleDensity', 'conversationParticleDensity', 'particleTraversalSpeed', 'heroContrast',
 ])
 const isPreviewKey = key => key === 'sessionPreview' || key.startsWith('preview')
@@ -153,13 +154,17 @@ export function applyPrtsPlugin(ctx, environment) {
   const goal = createGoalAdapter({ document, window, translateGoal })
   const embeddedConversations = createEmbeddedConversationAdapter({ document, window, emblemImage: assets.settingsEmblem, translateGoal })
   const layoutDiagnostics = createLayoutStabilityDiagnostics({ document, window })
+  const getSessionStatus = () => isRc030
+    ? contextService(ctx, 'uiSession.sessionStatus')
+    : contextService(ctx, 'uiSession')?.sessionStatus
+  const signal = createConversationSignal({
+    document, window, getSessionStatus, getSessions: () => contextService(ctx, 'sessions'),
+  })
   const sidebarControls = createSidebarControlAdapter({
     document,
     window,
     getContextMenus: () => contextService(ctx, 'contextMenus'),
-    getSessionStatus: () => isRc030
-      ? contextService(ctx, 'uiSession.sessionStatus')
-      : contextService(ctx, 'uiSession')?.sessionStatus,
+    getSessionStatus,
     getUiWorkspace: () => contextService(ctx, 'uiWorkspace'),
     getSessions: () => contextService(ctx, 'sessions'),
     getWorkspaces: () => contextService(ctx, 'workspaces'),
@@ -243,6 +248,7 @@ export function applyPrtsPlugin(ctx, environment) {
     toBottom.dispose()
     conversationControls.dispose()
     conversationLayout.dispose()
+    signal.dispose()
     missionDispatch.dispose()
     goal.dispose()
     layoutDiagnostics.dispose()
@@ -372,6 +378,7 @@ export function applyPrtsPlugin(ctx, environment) {
     toBottom.start()
     conversationControls.start()
     conversationLayout.start()
+    signal.update(preferences)
     missionDispatch.start()
     goal.start()
     layoutDiagnostics.start()
@@ -400,6 +407,7 @@ export function applyPrtsPlugin(ctx, environment) {
     operations.update(preferences, status, settingsPersistence)
     if (changed.some(key => PARTICLE_KEYS.has(key))) particleField.update(preferences)
     if (changed.some(key => ASSISTANT_KEYS.has(key))) updateConversationStyle()
+    if (changed.some(key => ['motion', 'signalMode', 'signalCooldown', 'signalFrequency'].includes(key))) signal.update(preferences)
     if (changed.some(isPreviewKey)) sidebarControls.start(preferences)
     if (changed.includes('composerGlass') || changed.includes('backgroundMode')) updateComposerSurface()
   }
