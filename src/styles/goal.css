@@ -68,7 +68,6 @@
         background: linear-gradient(color-mix(in srgb, var(--goal-rule) 42%, transparent) 0 100%) left center / 1px 13px no-repeat;
         color: var(--goal-text);
         font: 400 13px/22px var(--prts-body);
-        opacity: var(--prts-goal-reveal, 1);
       }
       & > [role="alert"] {
         grid-column: 1 / -1;
@@ -177,44 +176,39 @@
   }
 }
 
-@property --prts-goal-reveal {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
-}
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   html[data-dsh-prts]:not([data-prts-motion="reduced"]) {
-    & [data-goal-bar][data-prts-goal-phase] > div {
-      animation: prts-goal-reveal .62s ease-out;
-      &::before {
-        animation: prts-goal-in .43s cubic-bezier(.4, 0, .22, 1);
-        transition: background-color .2s;
+    & [data-goal-bar][data-prts-goal-phase] {
+      /* DSH can paint its translucent ::before before the phase is known.
+         Apply the card color immediately, even on a reused composer. */
+      & > div::before {
+        transition: transform .18s ease-out, clip-path .18s ease-out;
       }
-      &::after { transition: opacity .17s, background-color .17s; }
-    }
-    & [data-goal-bar][data-prts-goal-phase="active"] > div::after {
-      animation: prts-goal-read .46s .16s ease-out backwards;
+      & > div::after { transition: transform .18s ease-out, opacity .17s; }
+      & > div:has(> textarea)::before {
+        transform: translateY(-7px);
+        clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 26px, 0 26px);
+      }
+      & > div:has(> textarea)::after { transform: scaleX(0); }
+      &[data-prts-goal-feedback="save"] > div::before {
+        animation: prts-goal-in .34s cubic-bezier(.4, 0, .22, 1);
+      }
+      &[data-prts-goal-feedback] > div::after { animation: prts-goal-read .46s ease-out backwards; }
+      &[data-prts-goal-feedback="save"] > div::after { animation-delay: .14s; }
     }
     & [data-prts-goal-eject] { animation: prts-goal-out .26s ease-out both; }
   }
 }
 @keyframes prts-goal-in {
-  0%, 10% { transform: translateY(-13px); clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 32px, 0 32px); }
+  0% { transform: translateY(-7px); clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 26px, 0 26px); }
   80% { transform: translateY(.5px); clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 18.5px, 0 18.5px); }
-  100% { transform: translateY(0); clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 19px, 0 19px); }
-}
-@keyframes prts-goal-reveal {
-  0%, 38% { --prts-goal-reveal: .35; }
-  74%, 100% { --prts-goal-reveal: 1; }
 }
 @keyframes prts-goal-read {
   0%, 10% { transform: scaleX(0); opacity: 0; }
-  44% { transform: scale(2.7, 1.36); opacity: 1; background-color: color-mix(in srgb, var(--goal-signal) 52%, white); }
+  44% { transform: scale(calc(38 / 14), 1.36); opacity: 1; background-color: color-mix(in srgb, var(--goal-signal) 52%, white); }
   63% { transform: scaleX(2.35); background-color: var(--goal-signal); }
-  100% { transform: scaleX(1); opacity: 1; }
 }
 @keyframes prts-goal-out {
-  0% { transform: translateY(0); opacity: 1; }
-  40% { opacity: 1; }
+  0%, 40% { opacity: 1; }
   100% { transform: translateY(-18px); opacity: 0; clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 37px, 0 37px); }
 }

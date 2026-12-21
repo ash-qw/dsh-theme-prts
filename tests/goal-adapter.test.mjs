@@ -10,6 +10,7 @@ const markup = `<div data-goal-bar><div>
 </div></div>`
 const translateGoal = key => ({
   'phase.active.disarmed': '非アクティブな目標', 'phase.active': '進行中の目標', 'action.clear': '目標をクリア',
+  'action.save': '目標を保存', 'action.resume': '目標を再開',
 })[key]
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -42,6 +43,75 @@ test('goal reads only the localized phase label and preserves it through editor 
   assert.equal(dock.dataset.prtsGoalPhase, 'unknown')
   adapter.dispose()
   assert.ok(!dock.hasAttribute('data-prts-goal-phase'))
+})
+
+function edit(bar) {
+  bar.innerHTML = '<textarea>  New goal  </textarea><div><button aria-label="目標を保存"></button><button>Cancel</button></div>'
+  const input = bar.querySelector('textarea')
+  const save = bar.querySelector('button')
+  const key = (key, options) => input.dispatchEvent(new bar.ownerDocument.defaultView.KeyboardEvent('keydown', {
+    bubbles: true, key, ...options,
+  }))
+  return { save, key }
+}
+
+test('goal insert waits for the saved objective and releases the effect when finished', async t => {
+  const { document, dock, bar } = fixture(t)
+  const display = bar.innerHTML
+  const { save } = edit(bar)
+  save.click()
+  save.disabled = true
+  await flush()
+  assert.equal(dock.dataset.prtsGoalFeedback, undefined)
+  bar.innerHTML = display
+  await flush()
+  assert.equal(dock.dataset.prtsGoalFeedback, undefined)
+  bar.children[2].textContent = 'New goal'
+  await flush()
+  assert.equal(dock.dataset.prtsGoalFeedback, 'save')
+  bar.dispatchEvent(Object.assign(new document.defaultView.Event('animationend', { bubbles: true }), { animationName: 'prts-goal-read' }))
+  assert.equal(dock.dataset.prtsGoalFeedback, undefined)
+})
+
+for (const reason of ['IME', 'legacy IME', 'newline', 'Escape', 'error', 'session switch', 'bar replacement']) {
+  test(`goal never acknowledges a save after ${reason}`, async t => {
+    const { host, dock, bar } = fixture(t)
+    const display = bar.innerHTML
+    const { key } = edit(bar)
+    key('Enter', { isComposing: reason === 'IME', keyCode: reason === 'legacy IME' ? 229 : 13, shiftKey: reason === 'newline' })
+    if (reason === 'Escape') key('Escape')
+    if (reason === 'error') {
+      bar.insertAdjacentHTML('beforeend', '<span role="alert">Failed</span>')
+      await flush()
+    }
+    if (reason === 'session switch') host.dataset.conversationSession = 'b'
+    if (reason === 'bar replacement') bar.replaceWith(bar.cloneNode(false))
+    dock.firstElementChild.innerHTML = display
+    dock.firstElementChild.children[2].textContent = 'New goal'
+    await flush()
+    assert.equal(dock.dataset.prtsGoalFeedback, undefined)
+  })
+}
+
+test('only an explicit resume reads the goal when activation arrives', async t => {
+  const { dock, bar, adapter } = fixture(t)
+  const label = bar.children[1]
+  label.textContent = '進行中の目標'
+  await flush()
+  assert.equal(dock.dataset.prtsGoalFeedback, undefined)
+  label.textContent = '非アクティブな目標'
+  await flush()
+  const resume = bar.querySelector('button:last-child')
+  resume.setAttribute('aria-label', '目標を再開')
+  resume.click()
+  resume.disabled = true
+  await flush()
+  assert.equal(dock.dataset.prtsGoalFeedback, undefined)
+  label.textContent = '進行中の目標'
+  await flush()
+  assert.equal(dock.dataset.prtsGoalFeedback, 'resume')
+  adapter.dispose()
+  assert.equal(dock.dataset.prtsGoalFeedback, undefined)
 })
 
 test('goal ejects only a decorative card after the pending native clear removes its dock', async t => {

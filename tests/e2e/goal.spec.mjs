@@ -17,7 +17,7 @@ async function mount(page, { width = 1440, scheme = 'dark', motion = 'reduced' }
     #goal-probe {position:fixed;top:116px;left:18px;z-index:60;width:${width === 320 ? 249 : 719}px;font-size:13px}
     .host_dock,.host_bar {box-sizing:border-box;width:100%;margin:0 auto}
     .host_bar {display:flex;position:relative;isolation:isolate;align-items:center;gap:10px;height:36px;padding:4px 5px 4px 12px}
-    .host_bar::before {content:'';position:absolute;inset:0;z-index:-1;pointer-events:none}
+    .host_bar::before {content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:rgba(48,49,54,.64)}
     .host_goalGlyph,.host_actions {display:inline-flex;flex:none;align-items:center;gap:8px}
     .host_label {flex:none;font-size:13px;line-height:24px}
     .host_objective,.host_error {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -28,13 +28,14 @@ async function mount(page, { width = 1440, scheme = 'dark', motion = 'reduced' }
   await page.evaluate(() => {
     const seat = document.createElement('div')
     seat.id = 'goal-probe'
+    seat.dataset.conversationSession = 'first'
     seat.setAttribute('data-composer-seat', '')
     seat.innerHTML = `<div data-slot="conversation.input.dock" data-plugin="@deepseek-ai/dsh-client-ui-goal">
       <div class="host_dock" data-goal-bar><div class="host_bar"></div></div></div>`
     const bar = seat.querySelector('.host_bar')
-    bar.goalAnimations = []
-    bar.addEventListener('animationstart', event => {
-      if (event.animationName.startsWith('prts-goal-')) bar.goalAnimations.push(event.animationName)
+    seat.goalAnimations = []
+    seat.addEventListener('animationstart', event => {
+      if (event.animationName.startsWith('prts-goal-')) seat.goalAnimations.push(event.animationName)
     })
     const icon = name => `<svg width="14" height="14" aria-hidden="true" data-icon="dsw-icon-${name}-outline-regular">
       <use href="#dsw-icon-${name}-outline-regular"/></svg>`
@@ -68,8 +69,19 @@ async function mount(page, { width = 1440, scheme = 'dark', motion = 'reduced' }
         input.value = objective
         input.focus()
         const [save, cancel] = bar.querySelectorAll('button')
-        save.onclick = () => { objective = input.value.trim(); display() }
+        const submit = () => {
+          if (save.disabled || !input.value.trim()) return
+          save.disabled = cancel.disabled = true
+          queueMicrotask(() => { objective = input.value.trim(); display() })
+        }
+        save.onclick = submit
         cancel.onclick = display
+        input.onkeydown = event => {
+          if (event.key === 'Escape') display()
+          if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
+          event.preventDefault()
+          submit()
+        }
       }
     }
     display()
@@ -96,6 +108,17 @@ const layout = goal => goal.evaluate(dock => {
 const fits = { overflow: false, overlap: false }
 const animations = goal => goal.locator('.host_bar').evaluate(bar =>
   [null, '::before', '::after'].map(part => getComputedStyle(bar, part).animationName))
+const played = page => page.locator('#goal-probe').evaluate(seat => seat.goalAnimations.slice().sort())
+const cardState = goal => goal.locator('.host_bar').evaluate(async bar => {
+  await Promise.all(bar.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})))
+  const card = getComputedStyle(bar, '::before')
+  const light = getComputedStyle(bar, '::after')
+  return {
+    y: card.transform === 'none' ? 0 : new DOMMatrix(card.transform).m42,
+    lightWidth: Math.round(parseFloat(light.width) * (light.transform === 'none' ? 1 : new DOMMatrix(light.transform).a)),
+    light: [light.backgroundColor, light.filter, light.boxShadow, light.opacity],
+  }
+})
 
 for (const scheme of ['dark', 'light']) for (const width of [1440, 320]) {
   test(`goal card keeps native actions and inline editing (${scheme}, ${width})`, async ({ page }) => {
@@ -170,6 +193,7 @@ test('goal phases follow host text updates and restore native UI when disabled',
 
 test('goal keeps failed actions and editor errors readable in a narrow dock', async ({ page }) => {
   const goal = await mount(page, { width: 320, motion: 'system' })
+  const resting = await cardState(goal)
   const alert = goal.getByRole('alert')
   for (const action of ['清除目标', '保存目标']) {
     if (action === '保存目标') await goal.getByRole('button', { name: '编辑目标' }).click()
@@ -191,16 +215,122 @@ test('goal keeps failed actions and editor errors readable in a narrow dock', as
     await expect(goal).toHaveAttribute(phase, 'active')
     await expect(page.locator(eject)).toHaveCount(0)
   }
+  await goal.getByRole('button', { name: '取消编辑' }).click()
+  expect(await cardState(goal)).toEqual(resting)
+  expect(await played(page)).toEqual([])
 })
 
-test('goal inserts once, reads on resume and ejects at the old position after clear', async ({ page }) => {
+test('mounting or switching sessions immediately shows the goal without replaying its effects', async ({ page }) => {
   const goal = await mount(page, { motion: 'system' })
-  const played = () => goal.evaluate(dock => dock.firstElementChild.goalAnimations.slice().sort())
-  await expect.poll(played).toEqual(['prts-goal-in', 'prts-goal-read', 'prts-goal-reveal'])
+  const expectStatic = async () => {
+    expect(await animations(goal)).toEqual(['none', 'none', 'none'])
+    await expect(goal.locator('.host_objective')).toHaveCSS('opacity', '1')
+    expect(await played(page)).toEqual([])
+  }
+  await expectStatic()
+  const firstFrame = await goal.evaluate(async dock => {
+    dock.closest('[data-conversation-session]').dataset.conversationSession = 'second'
+    const next = dock.cloneNode(true)
+    next.removeAttribute('data-prts-goal-phase')
+    next.querySelector('.host_objective').textContent = '另一个会话的目标'
+    dock.replaceWith(next)
+    // DSH may resolve the translucent backing before the adapter runs.
+    const bar = next.firstElementChild
+    const native = getComputedStyle(bar, '::before').backgroundColor
+    await Promise.resolve()
+    return {
+      native, themed: getComputedStyle(bar, '::before').backgroundColor,
+      transitions: bar.getAnimations({ subtree: true }).map(a => a.transitionProperty).filter(Boolean),
+    }
+  })
+  expect(firstFrame).toEqual({ native: 'rgba(48, 49, 54, 0.64)', themed: 'rgb(146, 223, 255)', transitions: [] })
+  await expect(goal).toHaveAttribute(phase, 'active')
+  await expect(goal.locator('.host_objective')).toHaveText('另一个会话的目标')
+  await expectStatic()
+})
+
+test('hovering the goal text or actions only highlights the button under the pointer', async ({ page }) => {
+  const goal = await mount(page, { motion: 'system' })
+  const resting = await cardState(goal)
+  expect(resting).toMatchObject({ y: 0, lightWidth: 14 })
+  const transitions = await goal.locator('.host_bar').evaluateHandle(bar => {
+    const changes = []
+    bar.addEventListener('transitionrun', event => {
+      if (event.target === bar && event.pseudoElement) changes.push(event.propertyName)
+    })
+    return changes
+  })
+  await goal.locator('.host_objective').hover()
+  expect(await cardState(goal)).toEqual(resting)
+  const edit = goal.getByRole('button', { name: '编辑目标' })
+  const color = await edit.evaluate(button => getComputedStyle(button).color)
+  await edit.hover()
+  await expect(edit).not.toHaveCSS('color', color)
+  expect(await cardState(goal)).toEqual(resting)
+  await page.mouse.move(0, 0)
+  await expect(edit).toHaveCSS('color', color)
+  expect(await cardState(goal)).toEqual(resting)
+  expect(await transitions.jsonValue()).toEqual([])
+  expect(await played(page)).toEqual([])
+})
+
+test('editing lifts the card and closes the slot until Escape cancels quietly', async ({ page }) => {
+  const goal = await mount(page, { motion: 'system' })
+  const resting = await cardState(goal)
+  await goal.getByRole('button', { name: '编辑目标' }).click()
+  const editing = await cardState(goal)
+  expect(editing).toMatchObject({ y: -7, lightWidth: 0 })
+  await page.mouse.move(0, 0)
+  expect(await cardState(goal)).toEqual(editing)
+  const editor = goal.getByRole('textbox', { name: '目标内容' })
+  await editor.fill('不保存')
+  await editor.press('Escape')
+  await expect(goal.locator('.host_objective')).toBeVisible()
+  expect(await cardState(goal)).toEqual(resting)
+  expect(await played(page)).toEqual([])
+})
+
+for (const method of ['button', 'Enter']) test(`saving with ${method} inserts and reads the goal once`, async ({ page }) => {
+  const goal = await mount(page, { motion: 'system' })
+  const resting = await cardState(goal)
+  await goal.getByRole('button', { name: '编辑目标' }).click()
+  const editor = goal.getByRole('textbox', { name: '目标内容' })
+  await editor.fill('保存目标')
+  if (method === 'Enter') {
+    await editor.press('Shift+Enter')
+    await expect(editor).toHaveValue('保存目标\n')
+    await editor.press('Enter')
+  } else await goal.getByRole('button', { name: '保存目标' }).click()
+  await expect(goal.locator('.host_objective')).toHaveText('保存目标')
+  await expect.poll(() => played(page)).toEqual(['prts-goal-in', 'prts-goal-read'])
+  await expect(goal.locator('.host_objective')).toHaveCSS('opacity', '1')
+  expect(await cardState(goal)).toEqual(resting)
+})
+
+test('the slot stays closed until insertion, then expands and settles', async ({ page }) => {
+  const goal = await mount(page, { motion: 'system' })
+  await page.addStyleTag({ content: '[data-goal-bar] > div::after { animation-play-state: paused !important }' })
+  await goal.getByRole('button', { name: '编辑目标' }).click()
+  await goal.getByRole('textbox').fill('更新目标')
+  await goal.getByRole('button', { name: '保存目标' }).click()
+  const widths = await goal.locator('.host_bar').evaluate(bar => {
+    const read = bar.getAnimations({ subtree: true }).find(a => a.animationName === 'prts-goal-read')
+    const { delay, duration } = read.effect.getTiming()
+    return [0, delay + duration * .44, delay + duration].map(time => {
+      read.currentTime = time
+      const light = getComputedStyle(bar, '::after')
+      return Math.round(parseFloat(light.width) * (light.transform === 'none' ? 1 : new DOMMatrix(light.transform).a))
+    })
+  })
+  expect(widths).toEqual([0, 38, 14])
+})
+
+test('goal reads on resume and ejects at the old position after clear', async ({ page }) => {
+  const goal = await mount(page, { motion: 'system' })
   await goal.getByRole('button', { name: '暂停目标' }).click()
   expect((await animations(goal))[2]).toBe('none')
   await goal.getByRole('button', { name: '恢复目标' }).click()
-  await expect.poll(played).toEqual(['prts-goal-in', 'prts-goal-read', 'prts-goal-read', 'prts-goal-reveal'])
+  await expect.poll(() => played(page)).toEqual(['prts-goal-read'])
   // Inspect the short-lived decoration on the first frame after native removal.
   const result = await goal.evaluate(async (dock, selector) => {
     const bar = dock.firstElementChild
@@ -227,6 +357,15 @@ test('system reduced motion skips both reading and ejection', async ({ page }) =
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const goal = await mount(page, { motion: 'system' })
   expect(await animations(goal)).toEqual(['none', 'none', 'none'])
+  await goal.hover()
+  expect(await cardState(goal)).toMatchObject({ y: 0, lightWidth: 14 })
+  await goal.getByRole('button', { name: '编辑目标' }).click()
+  expect(await cardState(goal)).toMatchObject({ y: 0, lightWidth: 14 })
+  await goal.getByRole('textbox').fill('更新目标')
+  await goal.getByRole('button', { name: '保存目标' }).click()
+  await expect(goal.locator('.host_objective')).toHaveText('更新目标')
+  expect(await animations(goal)).toEqual(['none', 'none', 'none'])
+  expect(await played(page)).toEqual([])
   await goal.getByRole('button', { name: '清除目标' }).click()
   await expect(goal).toHaveCount(0)
   expect(await page.locator(eject).count()).toBe(0)

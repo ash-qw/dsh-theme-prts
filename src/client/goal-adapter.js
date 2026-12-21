@@ -43,51 +43,96 @@ export function createGoalAdapter({ document, window, root, translateGoal }) {
   function mount(dock) {
     if (docks.has(dock) || !scope.contains(dock)) return
     let pending
+    const sessionId = () => dock.closest('[data-conversation-session]')?.dataset.conversationSession
+    function finishFeedback(event) {
+      if (event.animationName === 'prts-goal-read') delete dock.dataset.prtsGoalFeedback
+    }
     function sync() {
       const bar = dock.firstElementChild
       if (!bar || !dock.isConnected) return
       const label = bar.querySelector(':scope > span:nth-child(2):not([role="alert"])')?.textContent.trim()
       // The editor temporarily replaces the label and objective. Keep the
-      // inserted card and its last phase while the native draft is open.
+      // last phase while the native draft is open.
       if (label) {
         const phase = phases.find(([, key, zh, en]) =>
           label === zh || label === en || label === translateGoal?.(key))?.[0] ?? 'unknown'
         if (dock.dataset.prtsGoalPhase !== phase) dock.dataset.prtsGoalPhase = phase
-      } else if (bar.querySelector('textarea') && !dock.dataset.prtsGoalPhase) {
+      } else if (!dock.dataset.prtsGoalPhase && bar.querySelector('textarea')) {
         dock.dataset.prtsGoalPhase = 'unknown'
       }
       if (!pending) return
-      if (bar.querySelector('[role="alert"], textarea') || !pending.button.disabled
-        || pending.phase !== dock.dataset.prtsGoalPhase) {
+      // Mounting a goal or receiving its live activation is not a user action.
+      // Only confirm feedback in the same native bar that received the request.
+      if (pending.bar !== bar || pending.session !== sessionId() || bar.querySelector('[role="alert"]')) {
         pending = undefined
-      } else {
+        return
+      }
+      if (pending.action === 'clear') {
+        if (bar.querySelector('textarea') || !pending.button.disabled || pending.phase !== dock.dataset.prtsGoalPhase) {
+          pending = undefined
+          return
+        }
         // Retrying dismisses the old error, moving the bottom-anchored bar.
         pending.rect = bar.getBoundingClientRect()
+        return
       }
+      const confirmed = pending.action === 'save'
+        ? label && bar.children[2]?.textContent === pending.objective
+        : dock.dataset.prtsGoalPhase === 'active'
+      if (!confirmed) return
+      if (canAnimate()) dock.dataset.prtsGoalFeedback = pending.action
+      pending = undefined
     }
     function capture(event) {
       const bar = dock.firstElementChild
-      const button = event.target.closest?.('button')
-      if (!button || button.disabled || !canAnimate() || bar.querySelector('textarea')) return
+      let button = event.target.closest?.('button')
+      if (event.type === 'keydown') {
+        if (!event.target.matches('textarea')) return
+        if (event.key === 'Escape') {
+          pending = undefined
+          return
+        }
+        // Match InlineEditor: Shift+Enter adds a line and IME Enter commits text.
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return
+        button = bar.querySelector(':scope > div > button:first-child')
+      }
+      if (!button || button.disabled) return
+      pending = undefined
+      delete dock.dataset.prtsGoalFeedback
+      if (!canAnimate()) return
       const label = button.getAttribute('aria-label')
-      if (button !== bar.querySelector(':scope > div > button:nth-child(2)')
-        || !label || ![translateGoal?.('action.clear'), '清除目标', 'Clear goal'].includes(label)) return
-      pending = {
-        button, parent: dock.parentElement, rect: bar.getBoundingClientRect(),
-        phase: dock.dataset.prtsGoalPhase,
-        session: dock.closest('[data-conversation-session]')?.dataset.conversationSession,
+      const matches = (action, zh, en) => label && [translateGoal?.('action.' + action), zh, en].includes(label)
+      const editor = bar.querySelector('textarea')
+      if (editor) {
+        if (!matches('save', '保存目标', 'Save goal')) return
+        const objective = editor.value.trim()
+        if (objective) pending = { action: 'save', bar, session: sessionId(), objective }
+      } else if (matches('resume', '恢复目标', 'Resume goal')) {
+        pending = { action: 'resume', bar, session: sessionId() }
+      } else if (button === bar.querySelector(':scope > div > button:nth-child(2)') && matches('clear', '清除目标', 'Clear goal')) {
+        pending = {
+          action: 'clear', bar, button, parent: dock.parentElement, rect: bar.getBoundingClientRect(),
+          phase: dock.dataset.prtsGoalPhase, session: sessionId(),
+        }
       }
     }
     sync()
     const changes = new window.MutationObserver(sync)
     changes.observe(dock, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled'] })
     dock.addEventListener('click', capture, true)
+    dock.addEventListener('keydown', capture, true)
+    dock.addEventListener('animationend', finishFeedback)
+    dock.addEventListener('animationcancel', finishFeedback)
     docks.set(dock, (removed) => {
       changes.disconnect()
       dock.removeEventListener('click', capture, true)
+      dock.removeEventListener('keydown', capture, true)
+      dock.removeEventListener('animationend', finishFeedback)
+      dock.removeEventListener('animationcancel', finishFeedback)
+      delete dock.dataset.prtsGoalFeedback
       delete dock.dataset.prtsGoalPhase
       docks.delete(dock)
-      if (removed && pending && !dock.isConnected) eject(pending)
+      if (removed && pending?.action === 'clear' && !dock.isConnected) eject(pending)
     })
   }
 
