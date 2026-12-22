@@ -418,7 +418,7 @@ html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
   & [data-prts-eye-shade] { animation: prts-eye-shade var(--prts-signal-duration) both; }
   & [data-prts-eye-lash] { animation: prts-eye-lash var(--prts-signal-duration) both; }
   & [data-prts-eye-highlight] { animation: prts-eye-highlight var(--prts-signal-duration) both; }
-  & [data-prts-eye-lashes] { animation: prts-eye-lashes var(--prts-signal-duration) both; opacity: .58; }
+  & [data-prts-eye-lashes] { animation: prts-eye-lashes var(--prts-signal-duration) both; opacity: .9; }
   & [data-prts-eye-crease] { animation: prts-eye-crease var(--prts-signal-duration) both; }
   & [data-prts-eye-corner] { transform-origin: 520px 152px; animation: prts-eye-corner var(--prts-signal-duration) ease-in-out both; }
   & [data-prts-eye-fold] { animation: prts-eye-fold var(--prts-signal-duration) ease-in-out both; }
@@ -429,14 +429,11 @@ html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
   & [data-prts-eye-lag] { animation: prts-eye-lag var(--prts-signal-duration) steps(1) both; }
   & [data-prts-eye-delayed] { animation: prts-eye-focus var(--prts-signal-duration) 185ms ease-in-out both; }
   & [data-prts-eye-glow] { animation: prts-eye-glow var(--prts-signal-duration) ease-in-out both; }
-  & [data-prts-eye-core] {
-    transform-origin: 276px 145px;
-    animation: prts-eye-core var(--prts-signal-duration) ease-in-out both;
-  }
   & [data-prts-eye-glint] { animation: prts-eye-glint var(--prts-signal-duration) ease-in-out both; }
-  & [data-prts-eye-diamond], & [data-prts-eye-bloom] { transform-origin: 276px 145px; }
+  & [data-prts-eye-diamond] { transform-origin: 276px 145px; }
   & [data-prts-eye-bloom] {
-    filter: blur(5px);
+    transform-origin: 276px 180px;
+    filter: blur(2px);
     animation: prts-eye-bloom var(--prts-signal-duration) ease-out both;
   }
   & [data-prts-eye-diamond] { animation: prts-eye-diamond var(--prts-signal-duration) ease-in-out both; }
@@ -470,13 +467,13 @@ html[data-dsh-prts][data-prts-scheme="light"] [data-prts-conversation-signal="ga
   84% { d: path("M93 157 C169 182 285 201 390 201 C435 201 482 183 520 151 C486 188 435 205 390 205 C282 207 164 182 93 157Z"); animation-timing-function: cubic-bezier(.29, .48, .48, 1); }
 }
 @keyframes prts-eye-shade {
-  0%, 13.333%, 88%, 100% { d: path("M93 163Q262 144 520 146Q274 275 93 176Z"); }
-  18.888%, 21.112% { d: path("M93 163Q262 100 520 146Q274 220 93 176Z"); }
-  27.778%, 36.667%, 50% { d: path("M93 154Q264 27 520 152Q290 82 93 172Z"); }
-  38.667%, 46.333%, 62%, 64% { d: path("M93 154Q264 14 520 152Q290 68 93 172Z"); }
-  52.667%, 56.667% { d: path("M93 154Q264 -10 520 152Q290 43 93 172Z"); }
-  72%, 80.667% { d: path("M95 156Q266 43 514 146Q290 105 95 174Z"); animation-timing-function: cubic-bezier(.4, 0, .75, .55); }
-  84% { d: path("M93 157Q262 78 520 151Q274 155 93 176Z"); animation-timing-function: cubic-bezier(.29, .48, .48, 1); }
+  0%, 13.333%, 88%, 100% { d: path("M70 20H540L520 146Q274 275 93 176Z"); }
+  18.888%, 21.112% { d: path("M70 20H540L520 146Q274 220 93 176Z"); }
+  27.778%, 36.667%, 50% { d: path("M70 20H540L520 152Q290 82 93 172Z"); }
+  38.667%, 46.333%, 62%, 64% { d: path("M70 20H540L520 152Q290 68 93 172Z"); }
+  52.667%, 56.667% { d: path("M70 20H540L520 152Q290 43 93 172Z"); }
+  72%, 80.667% { d: path("M70 20H540L514 146Q290 105 95 174Z"); animation-timing-function: cubic-bezier(.4, 0, .75, .55); }
+  84% { d: path("M70 20H540L520 151Q274 155 93 176Z"); animation-timing-function: cubic-bezier(.29, .48, .48, 1); }
 }
 /* Before the opening, the lash tightens twice without uncovering the iris. */
 @keyframes prts-eye-lash {
@@ -490,14 +487,14 @@ html[data-dsh-prts][data-prts-scheme="light"] [data-prts-conversation-signal="ga
   84% { d: path("M93 157 C188 119 385 124 520 151 L558 150 Q530 131 480 125 L526 100 Q475 122 441 119 C302 95 172 112 93 157Z"); animation-timing-function: cubic-bezier(.29, .48, .48, 1); }
 }
 @keyframes prts-eye-highlight {
-  0%, 7.333%, 10%, 13.333%, 88%, 100% { d: path("M101 163 C210 183 387 208 517 143"); }
-  8.667%, 11.333% { d: path("M101 163 C210 178 397 207 517 143"); }
-  18.888%, 21.112% { d: path("M101 161 C189 151 404 175 517 141"); }
-  27.778%, 36.667%, 50% { d: path("M102 141 C202 47 359 50 517 139"); }
-  38.667%, 46.333%, 62%, 64% { d: path("M102 141 C202 37 359 40 517 139"); }
-  52.667%, 56.667% { d: path("M102 141 C202 17 359 20 517 139"); }
-  72%, 80.667% { d: path("M104 145 C204 64 359 63 512 132"); animation-timing-function: cubic-bezier(.4, 0, .75, .55); }
-  84% { d: path("M101 150 C201 104 379 105 517 141"); animation-timing-function: cubic-bezier(.29, .48, .48, 1); }
+  0%, 7.333%, 10%, 13.333%, 88%, 100% { d: path("M99 164Q174 174 261 179L239 180 274 183Q171 178 99 164Z M348 186Q428 180 506 149L448 173 458 171Q409 185 348 186Z"); }
+  8.667%, 11.333% { d: path("M99 164Q174 171 261 175L239 176 274 180Q171 176 99 164Z M348 181Q428 177 506 148L448 171 458 169Q409 182 348 181Z"); }
+  18.888%, 21.112% { d: path("M99 162Q174 146 261 154L239 155 274 159Q171 155 99 162Z M348 159Q428 155 506 144L448 156 458 156Q409 161 348 159Z"); }
+  27.778%, 36.667%, 50% { d: path("M99 147Q155 79 256 72L226 80 264 78Q166 86 99 147Z M340 77Q429 91 513 140L463 118 469 123Q419 94 340 77Z"); }
+  38.667%, 46.333%, 62%, 64% { d: path("M99 147Q155 73 256 64L226 72 264 70Q166 80 99 147Z M340 70Q429 85 513 140L463 114 469 119Q419 88 340 70Z"); }
+  52.667%, 56.667% { d: path("M99 147Q155 60 256 49L226 58 264 55Q166 67 99 147Z M340 55Q429 73 513 139L463 106 469 112Q419 76 340 55Z"); }
+  72%, 80.667% { d: path("M101 150Q161 93 256 84L226 92 264 90Q166 99 101 150Z M340 86Q429 94 509 135L462 116 468 121Q419 98 340 86Z"); animation-timing-function: cubic-bezier(.4, 0, .75, .55); }
+  84% { d: path("M99 154Q161 118 256 117L226 122 264 123Q166 125 99 154Z M340 120Q429 121 513 142L463 134 469 137Q419 126 340 120Z"); animation-timing-function: cubic-bezier(.29, .48, .48, 1); }
 }
 /* The roots ride the lid. The tips turn upwards and settle a little later. */
 @keyframes prts-eye-lashes {
@@ -555,36 +552,28 @@ html[data-dsh-prts][data-prts-scheme="light"] [data-prts-conversation-signal="ga
   81%, 84% { transform: translate(6px, -6px); }
   88%, 100% { transform: translate(6px, -13px); }
 }
-@keyframes prts-eye-core {
-  0%, 48.333% { transform: scale(1.06); }
-  52.667%, 55.333% { transform: scale(.84); }
-  63% { transform: scale(.95); }
-  72%, 100% { transform: scale(1); }
-}
+/* The centre warms first, then the light spreads along the lower iris. */
 @keyframes prts-eye-glow {
-  0%, 48.333% { opacity: .28; }
-  52%, 56.667% { opacity: 1; }
-  72% { opacity: .68; }
-  88%, 100% { opacity: .24; }
+  0%, 48.333% { opacity: .34; }
+  52% { opacity: .82; }
+  59%, 72% { opacity: .5; }
+  88%, 100% { opacity: .3; }
 }
-/* The corneal reflection is always faintly visible. One beat at eye
-   contact sends a diffused flash across the iris, under the lid mask. */
 @keyframes prts-eye-glint {
   0%, 48% { opacity: .42; }
-  52% { opacity: .94; }
+  52% { opacity: .8; }
   61%, 76% { opacity: .6; }
   84%, 100% { opacity: .25; }
 }
 @keyframes prts-eye-diamond {
   0%, 48.333% { opacity: .65; transform: scale(1); }
-  50% { opacity: .86; transform: scale(.975); }
-  52.333% { opacity: 1; transform: scale(1.085); }
-  54.667% { transform: scale(.99); }
-  56.667% { opacity: 1; transform: scale(1); }
+  50% { opacity: .82; transform: scale(.99); }
+  52.333% { opacity: .98; transform: scale(1.035); }
+  56.667% { opacity: .94; transform: scale(1); }
   72%, 100% { opacity: .84; transform: scale(1); }
 }
 @keyframes prts-eye-bloom {
-  0%, 51% { opacity: 0; transform: scale(.94); }
-  53.333% { opacity: .56; transform: scale(1.28); }
-  60%, 100% { opacity: 0; transform: scale(1.95); }
+  0%, 51% { opacity: 0; transform: scaleX(.72); }
+  53.333% { opacity: .52; transform: scaleX(.94); }
+  60%, 100% { opacity: 0; transform: scaleX(1.12); }
 }

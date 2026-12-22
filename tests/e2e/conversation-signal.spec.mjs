@@ -585,6 +585,8 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
       glow: Number(getComputedStyle(node.querySelector('[data-prts-eye-glow]')).opacity),
       glint: Number(getComputedStyle(node.querySelector('[data-prts-eye-glint]')).opacity),
       bloom: Number(getComputedStyle(node.querySelector('[data-prts-eye-bloom]')).opacity),
+      bloomWidth: node.querySelector('[data-prts-eye-bloom]').getBoundingClientRect().width,
+      pupilWidth: node.querySelector('[data-prts-eye-core]').getBoundingClientRect().width,
       diamondScale: new DOMMatrix(getComputedStyle(node.querySelector('[data-prts-eye-diamond]')).transform).a,
     }
   }, time)
@@ -712,8 +714,10 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   expect(raised.bloom).toBe(0)
   expect(open.diamondScale).toBeLessThan(1)
   const beat = await seek(4710)
-  expect(beat.diamondScale).toBeGreaterThan(1.06)
-  expect(beat.diamondScale).toBeLessThan(1.1)
+  // A small beat in the outline, without a counter-motion in the pupil.
+  expect(beat.diamondScale).toBeGreaterThan(1.02)
+  expect(beat.diamondScale).toBeLessThan(1.05)
+  expect(beat.pupilWidth).toBeCloseTo(open.pupilWidth, 2)
   const recognition = await seek(4800)
   const glyphs = caption.locator('[data-prts-code]')
   expect(recognition.glint).toBeGreaterThan(raised.glint)
@@ -748,13 +752,13 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   await expect(caption).toHaveCSS('opacity', '1')
   expect(held.height).toBe(recognition.height)
   expect(held.irisX).toBe(recognition.irisX)
-  // The pulse settles while the pupil is still contracted.
+  // The reflection travels outwards as it fades along the lower iris.
   expect(held.diamondScale).toBeCloseTo(1)
   expect(held.bloom).toBeLessThan(recognition.bloom)
   const outline = await diamond.boundingBox()
   const lit = await diamond.evaluate(node => Number(getComputedStyle(node).opacity))
-  const pupil = layer.locator('[data-prts-eye-core]')
-  const contracted = await pupil.boundingBox()
+  expect(held.bloomWidth).toBeGreaterThan(recognition.bloomWidth)
+  expect(held.pupilWidth).toBeCloseTo(open.pupilWidth, 2)
   const glance = await seek(5640)
   expect(glance.bloom).toBe(0)
   expect(await glyphs.evaluateAll((letters, ink) => letters.every(g =>
@@ -764,7 +768,7 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   expect(Math.abs(glance.irisX - open.irisX)).toBeLessThan(5)
   expect(await diamond.evaluate(node => Number(getComputedStyle(node).opacity))).toBeLessThan(lit)
   expect((await diamond.boundingBox()).width).toBeCloseTo(outline.width, 2)
-  expect((await pupil.boundingBox()).width).toBeGreaterThan(contracted.width)
+  expect(glance.pupilWidth).toBeCloseTo(open.pupilWidth, 2)
   expect([closed.opacity, opening.opacity, open.opacity]).toEqual([1, 1, 1])
   expect(closed.visible).toBe(false)
   expect(open.visible).toBe(true)
