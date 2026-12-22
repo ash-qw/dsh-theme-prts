@@ -65,7 +65,7 @@ for (const scheme of ['dark', 'light']) {
       await page.mouse.move(point.x, point.y)
       await expect(locator).toHaveCSS('cursor', /data:image\/png.*text$/)
     }
-    for (const tab of ['appearance', 'background', 'flow', 'interaction', 'particles', 'assistance', 'ai-tools']) {
+    for (const tab of ['appearance', 'background', 'flow', 'interaction', 'particles', 'assistance', 'easter-eggs', 'ai-tools']) {
       await panel.locator(`[data-prts-settings-jump="${tab}"]`).click()
       const section = panel.locator(`[data-prts-settings-section="${tab}"]`)
       await hoverText(section.locator('h3').first())

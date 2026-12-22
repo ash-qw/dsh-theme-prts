@@ -1,3 +1,90 @@
+/* The settings switch keeps its short, immediate feedback. In a conversation
+   sample two smaller parts of the transcript, never the entire viewport. */
+html[data-dsh-prts] [data-prts-permission-signal] {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  & > svg { position: absolute; }
+  & > div {
+    position: absolute;
+    inset: var(--prts-signal-inset, 0);
+    overflow: clip;
+  }
+  & > div::before, & > div::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    animation: prts-access-shift var(--prts-burst-time) steps(1) both;
+  }
+  & > div::after {
+    width: 72%;
+    height: 28%;
+    animation-name: prts-access-tear;
+  }
+  &[data-prts-permission-signal="conversation"] > div::before {
+    width: min(60%, 640px);
+    height: 28%;
+    /* Tint the widest displacement so a sparse transcript still registers
+       the break. The strip follows the shift filter's 47%–52.2% band. */
+    background: linear-gradient(90deg, transparent 8%, #62bdda26 8% 37%, #62bdda12 37% 82%, transparent 82%)
+      0 49.6% / 100% 5.2% no-repeat;
+    backdrop-filter: var(--prts-burst-shift);
+    animation-name: prts-access-bands;
+  }
+  &[data-prts-permission-signal="conversation"] > div::after {
+    width: min(42%, 460px);
+    height: 22%;
+    background: linear-gradient(90deg, transparent 19%, #b585b71c 19% 63%, #62bdda26 63% 74%, transparent 74%)
+      0 32.3% / 100% 4% no-repeat;
+    backdrop-filter: var(--prts-burst-shift) var(--prts-burst-fringe);
+    animation-name: prts-access-echo;
+  }
+  @media (prefers-reduced-motion: reduce), (forced-colors: active) {
+    display: none;
+  }
+}
+/* Limit the largest horizontal offset to about 7px. Stagger the peaks so
+   the two samples never hit at full strength together. */
+@keyframes prts-access-bands {
+  0%  { left: 10%; top: 13%; opacity: .32; }
+  3%  { opacity: .62; }
+  10%, 37%, 64%, 91%, 100% { opacity: 0; }
+  25% { left: 38%; top: 54%; opacity: .7; }
+  32% { opacity: .35; }
+  54% { left: 21%; top: 35%; opacity: .64; }
+  60% { opacity: .32; }
+  81% { left: 7%; top: 70%; opacity: .52; }
+  87% { opacity: .24; }
+}
+@keyframes prts-access-echo {
+  0%, 18%, 44%, 71%, 97%, 100% { opacity: 0; }
+  10% { left: 55%; top: 66%; opacity: .4; }
+  32% { left: 9%; top: 4%; opacity: .5; }
+  39% { opacity: .22; }
+  60% { left: 54%; top: 21%; opacity: .46; }
+  67% { opacity: .2; }
+  89% { left: 43%; top: 46%; opacity: .32; }
+}
+@keyframes prts-access-shift {
+  0%, 46% { backdrop-filter: var(--prts-burst-shift) var(--prts-burst-fringe); opacity: .76; }
+  8%, 53% { backdrop-filter: var(--prts-burst-fringe); opacity: .48; }
+  18% { backdrop-filter: var(--prts-burst-shift); opacity: .85; }
+  26%, 64% { backdrop-filter: var(--prts-burst-fringe); opacity: .18; }
+  78% { backdrop-filter: var(--prts-burst-shift); opacity: .28; }
+  85%, 100% { backdrop-filter: none; opacity: 0; }
+}
+@keyframes prts-access-tear {
+  0% { translate: 4% 24%; backdrop-filter: var(--prts-burst-tear); opacity: .91; }
+  12% { translate: 32% 136%; backdrop-filter: var(--prts-burst-blocks); opacity: 1; }
+  22%, 57%, 89%, 100% { backdrop-filter: none; opacity: 0; }
+  42% { translate: 25% 186%; backdrop-filter: var(--prts-burst-tear); opacity: .84; }
+  51% { translate: 17% 180%; backdrop-filter: var(--prts-burst-tear); opacity: .57; }
+  76% { translate: 7% 84%; backdrop-filter: var(--prts-burst-blocks); opacity: .62; }
+}
+
 /* The particle canvas stays mounted so its position survives an interruption. */
 html[data-dsh-prts] [data-prts-region="operation"] > [data-prts-particle-layer]:has(~ [data-prts-conversation-signal]) {
   opacity: 0 !important;
@@ -25,12 +112,12 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
   }
   &::before {
     z-index: 1;
-    animation: prts-signal-distort var(--prts-signal-duration) steps(1) both;
+    animation: prts-signal-distort var(--prts-signal-duration) steps(1) both, var(--prts-link-distort, none);
   }
 
   & [data-prts-signal-frame] {
     position: absolute;
-    animation: prts-signal-break var(--prts-signal-duration) steps(1) both;
+    animation: prts-signal-break var(--prts-signal-duration) steps(1) both, var(--prts-link-cut, none);
     /* Keep the eye framed in the original 7%–88% band of the conversation. */
     top: 47.5%;
     left: 50%;
@@ -69,13 +156,193 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
     animation-name: prts-signal-text-breaks;
     translate: -50% -50%;
   }
+  & [data-prts-signal-caption] {
+    position: absolute;
+    inline-size: max-content;
+    max-inline-size: calc(100% - 36px);
+    block-size: max-content;
+    text-align: center;
+    text-wrap: balance;
+    line-break: strict;
+    font: 400 clamp(17px, 4.6cqw, 22px)/1.8 "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+    letter-spacing: .14em;
+    color: #f0efff;
+    --prts-caption-halo: #100f20;
+    --prts-caption-code: #ace2f8;
+    /* Keep contrast on the strokes so the wallpaper shows between columns
+       and behind the part of the line that has not decoded yet. */
+    text-shadow: 1px 0 1px var(--prts-caption-halo), -1px 0 1px var(--prts-caption-halo),
+      0 1px 1px var(--prts-caption-halo), 0 -1px 1px var(--prts-caption-halo), 0 0 4px var(--prts-caption-halo);
+    --prts-caption-half: calc(var(--prts-signal-duration) / 2);
+    --prts-code-time: min(180ms, var(--prts-decode-step) * 2.5);
+    animation: prts-signal-caption var(--prts-caption-half) ease-out var(--prts-caption-half) both;
+  }
+  & [data-prts-caption-vertical] {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    /* Keep long lines in short columns beside the eye. */
+    max-inline-size: min(15em, 100% - 36px);
+  }
+  & [data-prts-code] {
+    position: relative;
+    display: inline-block;
+    vertical-align: middle;
+    line-height: 1;
+    --prts-code-start: calc(var(--prts-caption-half) + var(--prts-letter) * var(--prts-decode-step));
+    animation: prts-letter-reveal var(--prts-code-time) step-end var(--prts-code-start) backwards;
+  }
+  & [data-prts-code]::before, & [data-prts-code]::after {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    block-size: 1em;
+    opacity: 0;
+    color: var(--prts-caption-code);
+    text-shadow: 0 0 1px var(--prts-caption-halo), 0 0 3px var(--prts-caption-halo), 0 0 4px currentColor;
+  }
+  & [data-prts-code]::before {
+    content: attr(data-prts-code);
+    font: .8em/1 monospace;
+    letter-spacing: 0;
+    animation: prts-letter-code var(--prts-code-time) steps(1) var(--prts-code-start);
+  }
+  & [data-prts-code]::after {
+    content: "";
+    border-inline-end: 1px solid;
+    filter: drop-shadow(0 0 3px currentColor);
+    animation: prts-letter-cursor var(--prts-decode-step) step-end var(--prts-code-start);
+  }
+  & [data-prts-stress] {
+    font-size: 1.36em;
+    letter-spacing: .08em;
+    font-weight: 500;
+  }
+  /* Stagger the lost fragments. Keep the stressed phrase legible a beat
+     longer, and leave the rare interrupted transmission on its own clock. */
+  &:not([data-prts-signal-disconnect]) [data-prts-code] {
+    --prts-split: 5px;
+    --prts-loss-delay: 0ms;
+    animation: prts-letter-reveal var(--prts-code-time) step-end var(--prts-code-start) backwards,
+      prts-letter-loss 480ms steps(1) calc(var(--prts-drop-at, 7500ms) + var(--prts-loss-delay)) forwards;
+    &:nth-child(3n) { --prts-loss-delay: 80ms; --prts-split: -7px; }
+    &:nth-child(3n + 1) { --prts-loss-delay: 155ms; --prts-split: -3px; }
+    &[data-prts-stress] { --prts-loss-delay: 245ms; }
+  }
+  &[data-prts-signal-disconnect] [data-prts-signal-eye] {
+    animation-name: prts-signal-disconnect;
+  }
+  &[data-prts-signal-disconnect] [data-prts-signal-caption] {
+    animation-name: prts-signal-caption-loss;
+  }
   /* A static noise tile jumps a few times during acquisition and signal loss. */
   &::after {
     z-index: 2;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='112'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='3' intercept='-1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23n)' d='M0 0h112v112H0z'/%3E%3C/svg%3E");
     mask-image: radial-gradient(ellipse min(65cqw, 370px) min(36cqh, 184px) at 50% calc(47.5cqh - var(--prts-signal-top, 0px)), black, transparent);
-    animation: prts-signal-static var(--prts-signal-duration) steps(1) both;
+    animation: prts-signal-static var(--prts-signal-duration) steps(1) both, var(--prts-link-static, none);
   }
+}
+
+/* Ordinary signal loss leaves the eye open. Keep the existing entry and
+   override only the last second, with a brief clear picture after the tear. */
+html[data-dsh-prts] [data-prts-conversation-signal][data-prts-signal-drop] {
+  --prts-drop-time: var(--prts-drop-duration) steps(1) var(--prts-drop-at) forwards;
+  --prts-link-cut: prts-link-cut var(--prts-drop-time);
+  --prts-link-static: prts-link-static var(--prts-drop-time);
+  --prts-link-distort: prts-link-distort var(--prts-drop-time);
+  & [data-prts-signal-local]::before {
+    animation: prts-signal-eye-breaks var(--prts-signal-duration) steps(1) both, prts-link-local var(--prts-drop-time);
+  }
+  & [data-prts-drop-mask] { animation: prts-link-mask var(--prts-drop-time); }
+  & [data-prts-signal-eye], & [data-prts-eye-iris], & [data-prts-eye-glint], & [data-prts-eye-glow] {
+    animation-iteration-count: .75;
+  }
+}
+@keyframes prts-link-cut {
+  0% { clip-path: url(#prts-drop-mask); translate: -1%; filter: url(#prts-signal-fringe); }
+  7% { translate: 0; filter: none; opacity: 1; }
+  45% { translate: 1.7%; filter: url(#prts-signal-shift) url(#prts-signal-fringe); }
+  52% { translate: -3% 1%; opacity: .83; filter: none; }
+  56% { translate: -2%; opacity: .77; filter: url(#prts-signal-fringe); }
+  64% { translate: 0; opacity: .94; filter: none; }
+  71% { translate: 2.7%; opacity: 1; filter: url(#prts-signal-fringe); }
+  76% { translate: -.8%; opacity: .78; }
+  84% { translate: -5%; opacity: .51; filter: none; }
+  90%, 100% { opacity: 0; clip-path: none; }
+}
+@keyframes prts-link-mask {
+  0% { d: path("M0 0H640V300H0Z M334 106h239v11H334Z M390 117h90v9H390Z M94 155h102v8H94Z"); }
+  7% { d: path("M0 0H640V300H0Z"); }
+  45% { d: path("M0 0H640V300H0Z M69 138h148v22H69Z M173 161h71v18H173Z M363 98h110v19H363Z M473 96h75v40H473Z"); }
+  52% { d: path("M0 0H640V300H0Z M300 163h270v61H300Z M60 74h180v15H60Z M316 101h184v14H316Z"); }
+  56% { d: path("M102 64h270v11H102Z M166 75h160v11H166Z M54 113h379v42H54Z M112 155h263v10H112Z M318 184h214v20H318Z"); }
+  64% { d: path("M0 0H640V300H0Z M449 112h109v15H449Z M85 174h133v11H85Z"); }
+  71% { d: path("M209 24h219v65H209Z M122 89h265v20H122Z M137 123h423v32H137Z M229 155h132v29H229Z M97 168h121v16H97Z M276 186h143v9H276Z"); }
+  76% { d: path("M136 78h110v12H136Z M187 105h82v19H187Z M248 124h83v32H248Z M279 156h36v18H279Z M341 125h164v8H341Z M375 178h101v10H375Z"); }
+  84%, 100% { d: path("M122 103h93v6H122Z M224 118h114v6H224Z M269 138h67v13H269Z M356 140h42v5H356Z"); }
+}
+@keyframes prts-link-local {
+  0% { backdrop-filter: url(#prts-signal-tear); translate: -67% -77%; opacity: 1; }
+  7%, 64%, 89%, 100% { backdrop-filter: none; opacity: 0; }
+  55% { backdrop-filter: url(#prts-signal-blocks); translate: -39% -62%; opacity: .64; }
+  79% { backdrop-filter: url(#prts-signal-tear); translate: -42% -23%; opacity: .83; }
+}
+@keyframes prts-link-distort {
+  0%, 57%, 72% { backdrop-filter: url(#prts-signal-shift) url(#prts-signal-fringe); opacity: .56; }
+  7%, 64% { backdrop-filter: url(#prts-signal-fringe); opacity: .09; }
+  45% { backdrop-filter: url(#prts-signal-shift); opacity: .35; }
+  93% { backdrop-filter: url(#prts-signal-fringe); opacity: .25; }
+  100% { backdrop-filter: none; opacity: 0; }
+}
+@keyframes prts-link-static {
+  0%, 39%, 100% { opacity: 0; }
+  44% { opacity: .1; background-position: 11px 72px; }
+  64% { opacity: .16; background-position: 56px 13px; }
+  83% { opacity: .04; background-position: 29px 21px; }
+}
+
+@keyframes prts-letter-reveal {
+  from { color: transparent; text-shadow: none; }
+}
+@keyframes prts-letter-code {
+  0% { opacity: .86; }
+  48% { content: attr(data-prts-next-code); opacity: .62; }
+}
+@keyframes prts-letter-cursor {
+  from { opacity: 1; }
+}
+/* The second half of the scene runs from 4.5s to 9s. */
+@keyframes prts-signal-caption {
+  0% { opacity: 0; }
+  4%, 66.667% { opacity: 1; filter: none; }
+  76% { opacity: .82; filter: blur(.6px); }
+  83%, 100% { opacity: 0; filter: blur(3px); }
+}
+@keyframes prts-letter-loss {
+  0% { opacity: 1; }
+  14% { transform: translateX(var(--prts-split)); text-shadow: -2px 0 var(--prts-caption-code), 2px 0 #c984ae; }
+  27% { transform: none; opacity: .85; }
+  46% { clip-path: polygon(0 0,100% 0,100% 28%,0 28%,0 42%,100% 42%,100% 81%,0 81%); opacity: .68; }
+  63% { transform: translateX(calc(-1.5 * var(--prts-split))); clip-path: inset(34% 0 23%); opacity: .54; }
+  82% { transform: translateX(var(--prts-split)); clip-path: inset(74% 0 8%); opacity: .4; }
+  100% { opacity: 0; }
+}
+@keyframes prts-signal-caption-loss {
+  0% { opacity: 0; }
+  11.111%, 55% { opacity: 1; clip-path: none; transform: none; }
+  57% { opacity: .35; clip-path: inset(0 0 48%); transform: translateX(7px); }
+  59%, 65% { opacity: 1; clip-path: none; transform: none; }
+  66% { opacity: .7; clip-path: inset(44% 0 0); transform: translateX(-10px); }
+  70%, 100% { opacity: 0; }
+}
+@keyframes prts-signal-disconnect {
+  0% { opacity: 0; }
+  3.333% { opacity: .68; }
+  6%, 77% { opacity: 1; clip-path: none; transform: none; }
+  78% { opacity: .4; clip-path: inset(35% 0 30%); transform: translateX(-5%); }
+  79% { opacity: .9; clip-path: none; transform: none; }
+  80% { opacity: .66; clip-path: inset(45% 0 42%); transform: translateX(4%); }
+  81%, 100% { opacity: 0; }
 }
 
 /* Keep the eye opaque on every background between the two interference bursts. */
@@ -166,10 +433,21 @@ html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
     transform-origin: 276px 145px;
     animation: prts-eye-core var(--prts-signal-duration) ease-in-out both;
   }
+  & [data-prts-eye-glint] { animation: prts-eye-glint var(--prts-signal-duration) ease-in-out both; }
+  & [data-prts-eye-diamond], & [data-prts-eye-bloom] { transform-origin: 276px 145px; }
+  & [data-prts-eye-bloom] {
+    filter: blur(5px);
+    animation: prts-eye-bloom var(--prts-signal-duration) ease-out both;
+  }
   & [data-prts-eye-diamond] { animation: prts-eye-diamond var(--prts-signal-duration) ease-in-out both; }
 }
 html[data-dsh-prts][data-prts-scheme="light"] [data-prts-conversation-signal="gaze"] {
   & [data-prts-signal-frame] { color: #30263f; }
+  & [data-prts-signal-caption] {
+    color: #291f3d;
+    --prts-caption-halo: #f6f6ff;
+    --prts-caption-code: #175f7d;
+  }
 }
 
 /* Eye contact at 4.5s. The upper lid lifts in recognition and settles
@@ -289,8 +567,24 @@ html[data-dsh-prts][data-prts-scheme="light"] [data-prts-conversation-signal="ga
   72% { opacity: .68; }
   88%, 100% { opacity: .24; }
 }
+/* The corneal reflection is always faintly visible. One beat at eye
+   contact sends a diffused flash across the iris, under the lid mask. */
+@keyframes prts-eye-glint {
+  0%, 48% { opacity: .42; }
+  52% { opacity: .94; }
+  61%, 76% { opacity: .6; }
+  84%, 100% { opacity: .25; }
+}
 @keyframes prts-eye-diamond {
-  0%, 48.333% { opacity: .65; }
-  52%, 56.667% { opacity: 1; }
-  72%, 100% { opacity: .84; }
+  0%, 48.333% { opacity: .65; transform: scale(1); }
+  50% { opacity: .86; transform: scale(.975); }
+  52.333% { opacity: 1; transform: scale(1.085); }
+  54.667% { transform: scale(.99); }
+  56.667% { opacity: 1; transform: scale(1); }
+  72%, 100% { opacity: .84; transform: scale(1); }
+}
+@keyframes prts-eye-bloom {
+  0%, 51% { opacity: 0; transform: scale(.94); }
+  53.333% { opacity: .56; transform: scale(1.28); }
+  60%, 100% { opacity: 0; transform: scale(1.95); }
 }

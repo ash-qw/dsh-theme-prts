@@ -24,6 +24,7 @@
 
 以下随包提供的素材明确不属于 MIT 许可证的授权范围：
 
+- `src/client/conversation-signal.js` 中的八句台词节选自《明日方舟》中文剧情，文本核对自 PRTS 玩家 Wiki 的 [M8-8](https://prts.wiki/w/M8-8_苏醒，浮出梦乡/END) · [15-16](https://prts.wiki/w/15-16_永恒与此刻的误差/NBT) · [15-17](https://prts.wiki/w/15-17_“她”/BEG) · [15-20](https://prts.wiki/w/15-20_得以重回/END) · [15-21](https://prts.wiki/w/15-21_大地与一隅的归宿/NBT)。
 - `src/assets/signals/*.webp` — 会话彩蛋使用的普瑞赛斯立绘和四张剧情画面，由项目维护者提供。立绘裁去透明留白后与三张剧情图转存为 WebP。另一张剧情图（60_i25）用作 `src/client/signal-eye.js` 单眼动画的绘制参考。对应资料页为 [portrait](https://arknights.wiki.gg/wiki/File:Priestess.png) · [window](https://arknights.wiki.gg/wiki/File:50_i16.png) · [gaze](https://arknights.wiki.gg/wiki/File:60_i25.png) · [hands](https://arknights.wiki.gg/wiki/File:Avg_8_9.png) · [deck](https://arknights.wiki.gg/wiki/File:Avg_ac8mi_Pre.png)。
 - `src/assets/faction-emblems/*.png`：从鹰角网络公开的[明日方舟官方网站](https://ak.hypergryph.com/) 获取的透明阵营标识原图，未经修改，包括罗德岛、龙门、企鹅物流、莱茵生命和整合运动。源文件可公开访问，本身并不授予再利用或再分发权利；
 - `src/assets/rhodes-dsh.svg`：基于具有可识别特征的罗德岛徽记重新绘制的衍生图形，用于 P.R.T.S. 顶栏；

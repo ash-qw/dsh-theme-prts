@@ -1,10 +1,10 @@
 import {test,expect} from '@playwright/test'
 
-for(const width of [1280,390])test(`sidebar reset stays outside scrolling pages at ${width}px`,async({page})=>{
-  await page.setViewportSize({width,height:700})
+for(const [width,height] of [[1280,700],[1152,525],[390,700]])test(`sidebar reset stays outside scrolling pages at ${width}×${height}`,async({page})=>{
+  await page.setViewportSize({width,height})
   await page.addInitScript(()=>localStorage.setItem('prtsFixtureNativeConfig',JSON.stringify({revision:1,value:{enabled:true,bootAnimation:false}})))
   await page.goto('/tests/fixtures/rc2-harness.html?native-forms')
-  if(width<640)await page.locator('[data-prts-rail-launcher]').click()
+  if(await page.locator('[data-prts-rail-launcher]').isVisible())await page.locator('[data-prts-rail-launcher]').click()
   await page.locator('[data-prts-rail-brand]').click()
   const footer=page.locator('[data-prts-settings-actions]')
   const scroll=page.locator('[data-prts-theme-settings-scroll]')
@@ -13,7 +13,13 @@ for(const width of [1280,390])test(`sidebar reset stays outside scrolling pages 
   expect(await footer.evaluate(e=>!!e.closest('[data-prts-theme-settings-scroll]'))).toBe(false)
   await page.waitForTimeout(350) // Let the dialog entrance animation finish before measuring.
   const original=await footer.boundingBox()
-  for(const key of ['appearance','background','interaction','flow','particles','assistance','ai-tools']){
+  await page.locator('#prts-tab-appearance').focus()
+  await page.keyboard.press('End')
+  await expect(page.locator('#prts-tab-ai-tools')).toBeInViewport({ratio:1})
+  await expect(reset).toBeInViewport({ratio:1})
+  await page.keyboard.press('Home')
+  await expect(page.locator('#prts-tab-appearance')).toBeInViewport({ratio:1})
+  for(const key of ['appearance','background','flow','interaction','particles','assistance','easter-eggs','ai-tools']){
     await page.locator(`[data-prts-settings-jump="${key}"]`).click()
     await scroll.evaluate(e=>e.scrollTop=e.scrollHeight)
     await expect(reset).toBeInViewport()

@@ -47,7 +47,7 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 390]) {
         return original.apply(this, args)
       }
     })
-    for (const tab of ['appearance', 'background', 'flow', 'interaction', 'particles', 'assistance', 'ai-tools']) {
+    for (const tab of ['appearance', 'background', 'flow', 'interaction', 'particles', 'assistance', 'easter-eggs', 'ai-tools']) {
       await panel.locator(`[data-prts-settings-jump="${tab}"]`).click()
       const section = panel.locator(`[data-prts-settings-section="${tab}"]`)
       await expect(section).toBeVisible()

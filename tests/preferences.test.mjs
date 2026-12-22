@@ -106,6 +106,7 @@ test('loads and migrates a complete version-one payload without losing independe
     glass: 'clear',
     motion: 'system',
     bootAnimation: true,
+    permissionSignal: true,
     signalMode: 'full',
     signalCooldown: 30,
     signalFrequency: 15,

@@ -1,5 +1,6 @@
 import { colorEditorMarkup, renderColorEditor } from './color-editor.js'
 import { sessionStatusSignalMarkup } from './session-status-markers.js'
+import { playPermissionSignal } from './conversation-signal.js'
 import { playSessionPin } from './session-pin.js'
 import { cardHeightMarkup, mountCardHeights } from './card-heights.js'
 import { mountPageControls } from './page-controls.js'
@@ -48,6 +49,15 @@ function previewSetting(key, label, description, state) {
   return settingButtons(key, label, []).replace('<strong>', key === 'aiToolsEnabled' ? '<strong data-prts-settings-group-title role="heading" aria-level="3">' : '<strong>' + (state ? '<span data-prts-settings-status-marker="' + state + '">' + sessionStatusSignalMarkup(state) + '</span>' : '')).replace('</strong>', `</strong><small data-prts-preview-setting-description>${description}</small>`)
 }
 
+function signalMenu(key, label, options, note) {
+  return `<label data-prts-setting-row="${key}" data-prts-signal-menu>
+    <span><strong>${label}</strong><small data-prts-setting-note id="prts-${key}-note">${note}</small></span>
+    <select data-prts-signal-select="${key}" aria-label="${label}" aria-describedby="prts-${key}-note">
+      ${options.map(([value, text]) => `<option value="${value}">${text}</option>`).join('')}
+    </select>
+  </label>`
+}
+
 function settingButtons(key, label, options) {
   const note = key === 'heroContrast'
       ? '<small data-prts-setting-note>为新会话徽记添加柔光衬底，使它在背景图片上更清晰。</small>'
@@ -55,8 +65,8 @@ function settingButtons(key, label, options) {
       ? '<small data-prts-setting-note>增强输入框的背景模糊与轻微折射，关闭时使用原有材质</small>'
       : key === 'bakerLoading'
       ? '<small data-prts-setting-note>每轮正文生成时显示三点动画，完成后显示全文；中断时保留已收到的内容</small>'
-      : key === 'signalMode'
-      ? '<small data-prts-setting-note>AI 运行时偶尔出现。仅控制彩蛋，不会更改会话权限。</small>'
+      : key === 'permissionSignal'
+      ? '<small data-prts-setting-note>确认切换至完全权限约 1 秒后，正文局部会短暂错位。此项独立生效，开启时本页也会播放一次。</small>'
       : key === 'motion'
       ? '<small data-prts-setting-note>关闭后减少装饰动效，保留运行状态等必要反馈</small><small data-prts-setting-note data-prts-effective-motion hidden>系统当前要求减少动态</small>'
       : key === 'railDefaultHidden'
@@ -72,7 +82,7 @@ function settingButtons(key, label, options) {
       : key === 'sessionFlowPalette'
         ? '<small data-prts-setting-note>同时适配日间与夜间模式</small>'
       : ''
-  if (['heroContrast', 'composerGlass', 'bakerLoading', 'motion', 'railDefaultHidden', 'sessionGlow', 'bakerGroupAvatars', 'conversationEmblem', 'sessionPreview', 'aiToolsEnabled', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning'].includes(key)) return `<div data-prts-setting-row="${key}">
+  if (['heroContrast', 'composerGlass', 'bakerLoading', 'motion', 'permissionSignal', 'railDefaultHidden', 'sessionGlow', 'bakerGroupAvatars', 'conversationEmblem', 'sessionPreview', 'aiToolsEnabled', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning'].includes(key)) return `<div data-prts-setting-row="${key}">
     <span><strong>${label}</strong>${note}</span>
     <button type="button" role="switch" aria-label="${label}" aria-checked="false" data-prts-setting-switch="${key}" ${key === 'cursor' ? 'data-prts-cursor-switch' : ''}><span aria-hidden="true"></span></button>
   </div>`
@@ -157,6 +167,7 @@ export function themeSettingsMarkup() {
           <button type="button" data-prts-settings-jump="interaction" role="tab" id="prts-tab-interaction" aria-controls="prts-page-interaction" aria-selected="false" tabindex="-1">交互</button>
           <button type="button" data-prts-settings-jump="particles" role="tab" id="prts-tab-particles" aria-controls="prts-page-particles" aria-selected="false" tabindex="-1">粒子徽记</button>
           <button type="button" data-prts-settings-jump="assistance" role="tab" id="prts-tab-assistance" aria-controls="prts-page-assistance" aria-selected="false" tabindex="-1">辅助功能</button>
+          <button type="button" data-prts-settings-jump="easter-eggs" role="tab" id="prts-tab-easter-eggs" aria-controls="prts-page-easter-eggs" aria-selected="false" tabindex="-1">异常信号</button>
           <button type="button" data-prts-settings-jump="ai-tools" role="tab" id="prts-tab-ai-tools" aria-controls="prts-page-ai-tools" aria-selected="false" tabindex="-1">AI 工具</button>
         </nav>
           <footer data-prts-settings-actions aria-label="全局主题设置操作">
@@ -200,20 +211,27 @@ export function themeSettingsMarkup() {
               <section data-prts-settings-group="first"><h3 data-prts-settings-group-title>交互行为</h3>
               ${COMMON_CONTROLS.filter(([key]) => ['cursor', 'railDefaultHidden', 'motion'].includes(key)).map(([key, label, options]) => settingButtons(key, label, options)).join('')}
               </section>
-              <section data-prts-settings-group data-prts-signal-settings>
+              <div data-prts-setting-row="cornerColor" data-prts-settings-group><span><span data-prts-corner-heading><strong data-prts-settings-group-title role="heading" aria-level="3">交互提示框颜色</strong><span data-prts-corner-modes role="group" aria-label="编辑配色模式"><button type="button" data-prts-corner-mode="light" aria-pressed="false">☀ 日间</button><button type="button" data-prts-corner-mode="dark" aria-pressed="false">☾ 夜间</button></span><button type="button" data-prts-corner-sync role="switch" aria-checked="false" title="开启后，日间和夜间共用颜色"><span>日夜共用</span><i aria-hidden="true"></i></button></span><small data-prts-setting-note>部分按钮和卡片的四角提示颜色，危险操作保持红色。</small><small data-prts-setting-note>开启后，日夜都使用当前选定模式的配色，修改也保存到该模式；关闭后各用各的，另一套配色不变。</small></span><div data-prts-corner-presets role="group" aria-label="交互提示框预设颜色">${[['黄色','#f0c800'],['白色','#ffffff'],['青色','#65ddb0'],['蓝色','#6eb7f3'],['紫色','#b487ef']].map(([name,color]) => `<button type="button" data-prts-corner-preset="${color}" aria-label="${name}" title="${name}" aria-pressed="false" style="--swatch:${color}"><i aria-hidden="true"></i></button>`).join('')}<span data-prts-corner-picker><button type="button" data-prts-corner-custom aria-expanded="false" title="选择自定义颜色"><i data-prts-corner-preview aria-hidden="true"></i><span>自定义</span></button><input type="color" data-prts-corner-color aria-label="交互提示框颜色" value="#f0c800" tabindex="-1"><span data-prts-color-editor hidden role="group" aria-label="自定义提示框颜色">${colorEditorMarkup()}</span></span></div></div>
+            </div>
+          </section>
+          <section data-prts-settings-common data-prts-settings-section="easter-eggs" role="tabpanel" id="prts-page-easter-eggs" aria-labelledby="prts-tab-easter-eggs" tabindex="0" hidden>
+            <div data-prts-settings-common-grid>
+              <section data-prts-settings-group="first" data-prts-signal-settings>
                 <h3 data-prts-settings-group-title>来自过去的注视</h3>
-                ${settingButtons('signalMode', '彩蛋触发条件', [['off', '关闭'], ['full', '仅完全权限'], ['all', '所有权限']])}
+                ${signalMenu('signalMode', '触发条件', [['off', '关闭'], ['full', '仅完全权限'], ['all', '所有权限']],
+                  'AI 运行时生效，不改变权限。手机上或关闭动效时不显示。')}
                 <div data-prts-setting-row="signalFrequency" data-prts-setting-range-row>
                   <span><strong>出现频率</strong><small id="prts-signal-note" data-prts-setting-note></small></span>
                   <div>
-                    <input type="range" min="1" max="100" step="1" data-prts-setting-range data-prts-setting-key="signalFrequency" aria-label="彩蛋出现频率" aria-describedby="prts-signal-note">
+                    <input type="range" min="1" max="100" step="1" data-prts-setting-range data-prts-setting-key="signalFrequency" aria-label="出现频率" aria-describedby="prts-signal-note">
                     <output data-prts-signal-frequency></output>
                     <button type="button" data-prts-setting-key="signalFrequency" data-prts-setting-value="100" aria-pressed="false">每次</button>
                   </div>
                 </div>
-                ${settingButtons('signalCooldown', '最短间隔', SIGNAL_COOLDOWNS.map(value => [value, value ? value + ' 分钟' : '不限']))}
+                ${signalMenu('signalCooldown', '最短间隔', SIGNAL_COOLDOWNS.map(value => [value, value ? value + ' 分钟' : '不限']),
+                  '从上次出现时开始计时。')}
+                ${settingButtons('permissionSignal', '完全权限信号干扰', [])}
               </section>
-              <div data-prts-setting-row="cornerColor" data-prts-settings-group><span><span data-prts-corner-heading><strong data-prts-settings-group-title role="heading" aria-level="3">交互提示框颜色</strong><span data-prts-corner-modes role="group" aria-label="编辑配色模式"><button type="button" data-prts-corner-mode="light" aria-pressed="false">☀ 日间</button><button type="button" data-prts-corner-mode="dark" aria-pressed="false">☾ 夜间</button></span><button type="button" data-prts-corner-sync role="switch" aria-checked="false" title="开启后，日间和夜间共用颜色"><span>日夜共用</span><i aria-hidden="true"></i></button></span><small data-prts-setting-note>部分按钮和卡片的四角提示颜色，危险操作保持红色。</small><small data-prts-setting-note>开启后，日夜都使用当前选定模式的配色，修改也保存到该模式；关闭后各用各的，另一套配色不变。</small></span><div data-prts-corner-presets role="group" aria-label="交互提示框预设颜色">${[['黄色','#f0c800'],['白色','#ffffff'],['青色','#65ddb0'],['蓝色','#6eb7f3'],['紫色','#b487ef']].map(([name,color]) => `<button type="button" data-prts-corner-preset="${color}" aria-label="${name}" title="${name}" aria-pressed="false" style="--swatch:${color}"><i aria-hidden="true"></i></button>`).join('')}<span data-prts-corner-picker><button type="button" data-prts-corner-custom aria-expanded="false" title="选择自定义颜色"><i data-prts-corner-preview aria-hidden="true"></i><span>自定义</span></button><input type="color" data-prts-corner-color aria-label="交互提示框颜色" value="#f0c800" tabindex="-1"><span data-prts-color-editor hidden role="group" aria-label="自定义提示框颜色">${colorEditorMarkup()}</span></span></div></div>
             </div>
           </section>
           <section data-prts-settings-section="ai-tools" data-prts-ai-tools role="tabpanel" id="prts-page-ai-tools" aria-labelledby="prts-tab-ai-tools" tabindex="0" hidden>
@@ -408,6 +426,7 @@ export function createThemeSettingsOverlay({
   let currentPreferences
   let currentStatus
   let currentPersistence = { phase: 'idle', revision: 0 }
+  let stopPermissionSignal
   let signalFrequencyDraft
   let particleTraversalSpeedDraft
   let particleTraversalSpeedDirty = false
@@ -441,6 +460,7 @@ export function createThemeSettingsOverlay({
   }
 
   function hidePanel() {
+    stopPermissionSignal?.()
     if (nativeModal) {
       if (panel.open) panel.close()
     } else {
@@ -558,11 +578,9 @@ export function createThemeSettingsOverlay({
     every.classList.toggle('is-selected', value === 100)
     every.setAttribute('aria-pressed', String(value === 100))
     setText(panel.querySelector('[data-prts-signal-frequency]'), value + '%')
-    setText(panel.querySelector('#prts-signal-note'), value !== 100
-      ? '每轮抽取一次，抽中后等待 30–90 秒。'
-      : currentPreferences.signalCooldown === 0
-        ? '每轮开始约 1 秒后触发。'
-        : '约 1 秒后触发。连续调试请选「不限」。')
+    setText(panel.querySelector('#prts-signal-note'), value === 100 && currentPreferences.signalCooldown !== 0
+      ? '每轮开始约 0.5 秒后出现，仍受最短间隔限制。连续触发请选「不限」。'
+      : '每轮开始约 0.5 秒后首次出现。两次机会分别按此概率判定。')
   }
 
   function commitSignalFrequency() {
@@ -726,10 +744,17 @@ export function createThemeSettingsOverlay({
       toggle.setAttribute('aria-checked', String(enabled))
       toggle.classList.toggle('is-active', enabled)
     }
+    for (const select of panel.querySelectorAll('[data-prts-signal-select]')) {
+      const key = select.dataset.prtsSignalSelect
+      select.value = String(currentPreferences[key] ?? DEFAULT_PREFERENCES[key])
+    }
     for (const key of ['signalFrequency', 'signalCooldown']) {
       panel.querySelector(`[data-prts-setting-row="${key}"]`).hidden = currentPreferences.signalMode === 'off'
     }
     renderSignalFrequency()
+    const interval = currentPreferences.signalCooldown || 1
+    setText(panel.querySelector('#prts-signalCooldown-note'),
+      '从上次出现时计时。同一任务会在 ' + interval + '–' + (interval + 1) + ' 分钟后再判定一次。')
     const cursorSelect = panel.querySelector('[data-prts-cursor-mode]')
     if (cursorSelect) cursorSelect.value = currentPreferences.cursor
     const cursorDescription = panel.querySelector('[data-prts-cursor-description]')
@@ -819,6 +844,7 @@ export function createThemeSettingsOverlay({
     if (!scroller || !section) return
     if (key === 'particles') void customEditor.prefetch?.()
     if (key !== activeSection) {
+      stopPermissionSignal?.()
       sectionScroll.set(activeSection, scroller.scrollTop)
       customEditor.cancelReorder?.()
       for (const page of panel.querySelectorAll('[data-prts-settings-section]')) page.hidden = page !== section
@@ -830,7 +856,10 @@ export function createThemeSettingsOverlay({
       const selected = tab.dataset.prtsSettingsJump === key
       tab.setAttribute('aria-selected', String(selected))
       tab.tabIndex = selected ? 0 : -1
-      if (selected && focus) tab.focus({preventScroll:true})
+      if (selected && focus) {
+        tab.focus({ preventScroll: true })
+        tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+      }
     }
   }
 
@@ -881,6 +910,10 @@ export function createThemeSettingsOverlay({
     if (target.hasAttribute('data-prts-setting-switch')) {
       const key = target.dataset.prtsSettingSwitch
       const enabled = target.getAttribute('aria-checked') === 'true'
+      if (key === 'permissionSignal') {
+        stopPermissionSignal?.()
+        if (!enabled && !reducedMotion()) stopPermissionSignal = playPermissionSignal(target.closest('[data-prts-settings-section]'))
+      }
       onPreferenceChange(key, key === 'cursor' ? (enabled ? 'system' : 'prts') : key === 'motion' ? (enabled ? 'reduced' : 'system') : !enabled)
       return
     }
@@ -896,7 +929,7 @@ export function createThemeSettingsOverlay({
       }
       markFeedback(target)
       const key = target.dataset.prtsSettingKey
-      const value = key === 'signalCooldown' || key === 'signalFrequency' ? Number(raw)
+      const value = key === 'signalFrequency' ? Number(raw)
         : raw === 'true' ? true : raw === 'false' ? false : raw
       onPreferenceChange(key, value)
       return
@@ -1001,6 +1034,11 @@ export function createThemeSettingsOverlay({
   const renderMediaState = () => { if (isOpen) renderState() }
   const commitFromControl = event => {
     const target = event.target
+    if (target?.matches?.('[data-prts-signal-select]')) {
+      const key = target.dataset.prtsSignalSelect
+      if (event.type === 'change') onPreferenceChange(key, key === 'signalCooldown' ? Number(target.value) : target.value)
+      return
+    }
     if (target?.matches?.('[data-prts-cursor-mode]')) { if (event.type === 'change') onPreferenceChange('cursor', target.value); return }
     if (target?.matches?.('[data-prts-sand-custom] input')) { if (event.type === 'change') onPreferenceChange(target.dataset.prtsSettingKey, target.value); return }
     if (target?.matches?.('[data-prts-session-effect]')) { if (event.type === 'change') onPreferenceChange('sessionEffect', target.value); return }
@@ -1055,6 +1093,7 @@ export function createThemeSettingsOverlay({
       currentStatus = status
       currentPersistence = persistenceState ?? { phase: 'idle', revision: 0 }
       if (!isOpen) return
+      if (!preferences.permissionSignal || preferences.motion === 'reduced') stopPermissionSignal?.()
       if (controlsChanged) renderPreferences()
       else {
         if (particleChanged) renderParticleError()

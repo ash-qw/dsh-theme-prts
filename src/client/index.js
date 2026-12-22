@@ -39,7 +39,7 @@ const PARTICLE_KEYS = new Set([
 ])
 const ASSISTANT_KEYS = new Set(['conversationStyle', 'bakerGroupAvatars', 'bakerLoading'])
 const NON_CSS_KEYS = new Set([
-  'signalMode', 'signalCooldown', 'signalFrequency', 'aiToolsEnabled', 'bootAnimation', 'railDefaultHidden', 'composerGlass', 'conversationEmblem',
+  'permissionSignal', 'signalMode', 'signalCooldown', 'signalFrequency', 'aiToolsEnabled', 'bootAnimation', 'railDefaultHidden', 'composerGlass', 'conversationEmblem',
   'heroParticleDensity', 'conversationParticleDensity', 'particleTraversalSpeed', 'heroContrast',
 ])
 const isPreviewKey = key => key === 'sessionPreview' || key.startsWith('preview')
@@ -407,7 +407,7 @@ export function applyPrtsPlugin(ctx, environment) {
     operations.update(preferences, status, settingsPersistence)
     if (changed.some(key => PARTICLE_KEYS.has(key))) particleField.update(preferences)
     if (changed.some(key => ASSISTANT_KEYS.has(key))) updateConversationStyle()
-    if (changed.some(key => ['motion', 'signalMode', 'signalCooldown', 'signalFrequency'].includes(key))) signal.update(preferences)
+    if (changed.some(key => ['motion', 'permissionSignal', 'signalMode', 'signalCooldown', 'signalFrequency'].includes(key))) signal.update(preferences)
     if (changed.some(isPreviewKey)) sidebarControls.start(preferences)
     if (changed.includes('composerGlass') || changed.includes('backgroundMode')) updateComposerSurface()
   }

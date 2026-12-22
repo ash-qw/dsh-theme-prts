@@ -14,17 +14,21 @@ for (const width of [1440, 390]) for (const scheme of ['dark', 'light']) {
     await page.locator('[data-prts-rail-brand]').click()
     const snapshot = () => page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm.getSnapshot())
     const original = await snapshot()
-    await expect(page.locator('[data-prts-settings-nav] [role="tab"]')).toHaveText(['会话主题', '会话背景', '侧栏卡片', '交互', '粒子徽记', '辅助功能', 'AI 工具'])
+    await expect(page.locator('[data-prts-settings-nav] [role="tab"]')).toHaveText(['会话主题', '会话背景', '侧栏卡片', '交互', '粒子徽记', '辅助功能', '异常信号', 'AI 工具'])
     await page.locator('#prts-tab-background').click()
-    await page.keyboard.press('ArrowRight')
-    await expect(page.locator('#prts-tab-flow')).toBeFocused()
-    await expect(page.locator('#prts-page-flow')).toBeVisible()
-    await page.keyboard.press('ArrowRight')
-    await expect(page.locator('#prts-tab-interaction')).toBeFocused()
-    await expect(page.locator('#prts-page-interaction')).toBeVisible()
+    for (const category of ['flow', 'interaction', 'particles', 'assistance', 'easter-eggs', 'ai-tools']) {
+      await page.keyboard.press('ArrowRight')
+      await expect(page.locator(`#prts-tab-${category}`)).toBeFocused()
+      await expect(page.locator(`#prts-page-${category}`)).toBeVisible()
+    }
     await page.keyboard.press('ArrowLeft')
-    await expect(page.locator('#prts-tab-flow')).toBeFocused()
-    for (const category of ['appearance', 'background', 'flow', 'interaction', 'particles', 'assistance', 'ai-tools']) {
+    await expect(page.getByRole('tab', { name: '异常信号' })).toBeFocused()
+    await expect(page.getByRole('tabpanel', { name: '异常信号' })).toBeVisible()
+    await expect(page.locator('#prts-page-ai-tools')).toBeHidden()
+    await page.keyboard.press('ArrowLeft')
+    await expect(page.locator('#prts-tab-assistance')).toBeFocused()
+    await expect(page.locator('#prts-page-easter-eggs')).toBeHidden()
+    for (const category of ['appearance', 'background', 'flow', 'interaction', 'particles', 'assistance', 'easter-eggs', 'ai-tools']) {
       await page.locator(`#prts-tab-${category}`).click()
       const tab = page.locator(`#prts-page-${category}`)
       const metrics = await tab.evaluate(container => {

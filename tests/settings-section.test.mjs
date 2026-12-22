@@ -698,6 +698,13 @@ test('workbench uses inline reset confirmation and exposes persistence recovery'
     document.querySelector(`[data-prts-pin-sample="${style}"]`).click()
     assert.deepEqual(calls.updates.at(-1), ['sessionPinStyle', style])
   }
+  for (const [key, initial, next] of [['signalMode', 'full', 'all'], ['signalCooldown', '30', 0]]) {
+    const menu = panel.querySelector(`select[data-prts-signal-select="${key}"]`)
+    assert.equal(menu.value, initial)
+    menu.value = String(next)
+    menu.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+    assert.deepEqual(calls.updates.at(-1), [key, next])
+  }
   const sessionEffect = document.querySelector('[data-prts-session-effect]')
   assert.equal(sessionEffect.value, 'off')
   sessionEffect.value = 'electric'

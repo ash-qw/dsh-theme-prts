@@ -1,10 +1,8 @@
-// Isolate the eye on the viewer's right in 60_i25. The moving lid masks a
-// full, round iris. All coordinates, including the eyelid poses, use this viewBox.
-export const signalEye = `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-hidden="true" focusable="false">
-  <defs>
-    <!-- Break up the eye and transcript in uneven bands. Offset only red
-         relative to the other channels to keep the text recognizable. -->
-    <filter id="prts-signal-shift" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+// An eye, a permission change and the settings panel can coexist.
+export function signalFilters(prefix) {
+  return `
+    <!-- Displace uneven bands and separate red from the other channels. -->
+    <filter id="${prefix}-shift" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feOffset in="SourceGraphic" dx=".006" y=".04" height=".09" result="top"/>
       <feOffset in="SourceGraphic" dx="-.009" y=".31" height=".04" result="middle"/>
       <feOffset in="SourceGraphic" dx=".011" y=".47" height=".052" result="iris"/>
@@ -15,7 +13,7 @@ export const signalEye = `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-h
         <feMergeNode in="iris"/><feMergeNode in="rim"/><feMergeNode in="bottom"/>
       </feMerge>
     </filter>
-    <filter id="prts-signal-fringe" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <filter id="${prefix}-fringe" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feOffset in="SourceGraphic" dx="2"/>
       <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode/></feMerge>
       <feColorMatrix values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red"/>
@@ -23,7 +21,7 @@ export const signalEye = `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-h
       <feBlend in2="red" mode="screen"/>
     </filter>
     <!-- Start each merge with the full sample so the first small fragment does not clip the rest. -->
-    <filter id="prts-signal-tear" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <filter id="${prefix}-tear" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feOffset in="SourceGraphic" x=".17" y=".29" width=".59" height=".07" dx=".03" result="lip"/>
       <feOffset in="SourceGraphic" x=".06" y=".36" width=".81" height=".24" dx="-.08" result="slice"/>
       <feOffset in="SourceGraphic" x=".23" y=".6" width=".57" height=".05" dx="-.05" result="edge"/>
@@ -33,7 +31,7 @@ export const signalEye = `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-h
         <feMergeNode in="lip"/><feMergeNode in="slice"/><feMergeNode in="edge"/><feMergeNode in="tail"/>
       </feMerge>
     </filter>
-    <filter id="prts-signal-blocks" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <filter id="${prefix}-blocks" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feComponentTransfer in="SourceGraphic" result="reduced">
         <feFuncR type="discrete" tableValues=".04 .14 .28 .43 .57 .71 .86 1"/>
         <feFuncG type="discrete" tableValues=".04 .14 .28 .43 .57 .71 .86 1"/>
@@ -50,7 +48,18 @@ export const signalEye = `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-h
         <feMergeNode in="a"/><feMergeNode in="b"/><feMergeNode in="c"/>
         <feMergeNode in="d"/><feMergeNode in="e"/><feMergeNode in="f"/>
       </feMerge>
-    </filter>
+    </filter>`
+}
+
+// Isolate the eye on the viewer's right in 60_i25. The moving lid masks a
+// full, round iris. All coordinates, including the eyelid poses, use this viewBox.
+export const signalEye = `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-hidden="true" focusable="false">
+  <defs>
+    ${signalFilters('prts-signal')}
+    <!-- Convert the 640 x 300 drawing coordinates to fractions of the frame. -->
+    <clipPath id="prts-drop-mask" clipPathUnits="objectBoundingBox">
+      <path data-prts-drop-mask transform="scale(.0015625 .0033333333)" clip-rule="evenodd" d="M0 0H640V300H0Z"/>
+    </clipPath>
     <clipPath id="prts-lag-patch">
       <path d="M170 139H205V130H272V139H353V165H311V175H193V165H170Z"/>
     </clipPath>
@@ -109,6 +118,8 @@ export const signalEye = `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-h
           <path d="M217 173Q233 192 257 194L241 195 247 198Q226 192 217 173Z"/>
         </g>
         <ellipse cx="276" cy="145" rx="63" ry="72" fill="url(#prts-eye-reflection)"/>
+        <!-- A soft, filled flash expands behind the original brush marks. -->
+        <path data-prts-eye-bloom opacity="0" fill="#fff9f5" d="M276 94Q294 123 321 148Q294 167 273 194Q258 166 231 141Z"/>
         <g data-prts-eye-core>
           <ellipse cx="276" cy="145" rx="22" ry="32" fill="url(#prts-eye-pupil)"/>
           <ellipse data-prts-eye-glow cx="276" cy="145" rx="21" ry="30" fill="url(#prts-eye-flare)"/>
@@ -129,6 +140,11 @@ export const signalEye = `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-h
       <use data-prts-eye-delayed href="#prts-iris-art"/>
     </g>
     <path data-prts-eye-shade d="M93 154Q264 27 520 152Q290 82 93 172Z" fill="#171933" opacity=".24"/>
+    <!-- Corneal reflections stay with the light source as the iris moves. -->
+    <g data-prts-eye-glint fill="#f6fbff">
+      <path d="M218 114Q227 104 243 105L235 112Q226 117 218 114Z M212 118L216 116 214 121 210 122Z"/>
+      <path opacity=".62" d="M327 173Q341 167 348 158Q344 169 334 173L330 172Z"/>
+    </g>
   </g>
   <path data-prts-eye-lower fill="currentColor" opacity=".76" stroke="url(#prts-eye-rim)" stroke-width="1"
     d="M93 154 C163 190 269 203 360 203 C429 203 471 192 520 152 C475 194 429 207 360 207 C265 208 157 190 93 154Z"/>
