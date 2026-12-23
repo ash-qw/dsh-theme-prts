@@ -1005,11 +1005,15 @@ test('running hover previews latest tool calls while no prose is emitted',async(
   expect(await page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.openedSessionIds)).toEqual([])
 })
 
-test('rc.4 Bash without a description updates the open tool preview on a nonzero exit',async({page})=>{
+for (const [name, output, status] of [
+  ['bash', 'private-check-output\n[exit code: 2]', '失败'],
+  ['pwsh', 'private-check-output\n[exit code: 2]', '失败'],
+  ['pwsh', '[still running after 30000ms; moved to background job private-job]', '已转后台'],
+]) test(name + ' without a description updates the open tool preview to ' + status,async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false,motion:'reduced'})))
   await page.goto('/tests/fixtures/rc7-harness.html')
   const command='npm run check'
-  const call={name:'bash',argsRaw:JSON.stringify({command})}
+  const call={name,argsRaw:JSON.stringify({command})}
   const publish=root=>page.evaluate(root=>window.__PRTS_FIXTURE_RUNTIME__.previewChat.set({
     order:['tool'],nodes:new Map([['tool',{kind:'tool-call',data:{root}}]])
   }),root)
@@ -1024,14 +1028,14 @@ test('rc.4 Bash without a description updates the open tool preview on a nonzero
   await expect(record.locator('p')).toHaveText(command)
 
   await publish({
-    kind:'tool-result',callId:'check',name:'bash',call,callTime:100,time:200,seq:2,subCalls:[],
-    isError:false,meta:{cwd:'/workspace/project'},content:[{type:'text',text:'private-check-output\n[exit code: 2]'}]
+    kind:'tool-result',callId:'check',name,call,callTime:100,time:200,seq:2,subCalls:[],
+    isError:false,meta:{cwd:'/workspace/project'},content:[{type:'text',text:output}]
   })
-  await expect(entry).toContainText('失败')
-  await expect(entry).toContainText('bash')
-  await expect(record.locator('small')).toHaveText('失败')
+  await expect(entry).toContainText(status)
+  await expect(entry).toContainText(name)
+  await expect(record.locator('small')).toHaveText(status)
   await expect(record.locator('p')).toHaveText(command)
-  await expect(page.locator('[data-prts-summary-reply]:not([data-prts-reply-detail]):visible')).not.toContainText(/private-check-output|\[exit code: 2\]|\/workspace\/project/)
+  await expect(page.locator('[data-prts-summary-reply]:not([data-prts-reply-detail]):visible')).not.toContainText(/private-job|private-check-output|\[exit code: 2\]|\/workspace\/project/)
   expect(await page.evaluate(()=>window.__PRTS_FIXTURE_RUNTIME__.openedSessionIds)).toEqual([])
 })
 

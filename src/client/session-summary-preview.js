@@ -91,24 +91,27 @@ function foregroundCommand(args) {
     && (args.description === undefined || (typeof args.description === 'string' && args.description.trim() !== ''))
 }
 
-function failedShellExit(call, summary) {
+function toolResultStatus(call, summary) {
+  if (call.isError) return '失败'
   const name = call.call?.name
-  if ((name !== 'bash' && name !== 'pwsh') || !summary.foreground) return false
-  // Since rc.4, a missing description can also mean one-shot Bash. Only
-  // its recorded absolute cwd distinguishes it from a persistent shell.
+  if ((name !== 'bash' && name !== 'pwsh') || !summary.foreground) return '已完成'
+  // Only one-shot Bash (rc.4) and PowerShell (rc.5) record an absolute cwd
+  // when the description is omitted. Persistent shells have no single exit code.
   if (!summary.described) {
     const cwd = call.meta?.cwd
-    if (name !== 'bash' || typeof cwd !== 'string' || !/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(cwd)) return false
+    if (typeof cwd !== 'string' || !/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(cwd)) return '已完成'
   }
-  if (call.content?.length !== 1) return false
+  if (call.content?.length !== 1) return '已完成'
   const block = call.content[0]
-  if (block?.type !== 'text' || typeof block.text !== 'string' || !block.text.endsWith(']')) return false
+  if (block?.type !== 'text' || typeof block.text !== 'string' || !block.text.endsWith(']')) return '已完成'
   const newline = block.text.lastIndexOf('\n')
-  if (newline < 0) return false
   const marker = block.text.slice(newline + 1)
+  // DSH can return just the promotion marker if the command produced no output.
+  if (/^\[still running after [^;\n]+ms; moved to background job [^\]\n]+\]$/.test(marker)) return '已转后台'
+  if (newline < 0) return '已完成'
   const exit = /^\[exit code: (-?\d+|null)\]$/.exec(marker)
-  if (exit) return exit[1] === 'null' || Number(exit[1]) !== 0
-  return /^\[killed by signal: [^\]]+\]$/.test(marker)
+  if (exit && (exit[1] === 'null' || Number(exit[1]) !== 0)) return '失败'
+  return /^\[killed by signal: [^\]]+\]$/.test(marker) ? '失败' : '已完成'
 }
 
 // Call objects may be mutable on older hosts; compare raw arguments before reuse.
@@ -153,7 +156,7 @@ export function previewToolCalls(snapshot) {
     return {
       key,
       name: call.name || call.call?.name || '工具调用',
-      status: call.kind === 'tool-result' ? (call.isError || failedShellExit(call, summary) ? '失败' : '已完成')
+      status: call.kind === 'tool-result' ? toolResultStatus(call, summary)
         : call.phase === 'preparing' ? '准备中' : '执行中',
       summary: summary.text || (call.phase === 'preparing' ? '正在准备调用…' : '暂无操作摘要'),
     }

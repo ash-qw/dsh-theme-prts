@@ -50,7 +50,7 @@ Under Accessibility → Session previews, enable the states you want to see. Hov
 | Pending | Review questions or approval requests. You can respond directly when the preview has a submit button |
 | Completed | Read the final reply for this turn |
 
-Hover over the tool entry to see the call history. If a Bash call has no description, the history shows a command summary. Like the DSH terminal card, the preview marks a foreground command as failed if it exits with a nonzero code, reports a null exit code, or is terminated by a signal.
+Hover over the tool entry to see the call history. For Bash and PowerShell calls without a description, the history shows a command summary. A foreground command is marked as failed if it exits with a nonzero code, reports a null exit code, or is terminated by a signal. If DSH moves a command to the background after a timeout, the preview shows “已转后台” (moved to the background). Check the conversation for the final result.
 
 Starting with DSH `0.3.0-rc.3`, some requests have a time limit. The preview shows how many seconds remain. For the Computer Use introduction and permission requests, open the session to review the details and respond. Hovering over these read-only previews leaves the countdown running.
 
