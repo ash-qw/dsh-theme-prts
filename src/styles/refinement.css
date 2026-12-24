@@ -249,12 +249,12 @@ html[data-dsh-prts] [data-prts-session-row] {
   &:has(> [data-prts-session-pin]) [data-prts-session-time] { margin-right: 8px; }
 
   /* The 28px menu replaces the 29px end reserve. */
-  &:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
+  &:is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
     & [data-prts-session-resting], & > [data-prts-session-pin] { margin-right: 7px; }
     & [data-prts-session-resting]:not(:has([data-prts-session-pin])),
     &:has([data-prts-session-pin]) [data-prts-session-time] { display: none !important; }
   }
-  &:hover [data-prts-session-time] { opacity: 0; }
+  &:hover:not(:where([data-prts-scrolling] *)) [data-prts-session-time] { opacity: 0; }
   &:is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"])) {
     & [data-prts-session-time] { opacity: 0; }
     &:has([data-prts-session-pin]) [data-prts-session-time] { display: none !important; }

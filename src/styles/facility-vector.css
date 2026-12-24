@@ -388,13 +388,13 @@ html[data-dsh-prts][data-prts-scheme="light"] [data-prts-workspace-row] {
 }
 
 html[data-dsh-prts] [data-prts-workspace-row][aria-expanded="true"],
-html[data-dsh-prts] [data-prts-workspace-row]:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
+html[data-dsh-prts] [data-prts-workspace-row]:is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
   --prts-silhouette-far-opacity: .24;
   --prts-silhouette-near-opacity: .52;
 }
 
 html[data-dsh-prts][data-prts-scheme="light"] [data-prts-workspace-row][aria-expanded="true"],
-html[data-dsh-prts][data-prts-scheme="light"] [data-prts-workspace-row]:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
+html[data-dsh-prts][data-prts-scheme="light"] [data-prts-workspace-row]:is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
   --prts-silhouette-far-opacity: .25;
   --prts-silhouette-near-opacity: .5;
 }
@@ -436,7 +436,7 @@ html[data-dsh-prts] [data-prts-silhouette-layer="near"] {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html[data-dsh-prts]:not([data-prts-motion="reduced"]) [data-prts-workspace-row]:hover [data-prts-silhouette-layer] {
+  html[data-dsh-prts]:not([data-prts-motion="reduced"]) [data-prts-workspace-row]:hover:not(:where([data-prts-scrolling] *)) [data-prts-silhouette-layer] {
     animation-play-state: running;
   }
 }
@@ -577,7 +577,7 @@ html[data-dsh-prts]:not([data-prts-session-flow="off"]) [data-prts-session-row]:
 }
 
 @media (hover: hover) and (pointer: fine) {
-  html[data-dsh-prts] [data-prts-session-row]:not([data-prts-session-touch]):is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"])):hover :is([data-prts-session-lifeline], [data-prts-session-resonance]) {
+  html[data-dsh-prts] [data-prts-session-row]:not([data-prts-session-touch]):is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"])):hover:not(:where([data-prts-scrolling] *)) :is([data-prts-session-lifeline], [data-prts-session-resonance]) {
     opacity: 0;
   }
 }
@@ -680,7 +680,7 @@ html[data-dsh-prts][data-prts-motion="reduced"] [data-prts-session-lifeline-laye
 }
 
 @media (hover: hover) and (pointer: fine) {
-  html[data-dsh-prts] [data-prts-session-row]:not([data-prts-session-touch]):hover [data-prts-facility-texture="pickup"] [data-prts-session-pickup] {
+  html[data-dsh-prts] [data-prts-session-row]:not([data-prts-session-touch]):hover:not(:where([data-prts-scrolling] *)) [data-prts-facility-texture="pickup"] [data-prts-session-pickup] {
     opacity: .58;
     transform: translate3d(0, 0, 0);
   }
@@ -792,11 +792,6 @@ html[data-dsh-prts] [data-prts-session-row]:is([data-prts-selection-target="true
 
 html[data-dsh-prts] [data-prts-facility-spine] [data-prts-facility-layer="outline"] {
   display: none;
-}
-
-html[data-dsh-prts] [data-prts-workspace-row][aria-expanded="true"] > [data-prts-facility-spine],
-html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) > [data-prts-facility-spine] {
-  transform: scaleX(var(--prts-row-spine-active, 1));
 }
 
 /* Touch selection keeps the title and action targets in their resting positions. */

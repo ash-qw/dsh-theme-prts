@@ -773,6 +773,34 @@ test('unchanged streaming summaries do not rescan all sidebar cards', async () =
   adapter.dispose();dom.window.close()
 })
 
+test('only scrolling the tree or its ancestors pauses hover, without rescanning rows', async t => {
+  const { window } = new JSDOM(`<aside data-prts-region="sessions">
+    <div data-slot="sidebar.workspaces"><div data-sidebar-list-area>
+      <div role="tree"><div role="treeitem" aria-selected="false"><span>会话</span></div></div>
+    </div><div id="preview"></div></div></aside>`, { pretendToBeVisual: true })
+  const { document } = window
+  const adapter = createSidebarControlAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  await flush(window)
+  const sidebar = document.querySelector('aside')
+  const root = document.querySelector('[data-slot="sidebar.workspaces"]')
+  const query = root.querySelectorAll.bind(root)
+  let scans = 0
+  root.querySelectorAll = selector => { scans++; return query(selector) }
+  const scroll = selector => document.querySelector(selector).dispatchEvent(new window.Event('scroll'))
+  scroll('#preview')
+  assert.equal(sidebar.hasAttribute('data-prts-scrolling'), false)
+  for (let i = 0; i < 10; i++) scroll('[data-sidebar-list-area]')
+  await flush(window)
+  assert.equal(sidebar.hasAttribute('data-prts-scrolling'), true)
+  assert.equal(scans, 0)
+  adapter.dispose()
+  assert.equal(sidebar.hasAttribute('data-prts-scrolling'), false)
+  scroll('[role="tree"]')
+  assert.equal(sidebar.hasAttribute('data-prts-scrolling'), false)
+})
+
 test('quiet scrollbar changes skip scans and short pickup hovers cancel activation', async () => {
   const dom = new JSDOM(`<aside data-prts-region="sessions" class="host_root host_quietBars"><div data-slot="sidebar.workspaces"><div role="tree"><div role="treeitem" aria-selected="false"><span>会话</span></div></div></div></aside>`, {pretendToBeVisual:true})
   const {document}=dom.window

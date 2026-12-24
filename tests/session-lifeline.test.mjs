@@ -89,6 +89,14 @@ test('deforms a fixed filament only while the selected session is active and vis
   await new Promise(resolve => dom.window.setTimeout(resolve, 0))
   assert.equal(frames.size, 1, 're-enabling the setting resumes the flow')
 
+  animator.setScrolling(true)
+  assert.equal(frames.size, 0, 'scrolling pauses frame updates')
+  row.dispatchEvent(new dom.window.Event('pointerenter'))
+  row.dispatchEvent(new dom.window.Event('pointerleave'))
+  assert.equal(frames.size, 0, 'passing over the current row does not restart its animation')
+  animator.setScrolling(false)
+  assert.equal(frames.size, 1)
+
   const menuPaths = filaments.map(filament => filament.getAttribute('d'))
   row.setAttribute('data-prts-row-menu-open', '')
   animator.refreshMotion()

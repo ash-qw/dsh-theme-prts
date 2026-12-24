@@ -131,6 +131,7 @@ export function createSessionLifelineAnimator({ document, window }) {
   let row
   let lifeline
   let filaments = []
+  let scrolling = false
   let hovered = false
   let motionObserver
   let visibilityObserver
@@ -150,7 +151,7 @@ export function createSessionLifelineAnimator({ document, window }) {
 
   function canAnimate() {
     return Boolean(
-      row?.isConnected
+      !scrolling && row?.isConnected
       && lifeline?.isConnected
       && !touchPointer?.matches
       && !row.hasAttribute('data-prts-session-touch')
@@ -285,6 +286,10 @@ export function createSessionLifelineAnimator({ document, window }) {
       syncMotion()
     },
     refreshMotion: syncMotion,
+    setScrolling(value) {
+      scrolling = value
+      syncMotion()
+    },
     setTarget(nextRow, nextLifeline) {
       if (row === nextRow && lifeline === nextLifeline) {
         syncMotion()
@@ -308,6 +313,7 @@ export function createSessionLifelineAnimator({ document, window }) {
       syncMotion()
     },
     dispose() {
+      scrolling = false
       cancel()
       detachRow()
       row = undefined

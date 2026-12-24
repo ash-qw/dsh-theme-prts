@@ -958,8 +958,11 @@ html[data-dsh-prts] [data-prts-workspace-row]::before {
 }
 
 html[data-dsh-prts] [data-prts-workspace-row][aria-expanded="true"],
-html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
+html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
   --prts-row-shift: var(--prts-row-spine-travel, var(--prts-spine-travel));
+  &::before, & > [data-prts-facility-spine] {
+    transform: scaleX(var(--prts-row-spine-active, 1));
+  }
 }
 
 html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])::before {
@@ -972,11 +975,6 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])::bef
   transform: scaleX(var(--prts-spine-rest));
   transform-origin: left center;
   transition: transform 220ms var(--prts-ease-spring), background-color 160ms ease;
-}
-
-html[data-dsh-prts] [data-prts-workspace-row][aria-expanded="true"]::before,
-html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open])::before {
-  transform: scaleX(var(--prts-row-spine-active, 1));
 }
 
 html[data-dsh-prts] [data-prts-session-row]:is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"]))::before {
@@ -1065,7 +1063,7 @@ html[data-dsh-prts] [data-prts-session-actions] {
   transform: translate3d(var(--prts-row-shift), 0, 0);
 }
 
-html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover, :focus-within:not(:focus:is([data-dsh-automatic-focus], :not(:focus-visible)), :has(:focus:not(:focus-visible))), [data-prts-row-menu-open]) :is([data-prts-workspace-actions], [data-prts-session-actions]) {
+html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover:not(:where([data-prts-scrolling] *)), :focus-within:not(:focus:is([data-dsh-automatic-focus], :not(:focus-visible)), :has(:focus:not(:focus-visible))), [data-prts-row-menu-open]) :is([data-prts-workspace-actions], [data-prts-session-actions]) {
   display: inline-flex;
 }
 
@@ -1073,10 +1071,13 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:
   html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])[data-dsh-automatic-focus]:focus:not(:hover, [data-prts-row-menu-open]) :is([data-prts-workspace-actions], [data-prts-session-actions]) {
     display: none;
   }
-}
 
-html[data-dsh-prts] [data-prts-workspace-actions] {
-  width: 57px;
+  /* Keep DSH's resting controls while rows pass under the pointer. */
+  html[data-dsh-prts] [data-prts-scrolling] [role="treeitem"]:hover:not([data-prts-row-menu-open], :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible)) {
+    & :is([data-prts-workspace-actions], [data-prts-session-actions], [data-prts-workspace-disclosure]) { display: none; }
+    & :is([data-prts-session-resting], [data-prts-workspace-icon]) { display: inline-flex; }
+    & > [data-prts-session-time] { display: block; }
+  }
 }
 
 html[data-dsh-prts] [data-prts-session-actions] {
@@ -1112,16 +1113,12 @@ html[data-dsh-prts] :is([data-prts-workspace-actions], [data-prts-session-action
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) :is([data-prts-workspace-actions], [data-prts-session-actions]) button {
-    animation: var(--prts-row-button-animation, prts-facility-button-dock 520ms both);
-  }
-
-  html[data-dsh-prts] [data-prts-workspace-row]:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) button[data-prts-workspace-menu] {
-    animation-delay: 55ms;
-  }
-
-  html[data-dsh-prts] [data-prts-workspace-row]:is(:hover, :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) button[data-prts-workspace-create] {
-    animation-delay: 125ms;
+  html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
+    & :is([data-prts-workspace-actions], [data-prts-session-actions]) button {
+      animation: var(--prts-row-button-animation, prts-facility-button-dock 520ms both);
+    }
+    & [data-prts-workspace-actions] button[data-prts-workspace-menu] { animation-delay: 55ms; }
+    & [data-prts-workspace-actions] button[data-prts-workspace-create] { animation-delay: 125ms; }
   }
 }
 
