@@ -255,6 +255,167 @@ test('retired pins default to Chi Xiao, share the picker artwork and support the
   expect(await face.evaluate(node => getComputedStyle(node, '::before').backgroundImage)).toBe('none')
 })
 
+test('the timestamp stays hidden from menu close through the last blade landing', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
+    version: 12, enabled: true, bootAnimation: false, sessionPinStyle: 'lappland',
+  })))
+  await page.goto('/tests/fixtures/rc7-harness.html')
+  const row = page.locator('[data-prts-session-row]').first()
+  const time = row.locator('[data-prts-session-time]')
+  await row.evaluate(node => {
+    node.ariaSelected = 'false'
+    const time = node.querySelector('.sessionTime')
+    time.outerHTML = '<span class="fixture_rowResting"><span class="fixture_timestamp">3小时</span></span>'
+    node.classList.add('menuOpen')
+  })
+  await expect(row).toHaveAttribute('data-prts-row-menu-open', '')
+  await expect(time).toBeHidden()
+  const gap = await row.evaluate(async node => {
+    node.classList.remove('menuOpen')
+    const time = node.querySelector('.fixture_timestamp')
+    const frames = []
+    for (let i = 0; i < 4; i++) {
+      await new Promise(requestAnimationFrame)
+      frames.push(getComputedStyle(time).opacity)
+    }
+    const pin = document.createElement('span')
+    pin.setAttribute('aria-label', 'Pinned')
+    pin.innerHTML = '<svg></svg>'
+    pin.animate = (frames, options) => {
+      const animation = Element.prototype.animate.call(pin, frames, options)
+      if (options.pseudoElement === '::after') animation.pause()
+      return animation
+    }
+    time.after(pin)
+    return frames
+  })
+  expect(gap).toEqual(['0', '0', '0', '0'])
+  const pin = row.locator('[data-prts-session-pin]')
+  await expect(pin).toBeVisible()
+  await pin.evaluate(async node => {
+    const layers = node.getAnimations({ subtree: true })
+    await Promise.all(layers.filter(a => a.effect.pseudoElement !== '::after').map(a => a.finished))
+  })
+  await expect(time).toHaveCSS('opacity', '0')
+  const position = await time.boundingBox()
+  await pin.evaluate(node => node.getAnimations({ subtree: true }).find(a => a.effect.pseudoElement === '::after').finish())
+  await expect(time).toHaveCSS('opacity', '1')
+  expect(await time.boundingBox()).toEqual(position)
+})
+
+async function pauseWithdrawal(page, style) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(sessionPinStyle => {
+    localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
+      version: 12, enabled: true, bootAnimation: false, sessionPinStyle,
+    }))
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options)
+      if (this.dataset.prtsPinPending === 'leaving' && options.pseudoElement) animation.pause()
+      return animation
+    }
+  }, style)
+  await page.goto('/tests/fixtures/rc7-harness.html')
+  return page.locator('[data-prts-session-row]').first()
+}
+
+test('unpinning withdraws both blades in place before the timestamp returns', async ({ page }) => {
+  const row = await pauseWithdrawal(page, 'lappland')
+  const time = row.locator('[data-prts-session-time]')
+  const leaving = row.locator('[data-prts-pin-pending="leaving"]')
+  await row.evaluate(node => {
+    node.ariaSelected = 'false'
+    node.querySelector('.sessionTime').outerHTML = '<span class="fixture_rowResting"><span class="fixture_timestamp">3小时</span><span aria-label="Pinned"><svg></svg></span></span>'
+  })
+  const pin = row.locator('[aria-label="Pinned"]')
+  await expect(pin).toHaveAttribute('data-prts-session-pin', '')
+  await expect(pin).not.toHaveAttribute('data-prts-pin-pending')
+  const position = await pin.boundingBox()
+  await pin.evaluate(node => node.remove())
+  await expect(leaving).toBeVisible()
+  expect(await leaving.boundingBox()).toEqual(position)
+  await expect(leaving).toHaveCSS('pointer-events', 'none')
+  await expect(leaving).toHaveAttribute('aria-hidden', 'true')
+  const middle = await leaving.evaluate(node => {
+    const blades = node.getAnimations({ subtree: true }).filter(a => a.effect.pseudoElement)
+    return blades.map(animation => {
+      animation.currentTime = 130
+      const css = getComputedStyle(node, animation.effect.pseudoElement)
+      return { y: new DOMMatrix(css.transform).m42, opacity: Number(css.opacity), end: animation.effect.getComputedTiming().endTime }
+    })
+  })
+  expect(middle).toHaveLength(2)
+  for (const blade of middle) {
+    expect(blade.y).toBeLessThan(0)
+    expect(blade.opacity).toBeGreaterThan(0)
+    expect(blade.opacity).toBeLessThan(1)
+    expect(blade.end).toBeLessThanOrEqual(200)
+  }
+  const finish = layer => leaving.evaluate((node, layer) =>
+    node.getAnimations({ subtree: true }).find(a => a.effect.pseudoElement === layer).finish(), layer)
+  await finish('::after')
+  await expect(time).toHaveCSS('opacity', '0')
+  await finish('::before')
+  await expect(leaving).toHaveCount(0)
+  await expect(time).toHaveCSS('opacity', '1')
+})
+
+test('a second copy does not trigger withdrawal and re-pinning clears an unfinished exit', async ({ page }) => {
+  const row = await pauseWithdrawal(page, 'skadi')
+  const add = () => row.locator('.sessionTime').evaluate(node =>
+    node.insertAdjacentHTML('afterend', '<span aria-label="Pinned"><svg></svg></span>'))
+  await add()
+  await expect(row.locator('[data-prts-session-pin]')).toHaveCount(1)
+  await row.evaluate(node => {
+    const copy = node.cloneNode(false)
+    copy.removeAttribute('data-prts-session-row')
+    copy.innerHTML = '<span class="title">Copy</span><span class="sessionTime">刚刚</span>'
+    node.before(copy)
+  })
+  await expect(page.locator('[data-prts-session-row]')).toHaveCount(2)
+  await expect(page.locator('[data-prts-pin-pending="leaving"]')).toHaveCount(0)
+  await page.locator('[data-prts-session-row]').last().evaluate(node => node.remove())
+  const leaving = row.locator('[data-prts-pin-pending="leaving"]')
+  await expect(leaving).toBeVisible()
+  await add()
+  await expect(leaving).toHaveCount(0)
+  await expect(row.locator('[data-prts-session-pin]')).toHaveAccessibleName('Pinned')
+})
+
+test('a long pin update still paints the approach and intermediate landing frames', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
+    version: 12, enabled: true, bootAnimation: false, sessionPinStyle: 'skadi',
+  })))
+  await page.goto('/tests/fixtures/rc7-harness.html')
+  const { waiting, times } = await page.locator('[data-prts-session-row]').first().evaluate(async row => {
+    // Mount a fresh row for the same session so the adapter scans synchronously.
+    const next = row.cloneNode(false)
+    next.removeAttribute('data-prts-session-row')
+    next.innerHTML = '<span class="title">Session</span><span aria-label="Pinned"><svg></svg></span>'
+    const pin = next.lastElementChild
+    row.replaceWith(next)
+    await Promise.resolve() // Run the mount observer before blocking the rest of this task.
+    const end = performance.now() + 350
+    while (performance.now() < end) {} // Longer than the entire 300 ms landing.
+
+    await new Promise(requestAnimationFrame)
+    const waiting = getComputedStyle(pin).visibility === 'hidden' && !pin.getAnimations({ subtree: true }).length
+    const times = []
+    for (let i = 0; i < 12; i++) {
+      await new Promise(requestAnimationFrame)
+      const blade = pin.getAnimations({ subtree: true }).find(a => a.effect.pseudoElement === '::after')
+      if (blade && getComputedStyle(pin).visibility === 'visible') times.push(blade.currentTime)
+    }
+    return { waiting, times }
+  })
+  expect(waiting).toBe(true)
+  expect(times[0]).toBeLessThan(60)
+  expect(new Set(times.filter(t => t > 0 && t < 300)).size).toBeGreaterThanOrEqual(3)
+})
+
 for (const [style, label] of Object.entries(illustratedPins)) {
   test(`${style} animates only on a new pin and can be replayed in the picker`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -291,6 +452,7 @@ for (const [style, label] of Object.entries(illustratedPins)) {
     await add()
     await expect.poll(entrances).toEqual(card)
     await pin.evaluate(node => node.replaceWith(node.cloneNode(true)))
+    await expect(pin).not.toHaveAttribute('data-prts-pin-pending')
     await row.hover()
     await page.locator('[data-prts-rail-brand]').click()
     await page.locator('#prts-tab-flow').click()
@@ -403,7 +565,10 @@ for (const [style, label] of Object.entries(illustratedPins)) {
         const width = await pin.evaluate(node => parseFloat(getComputedStyle(node, '::after').width))
         // Computed transforms can agree even when the compositor moves the hilt outside the slot.
         const clip = { x: x - 12, y: y - 12, width: width + 24, height: height + 24 }
-        const pixels = async () => sharp(await page.screenshot({ clip })).removeAlpha().raw().toBuffer()
+        // The clip also catches the timestamp fading in at the left edge.
+        const pixels = async () => sharp(await page.screenshot({
+          clip, style: '[data-prts-session-time] { visibility: hidden !important; }',
+        })).removeAlpha().raw().toBuffer()
         const lastFrame = await pixels()
         await page.evaluate(() => window.pinLayers.splice(0).forEach(layer => layer.finish()))
         const atRest = await pixels()

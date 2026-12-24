@@ -76,7 +76,7 @@ test('RC workspace search hits keep their native surface and do not count as ses
     const [hit, session] = document.querySelectorAll('[role="treeitem"]')
     assert.equal(hit.hasAttribute('data-prts-session-row'), false)
     assert.equal(hit.querySelector('[data-prts-facility-face]'), null)
-    assert.equal(session.getAttribute('data-prts-session-index'), '01')
+    assert.ok(session.hasAttribute('data-prts-session-row'))
     assert.equal(document.querySelector('[data-prts-session-summary-trigger="ongoing"]'), null)
   } finally {
     adapter.dispose()
@@ -144,7 +144,7 @@ test('marks workspace and session hierarchy from stable role structure', async (
   assert.equal(idleFace.querySelector('[data-prts-facility-svg]').hasAttribute('data-prts-session-notch'), true)
   assert.ok(idleFace.querySelector('[data-prts-session-idle-indicator]'))
 
-  assert.deepEqual(Array.from(document.querySelectorAll('[data-prts-session-row]')).map(node => node.dataset.prtsSessionIndex), ['01', '02'])
+  assert.equal(document.querySelectorAll('[data-prts-session-row]').length, 2)
   const blank = document.querySelector('[data-blank-session]')
   const blankTitle = Array.from(blank.children).find(node => node.textContent === '新会话')
   assert.ok(blankTitle.hasAttribute('data-prts-row-title'))
@@ -171,7 +171,6 @@ test('marks workspace and session hierarchy from stable role structure', async (
     'data-prts-workspace-disclosure',
     'data-prts-workspace-icon',
     'data-prts-row-menu-open',
-    'data-prts-session-index',
     'data-prts-session-state',
     'data-prts-session-summary-header',
     'data-prts-session-summary-label',
@@ -864,6 +863,49 @@ function nativeMenuFixture(testContext, getContextMenus) {
 function menuTarget(kind, id) {
   return { kind, value: kind === 'workspace' ? { workspaceId: id } : { sessionId: id } }
 }
+
+test('pinning and moving a session leaves neighboring controls untouched', async t => {
+  const active = createStore(null)
+  const { document, dom, openKeys, scans } = nativeMenuFixture(t, () => ({ active }))
+  const [first, neighbor, moved] = document.querySelectorAll('[data-prts-session-row]')
+  let queries = 0
+  for (const method of ['querySelector', 'querySelectorAll']) {
+    const query = neighbor[method].bind(neighbor)
+    neighbor[method] = selector => { queries++; return query(selector) }
+  }
+  moved.insertAdjacentHTML('beforeend', '<span aria-label="Pinned"><svg></svg></span>')
+  first.before(moved)
+  await flush(dom.window)
+  assert.ok(moved.querySelector('[data-prts-session-pin]'))
+  assert.equal(document.querySelector('[data-prts-session-index]'), null)
+  assert.equal(queries, 0)
+  active.update(menuTarget('session', 'session-a'))
+  assert.deepEqual(openKeys(), ['session:session-a', 'session:session-a'])
+
+  const before = scans()
+  moved.insertAdjacentHTML('beforebegin', '<div role="treeitem" aria-selected="false" data-row-key="session:new"><span>New</span></div>')
+  await flush(dom.window)
+  await flush(dom.window)
+  assert.equal(scans() - before, 1, 'adding theme decorations must not rescan the list')
+  assert.equal(queries, 0)
+})
+
+test('rows edited while detached refresh their controls when remounted before the next frame', async t => {
+  const { document, dom } = nativeMenuFixture(t)
+  const row = document.querySelector('[data-row-key="session:session-b"]')
+  const parent = row.parentElement
+  const oldTitle = row.querySelector('[data-prts-row-title]')
+  row.remove()
+  await Promise.resolve()
+  row.innerHTML = '<span data-state="warning"></span><span class="title">Changed</span><span aria-label="Pinned"><svg></svg></span>'
+  parent.append(row)
+  await flush(dom.window)
+  assert.equal(row.querySelector('[data-prts-row-title]').textContent, 'Changed')
+  assert.equal(row.dataset.prtsSessionState, 'warning')
+  assert.ok(row.querySelector('[data-prts-session-pin]'))
+  assert.ok(row.querySelector('[data-prts-facility-face]'))
+  assert.equal(oldTitle.hasAttribute('data-prts-row-title'), false)
+})
 
 test('native context menu snapshots update only matching rows without rescanning cards', async testContext => {
   const active = createStore(null)

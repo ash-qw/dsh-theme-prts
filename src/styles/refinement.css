@@ -193,6 +193,7 @@ html[data-dsh-prts] [data-prts-session-pin] {
       height: var(--prts-facility-height);
       flex: none;
       position: relative;
+      &[data-prts-pin-pending=""] { visibility: hidden; }
       & > svg { display: none; }
     }
 
@@ -242,6 +243,10 @@ html[data-dsh-prts] [data-prts-session-pin] {
 }
 
 html[data-dsh-prts] [data-prts-session-row] {
+  &:is([data-prts-menu-closing], :has([data-prts-pin-pending])) [data-prts-session-time]:not([aria-hidden="true"]) {
+    opacity: 0;
+    transition: none;
+  }
   & > [data-prts-session-pin] { margin-right: calc(var(--prts-row-end-reserve) + 6px); }
   &:has(> [data-prts-session-pin]) [data-prts-session-time] { margin-right: 8px; }
 

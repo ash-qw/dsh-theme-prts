@@ -1,6 +1,6 @@
 import { createRunningMarker, createSessionStatusSignal } from './session-status-markers.js'
 import { createSessionCardReveal } from './session-card-reveal.js'
-import { playSessionPin } from './session-pin.js'
+import { deferSessionTime, playSessionUnpin, queueSessionPin } from './session-pin.js'
 import { createSessionSummaryPreview, previewInteractionKind, scrollSummaryTitle } from './session-summary-preview.js'
 import { ensureFacilityGraphic, ensureFacilityTextureDefs, renderFacilityGraphic } from './facility-vector.js'
 import { createSessionLifelineAnimator } from './session-lifeline.js'
@@ -24,7 +24,8 @@ const OWNED_ATTRIBUTES = [
   'data-prts-session-time',
   'data-prts-session-resting',
   'data-prts-session-pin',
-  'data-prts-session-index',
+  'data-prts-pin-pending',
+  'data-prts-menu-closing',
   'data-prts-session-state',
   'data-prts-running-surface',
   'data-prts-selection-target',
@@ -39,6 +40,7 @@ const OWNED_ATTRIBUTES = [
 ]
 
 const SESSION_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
+const LEAVING_PIN = '[data-prts-pin-pending="leaving"]'
 const SUMMARY_LABELS = Object.freeze({
   warning: '等待处理的会话',
   ongoing: '运行中的会话',
@@ -268,6 +270,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     const key = row.getAttribute('data-row-key')
     const open = contextMenuSource && key ? Boolean(menu) && key === activeMenuKey : isRowMenuOpen(row, menu)
     if (row.hasAttribute('data-prts-row-menu-open') === open) return
+    if (!open) deferSessionTime(row)
     row.toggleAttribute('data-prts-row-menu-open', open)
     lifelineAnimator.refreshMotion()
   }
@@ -371,6 +374,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   const stopTitles = new Map()
   const summaryGroups = new Map()
   function clearSummaryEffects() { clearSummaryHover(); preview.stop(false); for (const entry of summaryGroups.values()) entry.dispose(); for (const stop of stopTitles.values()) stop(); stopTitles.clear(); summaryGroups.clear() }
+  let rowCache = new Map()
   let owned = new Set()
   let pinStates = new Map()
   let vectorOwners = new Set()
@@ -864,7 +868,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     return group
   }
 
-  function syncSummary(root, next) {
+  function syncSummary(root, next, fromService, rowsByElement) {
     const { header, label } = resolveSectionHeader(root)
     if (previewPreferences.sessionPreview === false || !header || !label) {
       heldPreviewState = undefined
@@ -879,23 +883,20 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     label.setAttribute('data-prts-session-summary-label', '')
     next.add(header)
     next.add(label)
-    const fromService = visibleSessionSummaries(sessions, workspaces, sessionStatus)
-    const nativeRows = Array.from(root.querySelectorAll('[data-prts-session-row]')).flatMap(row => {
-      const state = row.getAttribute('data-prts-session-state')
-      if (!SESSION_STATES.includes(state)) return []
-      const title = row.querySelector('[data-prts-row-title]')?.textContent.trim()
-      const rowKey = row.getAttribute('data-row-key')
-      const id = row.getAttribute('data-session-id') || (rowKey?.startsWith('session:') ? rowKey.slice(8) : title)
-      return title ? [{ id, title, state, statusLabel: state === 'error' ? SUMMARY_LABELS.error : undefined }] : []
-    })
     const rows = [...fromService]
     const statePriority = { done: 1, error: 2, ongoing: 3, warning: 4 }
-    for (const nativeRow of nativeRows) {
-      const index = rows.findIndex(item => item.id === nativeRow.id || item.title === nativeRow.title)
+    for (const [row, entry] of rowsByElement) {
+      const { state } = entry
+      if (!state) continue
+      const title = entry.title?.textContent.trim()
+      if (!title) continue
+      const id = rowSessionId(row) || title
+      const statusLabel = state === 'error' ? SUMMARY_LABELS.error : undefined
+      const index = rows.findIndex(item => item.id === id || item.title === title)
       if (index === -1) {
-        rows.push(nativeRow)
-      } else if (statePriority[nativeRow.state] > statePriority[rows[index].state]) {
-        rows[index] = { ...rows[index], state: nativeRow.state, statusLabel: nativeRow.statusLabel ?? rows[index].statusLabel }
+        rows.push({ id, title, state, statusLabel })
+      } else if (statePriority[state] > statePriority[rows[index].state]) {
+        rows[index] = { ...rows[index], state, statusLabel: statusLabel ?? rows[index].statusLabel }
       }
     }
     // Do not move the row/menu to another status behind a frozen preview.
@@ -1065,105 +1066,121 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     })
   }
 
+  function adaptRow(row, kind) {
+    if (!owned.has(row) && row.hasAttribute('data-prts-session-row')) row.querySelector(LEAVING_PIN)?.remove()
+    const nodes = new Set()
+    const vectors = new Set()
+    const controls = resolveRowControls(row, kind)
+    const session = kind === 'session'
+    const face = ensureFacilityFace(document, row, kind, nodes)
+    const spine = ensureFacilitySpine(document, row, kind, nodes)
+    registerVector(face, { kind: 'face', topNotch: true, sessionNotch: session, texture: session ? 'pickup' : 'silhouette' }, nodes, vectors)
+    registerVector(spine, { kind: 'spine' }, nodes, vectors)
+    const title = resolveRowTitle(row, kind, controls.actions)
+    markSidebarNode(row, `data-prts-${kind}-row`, nodes)
+    markSidebarNode(title, 'data-prts-row-title', nodes)
+    markSidebarNode(controls.actions, `data-prts-${kind}-actions`, nodes)
+    markSidebarNode(controls.anchor, `data-prts-${kind}-menu-anchor`, nodes)
+    markSidebarNode(controls.menu, `data-prts-${kind}-menu`, nodes)
+    registerVector(controls.menu, { kind: 'button' }, nodes, vectors)
+    const entry = { kind, nodes, vectors, title, menu: controls.menu }
+    if (!session) {
+      const icon = resolveWorkspaceIcon(row, title, controls.actions)
+      markSidebarNode(icon, 'data-prts-workspace-icon', nodes)
+      markSidebarNode(resolveWorkspaceDisclosure(row, title, controls.actions, icon), 'data-prts-workspace-disclosure', nodes)
+      markSidebarNode(controls.create, 'data-prts-workspace-create', nodes)
+      registerVector(controls.create, { kind: 'button' }, nodes, vectors)
+      return entry
+    }
+
+    const state = nativeSessionState(row)
+    if (state) setSidebarAttribute(row, 'data-prts-session-state', state)
+    else row.removeAttribute('data-prts-session-state')
+    const spinner = state === 'ongoing'
+      ? row.querySelector('svg[data-state="ongoing"], span[data-state="ongoing"][aria-hidden="true"]')
+      : undefined
+    if (spinner) {
+      let marker = spinner.querySelector(':scope > :is([data-prts-running-marker], [data-prts-owned-session-status])')
+      if (!marker) {
+        if (spinner.matches('svg')) {
+          marker = createRunningMarker(document)
+        } else {
+          marker = createSessionStatusSignal(document, 'ongoing')
+          marker.removeAttribute('data-prts-session-summary-signal')
+          marker.setAttribute('data-prts-owned-session-status', '')
+        }
+        spinner.append(marker)
+      }
+      nodes.add(marker)
+      markSidebarNode(spinner, 'data-prts-running-surface', nodes)
+    }
+    const trailing = resolveSessionTrailing(row, title, controls.actions)
+    markSidebarNode(trailing.time, 'data-prts-session-time', nodes)
+    markSidebarNode(trailing.resting, 'data-prts-session-resting', nodes)
+    markSidebarNode(trailing.pin, 'data-prts-session-pin', nodes)
+    // Clones copy the attributes, but not the timeout or animation that clears them.
+    if (!owned.has(row)) row.removeAttribute('data-prts-menu-closing')
+    if (trailing.pin && !owned.has(trailing.pin)) trailing.pin.removeAttribute('data-prts-pin-pending')
+    for (const action of controls.quickActions ?? []) markSidebarNode(action, 'data-prts-session-quick-actions', nodes)
+    entry.state = state
+    entry.pin = trailing.pin
+    return entry
+  }
+
   function scan() {
     if (!adapterActive) return
     syncContextMenuSource()
     menuRows.clear()
     menuRowsByKey.clear()
     syncSummarySources()
-    sourceSummarySignature = JSON.stringify(visibleSessionSummaries(sessions, workspaces, sessionStatus))
+    const summaries = visibleSessionSummaries(sessions, workspaces, sessionStatus)
+    sourceSummarySignature = JSON.stringify(summaries)
     const root = document?.querySelector?.('[data-prts-region="sessions"] [data-slot="sidebar.workspaces"]')
     const next = new Set()
     const nextPins = new Map()
+    const unpinned = new Map()
     const nextVectorOwners = new Set()
+    const nextRows = new Map()
+    // Order and pin transitions belong to the list. Only changed rows need DOM discovery.
+    function syncRow(row, kind) {
+      const cached = rowCache.get(row)
+      const entry = cached?.kind === kind ? cached : adaptRow(row, kind)
+      nextRows.set(row, entry)
+      for (const node of entry.nodes) next.add(node)
+      for (const owner of entry.vectors) nextVectorOwners.add(owner)
+      trackRowMenu(row, entry.menu)
+      return entry
+    }
     if (root) {
       for (const projection of root.querySelectorAll('[data-prts-owned-projection]')) projection.remove()
       for (const row of root.querySelectorAll('div[role="treeitem"][aria-expanded]')) {
-        const controls = resolveRowControls(row, 'workspace')
-        const face = ensureFacilityFace(document, row, 'workspace', next)
-        const spine = ensureFacilitySpine(document, row, 'workspace', next)
-        registerVector(face, { kind: 'face', topNotch: true, texture: 'silhouette' }, next, nextVectorOwners)
-        registerVector(spine, { kind: 'spine' }, next, nextVectorOwners)
-        markSidebarNode(row, 'data-prts-workspace-row', next)
-        const title = resolveRowTitle(row, 'workspace', controls.actions)
-        markSidebarNode(title, 'data-prts-row-title', next)
-        const icon = resolveWorkspaceIcon(row, title, controls.actions)
-        markSidebarNode(icon, 'data-prts-workspace-icon', next)
-        markSidebarNode(resolveWorkspaceDisclosure(row, title, controls.actions, icon), 'data-prts-workspace-disclosure', next)
-        trackRowMenu(row, controls.menu)
-        markSidebarNode(controls.actions, 'data-prts-workspace-actions', next)
-        markSidebarNode(controls.anchor, 'data-prts-workspace-menu-anchor', next)
-        markSidebarNode(controls.menu, 'data-prts-workspace-menu', next)
-        markSidebarNode(controls.create, 'data-prts-workspace-create', next)
-        registerVector(controls.menu, { kind: 'button' }, next, nextVectorOwners)
-        registerVector(controls.create, { kind: 'button' }, next, nextVectorOwners)
+        syncRow(row, 'workspace')
       }
       if (cardPress && (!root.contains(cardPress.row) || rowSessionId(cardPress.row) !== selectionTarget)) clearSelectionTarget()
       if (selectionTarget && Array.from(root.querySelectorAll('[role="treeitem"][aria-selected="true"]')).some(row => rowSessionId(row) === selectionTarget)) clearSelectionTarget()
       // The RC workspace browser also renders unkeyed search hits as treeitems.
       const keyedRows = root.querySelector('[data-sidebar-workspace-header]') !== null
-      let sessionOrdinal = 0
       for (const row of root.querySelectorAll('div[role="treeitem"][aria-selected]')) {
         if (keyedRows && !row.getAttribute('data-row-key')?.startsWith('session:')) continue
-        const sessionIndex = String(++sessionOrdinal).padStart(2, '0')
-        const controls = resolveRowControls(row, 'session')
-        const state = nativeSessionState(row)
-        const spinner = state === 'ongoing'
-          ? row.querySelector('svg[data-state="ongoing"], span[data-state="ongoing"][aria-hidden="true"]')
-          : undefined
-        if (spinner) {
-          let marker = spinner.querySelector(':scope > :is([data-prts-running-marker], [data-prts-owned-session-status])')
-          if (!marker) {
-            if (spinner.matches('svg')) {
-              marker = createRunningMarker(document)
-            } else {
-              marker = createSessionStatusSignal(document, 'ongoing')
-              marker.removeAttribute('data-prts-session-summary-signal')
-              marker.setAttribute('data-prts-owned-session-status', '')
-            }
-            spinner.append(marker)
-          }
-          next.add(marker)
-          markSidebarNode(spinner, 'data-prts-running-surface', next)
-        }
-
-        const face = ensureFacilityFace(document, row, 'session', next)
-        const spine = ensureFacilitySpine(document, row, 'session', next)
-        registerVector(face, { kind: 'face', topNotch: true, sessionNotch: true, texture: 'pickup' }, next, nextVectorOwners)
-        registerVector(spine, { kind: 'spine' }, next, nextVectorOwners)
+        const { pin } = syncRow(row, 'session')
         const id = rowSessionId(row)
-        markSidebarNode(row, 'data-prts-session-row', next)
-        if (state) {
-          setSidebarAttribute(row, 'data-prts-session-state', state)
-          next.add(row)
-        } else {
-          row.removeAttribute('data-prts-session-state')
-        }
-        setSidebarAttribute(row, 'data-prts-session-index', sessionIndex)
-        const title = resolveRowTitle(row, 'session', controls.actions)
-        markSidebarNode(title, 'data-prts-row-title', next)
-        const trailing = resolveSessionTrailing(row, title, controls.actions)
-        markSidebarNode(trailing.time, 'data-prts-session-time', next)
-        markSidebarNode(trailing.resting, 'data-prts-session-resting', next)
-        markSidebarNode(trailing.pin, 'data-prts-session-pin', next)
-        // A pinned copy can coexist with the ordinary row. Only a known
-        // unpinned session becoming pinned should play the landing.
+        // A pinned copy can coexist with the ordinary row. Wait for all
+        // copies before deciding that the session lost its pin.
         if (id && !nextPins.get(id)) {
-          const pinned = Boolean(trailing.pin)
+          const pinned = Boolean(pin)
           nextPins.set(id, pinned)
-          if (pinned && pinStates.get(id) === false && trailing.pin.querySelector(':scope > svg')) {
-            playSessionPin(trailing.pin)
+          if (pinned && pinStates.get(id) === false) {
+            row.querySelector(LEAVING_PIN)?.remove()
+            if (pin.querySelector(':scope > svg')) queueSessionPin(pin)
+          } else if (!pinned && pinStates.get(id)) {
+            unpinned.set(id, row)
           }
         }
-        if (title) setSidebarAttribute(title, 'data-prts-session-index', sessionIndex)
-        trackRowMenu(row, controls.menu)
-        markSidebarNode(controls.actions, 'data-prts-session-actions', next)
-        for (const action of controls.quickActions ?? []) markSidebarNode(action, 'data-prts-session-quick-actions', next)
-        markSidebarNode(controls.anchor, 'data-prts-session-menu-anchor', next)
-        markSidebarNode(controls.menu, 'data-prts-session-menu', next)
-        registerVector(controls.menu, { kind: 'button' }, next, nextVectorOwners)
       }
-      syncSummary(root, next)
+      for (const [id, row] of unpinned) {
+        if (!nextPins.get(id)) playSessionUnpin(row)
+      }
+      syncSummary(root, next, summaries, nextRows)
     } else {
       preview.stop()
       clearSummaryEffects()
@@ -1186,12 +1203,14 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     }
     syncSelection(root)
     syncVectorOwners(nextVectorOwners)
+    rowCache = nextRows
     pinStates = nextPins
     owned = next
     syncSessionReveal(root)
   }
 
   function clear() {
+    for (const pin of document?.querySelectorAll?.(LEAVING_PIN) ?? []) pin.remove()
     preview.stop()
     clearSummaryEffects()
     lifelineAnimator.setTarget(undefined, undefined)
@@ -1206,6 +1225,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     vectorOwners.clear()
     dirtyVectors.clear()
     owned.clear()
+    rowCache.clear()
     pinStates.clear()
     summaryRoot?.remove()
     summaryRoot = undefined
@@ -1235,6 +1255,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
           flushVectors()
         })
       }
+      rowCache.clear()
       scan()
       if (observer || !window?.MutationObserver) return
       const observationRoot = document.querySelector('[data-prts-region="sessions"]')
@@ -1247,14 +1268,29 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         syncContextMenuSource()
         const relevant = mutations.filter(mutation => {
           if (mutation.target.closest?.('[data-prts-owned-session-summary], [data-prts-owned-facility]')) return false
-          if (mutation.type === 'childList' && !mutation.target.closest('[role="treeitem"]')) {
+          const row = mutation.target.closest('[data-prts-session-row], [data-prts-workspace-row]')
+          if (mutation.type === 'childList' && mutation.addedNodes.length + mutation.removedNodes.length === 1
+            && (mutation.addedNodes[0] ?? mutation.removedNodes[0]).matches?.(LEAVING_PIN)) return false
+          // Adding our own decorations must not trigger a second scan after a mount.
+          if (mutation.type === 'childList' && !mutation.removedNodes.length
+            && Array.from(mutation.addedNodes).every(node => owned.has(node) && node.matches(
+              '[data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector], [data-prts-running-marker], [data-prts-owned-session-status]'))) return false
+          if (mutation.type === 'childList' && !row) {
             const changed = [...mutation.addedNodes, ...mutation.removedNodes]
             if (changed.length && changed.every(node => node.nodeType === 1
               && node.matches('[role="status"]:not([data-state])')
               && !node.querySelector('[role="treeitem"], button, [data-state]'))) return false
+            // Detached rows can change outside the observer before the next frame.
+            for (const node of mutation.removedNodes) {
+              if (node.nodeType !== 1 || node.isConnected) continue
+              if (!rowCache.delete(node)) {
+                for (const child of node.querySelectorAll('[data-prts-session-row], [data-prts-workspace-row]')) rowCache.delete(child)
+              }
+            }
           }
           if (mutation.type === 'attributes') {
-            const row = mutation.target.closest('[data-prts-session-row], [data-prts-workspace-row]')
+            if (mutation.attributeName === 'aria-label' && mutation.oldValue !== 'Pinned'
+              && mutation.target.getAttribute('aria-label') !== 'Pinned') return false
             if (cardPress && mutation.attributeName === 'aria-selected' && row === mutation.target
               && row.getAttribute('aria-selected') === 'true') clearSelectionTarget()
             if (mutation.attributeName === 'aria-expanded' && row && mutation.target === menuRows.get(row)) {
@@ -1271,6 +1307,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
               }
             }
           }
+          if (row) rowCache.delete(row)
           return true
         })
         const freshRow = 'div[role="treeitem"]:not([data-prts-session-row]):not([data-prts-workspace-row])'
@@ -1289,7 +1326,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ['aria-expanded', 'aria-selected', 'class', 'data-state', 'data-row-key'],
+        attributeFilter: ['aria-expanded', 'aria-selected', 'class', 'data-state', 'data-row-key', 'data-session-id', 'aria-label'],
         attributeOldValue: true,
       })
     },

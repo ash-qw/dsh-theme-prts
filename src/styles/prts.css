@@ -898,13 +898,21 @@ html[data-dsh-prts] [data-prts-region="sessions"] [data-slot="sidebar.workspaces
   overflow-x: hidden;
 }
 
+/* Keep child counts local to the nested group. */
+html[data-dsh-prts] [data-slot="sidebar.workspaces"] :is([role="tree"], [role="group"]) {
+  counter-reset: prts-session;
+}
+
+html[data-dsh-prts] [data-prts-workspace-row] {
+  counter-set: prts-session 0;
+}
+
 html[data-dsh-prts] [data-prts-region="sessions"] > * > [data-slot="sidebar"] > :first-child > button[aria-label*="new session" i] {
   display: none !important;
 }
 
 /* FACILITY CARD GEOMETRY */
-html[data-dsh-prts] [data-prts-workspace-row],
-html[data-dsh-prts] [data-prts-session-row] {
+html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]) {
   --prts-row-shift: 0px;
   --prts-row-end-reserve: 29px;
   --prts-facility-height: var(--prts-workspace-height);
@@ -926,6 +934,7 @@ html[data-dsh-prts] [data-prts-session-row] {
 
 html[data-dsh-prts] [data-prts-session-row] {
   --prts-facility-height: var(--prts-session-height);
+  counter-increment: prts-session;
   margin-left: 8px;
 }
 
@@ -952,8 +961,7 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:
   --prts-row-shift: var(--prts-row-spine-travel, var(--prts-spine-travel));
 }
 
-html[data-dsh-prts] [data-prts-workspace-row]::before,
-html[data-dsh-prts] [data-prts-session-row]::before {
+html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])::before {
   content: "";
   position: absolute;
   z-index: 2;
@@ -1013,7 +1021,7 @@ html[data-dsh-prts] [data-prts-session-row] > span:has(> :is([data-state], [data
 }
 
 html[data-dsh-prts] [data-prts-session-row] [data-prts-row-title]::before {
-  content: attr(data-prts-session-index);
+  content: counter(prts-session, decimal-leading-zero) / "";
   margin-right: 8px;
   color: var(--prts-dim);
   font-family: var(--prts-mono);
@@ -1023,10 +1031,7 @@ html[data-dsh-prts] [data-prts-session-row] [data-prts-row-title]::before {
 
 html[data-dsh-prts] [data-prts-session-row]:is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"])) [data-prts-row-title] {
   font-weight: 700;
-}
-
-html[data-dsh-prts] [data-prts-session-row]:is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"])) [data-prts-row-title]::before {
-  color: var(--prts-yellow);
+  &::before { color: var(--prts-yellow); }
 }
 
 html[data-dsh-prts] [data-prts-workspace-actions],
@@ -1090,8 +1095,7 @@ html[data-dsh-prts] [data-prts-session-actions] button {
   cursor: pointer;
 }
 
-html[data-dsh-prts] [data-prts-workspace-actions] button:is(:hover, :focus-visible),
-html[data-dsh-prts] [data-prts-session-actions] button:is(:hover, :focus-visible) {
+html[data-dsh-prts] :is([data-prts-workspace-actions], [data-prts-session-actions]) button:is(:hover, :focus-visible) {
   border-color: var(--prts-yellow) !important;
   color: var(--prts-yellow) !important;
 }

@@ -5,7 +5,7 @@ test('pickup starts only after 100ms of continuous hover',async({page})=>{
  const row=page.locator('[data-prts-session-row]').first()
  await expect(row).toBeVisible()
  await page.clock.install()
- await page.clock.pauseAt(new Date())
+ await page.clock.pauseAt(new Date(Date.now()+1000))
  await row.hover()
  const bar=row.locator('[data-prts-session-pickup-bar]').first()
  await expect(bar).toHaveCSS('visibility','hidden')
