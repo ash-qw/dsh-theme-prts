@@ -57,10 +57,11 @@ for (const [scheme, width, presentation] of [['dark', 1440, 'docked'], ['light',
   test(`the in-chat Session panel uses the credential material and keeps its scrollport (${presentation})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 600 })
     await page.setContent(`<html data-dsh-prts data-prts-scheme="${scheme}"><head><style>
-      html { --prts-ink: #eef2f4; --prts-line: #68747a; --prts-yellow: #f0c800; --prts-yellow-ink: #161300; }
+      html { color-scheme: ${scheme}; --prts-ink: #eef2f4; --prts-line: #68747a; --prts-yellow: #f0c800; --prts-yellow-ink: #161300; }
+      [data-session-panel]::-webkit-scrollbar { width: 5px; }
       [data-session-panel] { position: absolute; top: 12px; right: 8px; box-sizing: border-box;
         width: 320px; max-height: 200px; overflow-y: auto; scrollbar-gutter: stable; padding: 6px 8px;
-        border-radius: 12px; background: #11161a; }
+        border-right: 2px solid transparent; border-radius: 12px; background: #11161a; }
       [data-session-panel="overlay"] { width: min(280px, calc(100% - 16px)); }
       [role="treeitem"], [data-session-panel-row] { min-height: 28px; }
       [data-subagents-section] { min-height: 160px; }
@@ -83,9 +84,23 @@ for (const [scheme, width, presentation] of [['dark', 1440, 'docked'], ['light',
     await expect(panel).toHaveCSS('overflow-y', 'auto')
     await expect(panel).toHaveCSS('scrollbar-gutter', 'stable')
     await expect(panel).toHaveCSS('backdrop-filter', 'blur(20px) saturate(1.45)')
-    expect(await panel.evaluate(node => getComputedStyle(node, '::before').clipPath)).toBe('polygon(7px 0px, 100% 0px, 100% 100%, 0px 100%)')
-    expect(await panel.evaluate(node => getComputedStyle(node, '::after').maskImage)).toContain('data:image/svg+xml')
-    expect(await panel.evaluate(node => getComputedStyle(node, '::after').maskPosition)).toContain('-168px')
+    // DSH reserves space even for a short panel. Check painted pixels, since
+    // right: 0 on a scrolling pseudo-element still leaves the gutter exposed.
+    const header = async () => {
+      const shot = await panel.screenshot()
+      const { width } = await sharp(shot).metadata()
+      return sharp(shot).extract({ left: 0, top: 0, width, height: 24 }).removeAlpha().raw().toBuffer()
+    }
+    const sections = panel.locator('section:not(:first-child)')
+    await sections.evaluateAll(nodes => nodes.forEach(node => { node.hidden = true }))
+    const short = await header()
+    const panelWidth = await panel.evaluate(node => node.offsetWidth)
+    const edge = (5 * panelWidth + panelWidth - 2) * 3
+    expect(short[edge] - short[edge + 2]).toBeGreaterThan(150)
+    const caption = short.subarray((12 * panelWidth + panelWidth - 56) * 3, (13 * panelWidth - 4) * 3)
+    expect(Math.min(...caption.filter((_, i) => i % 3 === 0))).toBeLessThan(70)
+    await sections.evaluateAll(nodes => nodes.forEach(node => { node.hidden = false }))
+    expect((await header()).equals(short)).toBe(true)
 
     const row = panel.getByRole('treeitem')
     await page.keyboard.press('Tab')
@@ -96,6 +111,7 @@ for (const [scheme, width, presentation] of [['dark', 1440, 'docked'], ['light',
     const job = panel.getByRole('button', { name: '查看输出' })
     await job.click()
     expect(await panel.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+    expect((await header()).equals(short)).toBe(true)
     await expect(job).toHaveCSS('background-color', 'rgb(34, 175, 91)')
     await page.locator('html').evaluate(node => node.removeAttribute('data-dsh-prts'))
     await expect(panel).toHaveCSS('border-radius', '12px')

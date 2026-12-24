@@ -232,47 +232,27 @@ html[data-dsh-prts] [data-session-panel] {
   --dsw-alias-interactive-bg-hover: color-mix(in srgb, var(--prts-menu-card-selected) 12%, transparent);
   --dsw-focus-ring-color: var(--prts-yellow);
   --prts-session-panel-elevation: var(--dsw-elevation-panel);
-  padding-top: 28px;
+  /* Keep the masthead outside the scrollport. The native gutter and transparent
+     right border otherwise pull the stamp away from the panel edge. */
+  border-top: 24px solid transparent;
+  padding-top: 4px;
   padding-left: 30px;
   border-radius: 2px;
   background:
-    linear-gradient(color-mix(in srgb, var(--prts-line) 55%, transparent), color-mix(in srgb, var(--prts-line) 55%, transparent)) 24px 23px / calc(100% - 24px) 1px no-repeat local,
-    var(--prts-menu-card-rail-image) left 24px / 24px 112px no-repeat,
-    linear-gradient(var(--prts-menu-card-rail), var(--prts-menu-card-rail)) left / 24px 100% no-repeat,
+    var(--prts-menu-card-caption-mask) right var(--prts-menu-card-caption-y) / 65px 192px no-repeat border-box,
+    var(--prts-menu-card-header-mask) 24px top / 90px 24px no-repeat border-box,
+    linear-gradient(color-mix(in srgb, var(--prts-line) 55%, transparent), color-mix(in srgb, var(--prts-line) 55%, transparent)) 24px 23px / calc(100% - 24px) 1px no-repeat border-box,
+    var(--prts-menu-card-rail-image) left 24px / 24px 112px no-repeat border-box,
+    linear-gradient(var(--prts-menu-card-rail), var(--prts-menu-card-rail)) left / 24px 100% no-repeat border-box,
     var(--prts-menu-card-surface);
-  box-shadow: inset 0 0 0 1px var(--prts-glass-border), var(--prts-session-panel-elevation);
+  outline: 1px solid var(--prts-glass-border);
+  outline-offset: -1px;
+  box-shadow: var(--prts-session-panel-elevation);
   backdrop-filter: var(--prts-menu-card-filter);
   -webkit-backdrop-filter: var(--prts-menu-card-filter);
 
   &[data-session-panel="overlay"] {
     --prts-session-panel-elevation: var(--prts-shadow-glass-overlay);
-  }
-
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    height: 24px;
-    pointer-events: none;
-  }
-
-  &::before {
-    right: 0;
-    width: 65px;
-    background: color-mix(in srgb, var(--prts-yellow) 86%, transparent);
-    clip-path: var(--prts-menu-card-stamp-edge);
-  }
-
-  &::after {
-    left: 24px;
-    right: 0;
-    background:
-      linear-gradient(var(--prts-menu-card-muted), var(--prts-menu-card-muted)) left top / 90px 24px no-repeat,
-      var(--prts-yellow-ink);
-    mask:
-      var(--prts-menu-card-header-mask) left top / 90px 24px no-repeat,
-      var(--prts-menu-card-caption-mask) right var(--prts-menu-card-caption-y) / 65px 192px no-repeat;
   }
 
   & [data-subagents-section] [role="treeitem"][aria-current="true"] {
