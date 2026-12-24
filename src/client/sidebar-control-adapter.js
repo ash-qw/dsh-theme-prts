@@ -122,6 +122,41 @@ function rowSessionId(row) {
   return row.getAttribute('data-session-id') || row.getAttribute('data-row-key')?.replace(/^session:/, '')
 }
 
+// The offscreen drag image is outside the tree's CSS counter scope. Resolve
+// just the dragged row's ordinal, once, without numbering the live list.
+function draggedSessionNumber(row) {
+  const scope = '[role="tree"], [role="group"]'
+  const group = row.closest(scope)
+  let number = 0
+  for (const item of group?.querySelectorAll('[data-prts-workspace-row], [data-prts-session-row]') ?? []) {
+    if (item.closest(scope) !== group) continue
+    number = item.hasAttribute('data-prts-workspace-row') ? 0 : number + 1
+    if (item === row) return number
+  }
+}
+
+function prepareRowDrag(event) {
+  const row = event.target.closest?.('[data-prts-session-row], [data-prts-workspace-row]')
+  if (!row || !row.closest('[data-slot="sidebar.workspaces"]')) return
+  // DSH appends an inert copy to body before dragstart bubbles to document.
+  const copy = row.ownerDocument.querySelector('body > [inert][aria-hidden="true"] > :is([data-prts-session-row], [data-prts-workspace-row]):not([data-row-key])')
+  if (!copy) return
+  copy.parentElement.style.background = 'transparent'
+  copy.style.width = '100%'
+  copy.style.margin = '0'
+  copy.removeAttribute('data-prts-selection-target')
+  copy.removeAttribute('data-prts-pickup-ready')
+  const number = row.hasAttribute('data-prts-session-row') && draggedSessionNumber(row)
+  if (number) copy.style.counterSet = `prts-session ${number}`
+  const title = copy.querySelector('[data-prts-row-title]')
+  title?.removeAttribute('data-marquee')
+  for (const node of copy.querySelectorAll('[data-prts-session-actions], [data-prts-workspace-actions], [data-prts-session-time], [data-prts-session-resonance], [data-prts-session-lifeline]')) node.remove()
+  if (title && !copy.querySelector('[data-prts-session-pin]')) {
+    copy.querySelector('[data-prts-session-resting]')?.remove()
+    title.style.marginRight = 'var(--prts-row-end-reserve)'
+  }
+}
+
 function sessionPressRow(event) {
   if (event.button !== 0 || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
     || event.target.closest?.('[data-prts-session-actions], button, a, input, textarea, select, [role="button"], [contenteditable]')) return
@@ -1077,6 +1112,17 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     registerVector(face, { kind: 'face', topNotch: true, sessionNotch: session, texture: session ? 'pickup' : 'silhouette' }, nodes, vectors)
     registerVector(spine, { kind: 'spine' }, nodes, vectors)
     const title = resolveRowTitle(row, kind, controls.actions)
+    // DSH scrolls and masks the title itself. Keep the counter outside it.
+    if (session && title) {
+      let number = title.previousElementSibling
+      if (!number?.hasAttribute('data-prts-session-number')) {
+        number = document.createElement('span')
+        number.setAttribute('data-prts-session-number', '')
+        number.setAttribute('aria-hidden', 'true')
+        title.before(number)
+      }
+      nodes.add(number)
+    }
     markSidebarNode(row, `data-prts-${kind}-row`, nodes)
     markSidebarNode(title, 'data-prts-row-title', nodes)
     markSidebarNode(controls.actions, `data-prts-${kind}-actions`, nodes)
@@ -1191,6 +1237,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     for (const node of owned) {
       if (next.has(node)) continue
       if (node.hasAttribute?.('data-prts-running-marker')
+        || node.hasAttribute?.('data-prts-session-number')
         || node.hasAttribute?.('data-prts-owned-session-status')
         || node.hasAttribute?.('data-prts-owned-projection')
         || node.hasAttribute?.('data-prts-owned-facility')
@@ -1214,7 +1261,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     preview.stop()
     clearSummaryEffects()
     lifelineAnimator.setTarget(undefined, undefined)
-    for (const node of document?.querySelectorAll?.('[data-prts-running-marker], [data-prts-owned-session-status], [data-prts-owned-projection], [data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector], [data-prts-owned-facility-defs]') ?? []) node.remove()
+    for (const node of document?.querySelectorAll?.('[data-prts-running-marker], [data-prts-session-number], [data-prts-owned-session-status], [data-prts-owned-projection], [data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector], [data-prts-owned-facility-defs]') ?? []) node.remove()
     for (const node of owned) {
       for (const attribute of OWNED_ATTRIBUTES) node.removeAttribute?.(attribute)
     }
@@ -1264,6 +1311,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       pickupRoot.addEventListener('pointerover', pickupOver)
       pickupRoot.addEventListener('pointerout', pickupOut)
       pickupRoot.addEventListener('pointerdown', pickupDown, true)
+      document.addEventListener('dragstart', prepareRowDrag)
       observer = new window.MutationObserver(mutations => {
         syncContextMenuSource()
         const relevant = mutations.filter(mutation => {
@@ -1274,7 +1322,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
           // Adding our own decorations must not trigger a second scan after a mount.
           if (mutation.type === 'childList' && !mutation.removedNodes.length
             && Array.from(mutation.addedNodes).every(node => owned.has(node) && node.matches(
-              '[data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector], [data-prts-running-marker], [data-prts-owned-session-status]'))) return false
+              '[data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector], [data-prts-running-marker], [data-prts-session-number], [data-prts-owned-session-status]'))) return false
           if (mutation.type === 'childList' && !row) {
             const changed = [...mutation.addedNodes, ...mutation.removedNodes]
             if (changed.length && changed.every(node => node.nodeType === 1
@@ -1335,6 +1383,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       pickupRoot?.removeEventListener('pointerover', pickupOver)
       pickupRoot?.removeEventListener('pointerout', pickupOut)
       pickupRoot?.removeEventListener('pointerdown', pickupDown, true)
+      document?.removeEventListener('dragstart', prepareRowDrag)
       pickupRoot = undefined
       adapterActive = false
       stopContextMenu()
