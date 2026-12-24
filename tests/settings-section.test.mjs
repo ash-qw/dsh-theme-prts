@@ -425,7 +425,7 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   assert.equal(document.querySelectorAll('[data-prts-setting-key="heroParticleDensity"]').length, 0)
   assert.equal(document.querySelectorAll('[data-prts-setting-key="particlePattern"]').length, 0)
   assert.equal(document.querySelectorAll('[data-prts-setting-key="glass"]').length, 0)
-  assert.equal(document.querySelectorAll('[data-prts-setting-switch="motion"]').length, 1)
+  assert.deepEqual([...document.querySelectorAll('[data-prts-setting-key="motion"]')].map(button => button.textContent), ['跟随系统', '开启', '关闭'])
   assert.equal(document.querySelectorAll('[data-prts-setting-switch="railDefaultHidden"]').length, 1)
   const pins = document.querySelectorAll('[data-prts-pin-picker] button[data-prts-setting-key="sessionPinStyle"]')
   assert.deepEqual([...pins].map(button => button.dataset.prtsSettingValue), [
@@ -489,7 +489,7 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
   assert.equal(document.querySelector('[data-prts-transparency-status]'), null)
   assert.ok(document.querySelector('[data-prts-effective-motion]'))
   assert.equal(document.querySelector('[data-prts-setting-row="glass"]'), null)
-  assert.ok(document.querySelector('[data-prts-setting-row="motion"] [data-prts-effective-motion]'))
+  assert.ok(document.querySelector('[data-prts-theme-settings-header] strong + [data-prts-effective-motion]'))
   assert.equal(document.querySelectorAll('[data-prts-scale-calibration]').length, 0)
   assert.equal(document.querySelector('[data-prts-settings-section] > [data-prts-section-heading]'), null)
   assert.ok(advanced.querySelector('[data-prts-particle-detail] [data-prts-advanced-summary]'))
@@ -685,7 +685,7 @@ test('workbench uses inline reset confirmation and exposes persistence recovery'
   assert.equal(document.querySelector('[data-prts-persistence-error]').hidden, false)
   assert.equal(document.querySelector('[data-prts-persistence-status]').hidden, true)
 
-  const motionReduced = document.querySelector('[data-prts-setting-switch="motion"]')
+  const motionReduced = document.querySelector('[data-prts-setting-key="motion"][data-prts-setting-value="reduced"]')
   motionReduced.click()
   assert.deepEqual(calls.updates, [['motion', 'reduced']])
 
@@ -794,7 +794,9 @@ test('workbench keeps system overrides contextual and success feedback transient
   }, {}, { phase: 'saved', revision: 1 })
   overlay.open()
 
-  assert.equal(document.querySelector('[data-prts-effective-motion]').hidden, false)
+  const motionStatus = document.querySelector('[data-prts-effective-motion]')
+  assert.equal(motionStatus.hidden, false)
+  assert.equal(motionStatus.textContent, '系统已减少动态效果')
   assert.equal(document.querySelector('[data-prts-transparency-status]'), null)
   assert.equal(document.querySelector('[data-prts-persistence-status]').hidden, false)
   assert.equal(document.querySelector('[data-prts-persistence-status]').textContent, '已保存')

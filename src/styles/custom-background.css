@@ -306,7 +306,6 @@ background: rgb(229 234 237 / var(--prts-classic-user-opacity, 50%)) !important;
 [data-prts-opacity-control] [data-prts-opacity-note] { font-size: 10px; }
 [data-prts-opacity-note]:empty { display: none; }
 html[data-prts-motion="reduced"] [data-prts-opacity-dial] [data-dial-tail] { display: none; }
-@media (prefers-reduced-motion: reduce) { [data-prts-opacity-dial] [data-dial-tail] { display: none; } }
 
 /* Match the two peer modules without boxing one of them in a second surface. */
 html[data-dsh-prts] [data-prts-theme-settings] [data-prts-settings-section="appearance"] > section {

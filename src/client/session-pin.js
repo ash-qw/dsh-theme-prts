@@ -1,3 +1,5 @@
+import { themeMotionReduced } from './motion.js'
+
 // Each blade leaves along its own approach.
 const BACK_BLADE = 'translate(12%, -31%) rotate(4deg)'
 const EXPOSED_HOOK = 'polygon(0 85%, 25% 93%, 25% 100%, 100% 100%, 100% 0, 0 0)'
@@ -11,8 +13,8 @@ function animatedPinStyle(pin) {
   const view = pin?.ownerDocument.defaultView
   const style = pin?.dataset.prtsPinSample ?? view?.document.documentElement.dataset.prtsSessionPinStyle
   if (!style || style === 'native' || !pin?.animate || !view?.KeyframeEffect || !('pseudoElement' in view.KeyframeEffect.prototype)
-    || view.document.documentElement.dataset.prtsMotion === 'reduced'
-    || view.matchMedia?.('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) return
+    || themeMotionReduced(view)
+    || view.matchMedia?.('(forced-colors: active)').matches) return
   return style
 }
 

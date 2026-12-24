@@ -1,0 +1,82 @@
+import { expect, test } from '@playwright/test'
+import { DEFAULT_PREFERENCES } from '../../src/client/preferences.js'
+
+async function mount(page, scheme = 'dark') {
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: scheme })
+  await page.addInitScript(value => {
+    if (!localStorage.getItem('prtsFixtureNativeConfig')) {
+      localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 1, value }))
+    }
+  }, { ...DEFAULT_PREFERENCES, enabled: true, bootAnimation: false, preferencesInitialized: true })
+  await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
+  await expect(page.locator('html')).toHaveAttribute('data-prts-motion', 'reduced')
+  if (!await page.locator('[data-prts-rail-brand]').isVisible()) await page.locator('[data-prts-rail-launcher]').click()
+  if (await page.locator('html').getAttribute('data-prts-scheme') !== scheme) await page.locator('[data-prts-scheme-toggle]').click()
+  await page.locator('[data-prts-rail-brand]').click()
+}
+
+for (const [width, scheme] of [[1440, 'dark'], [320, 'light']]) {
+  test(`motion preference and header follow local system changes (${width}, ${scheme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 })
+    await mount(page, scheme)
+    const html = page.locator('html')
+    const badge = page.locator('[data-prts-theme-settings-header] [data-prts-effective-motion]')
+    const choice = mode => page.locator(`[data-prts-setting-key="motion"][data-prts-setting-value="${mode}"]`)
+    const saved = () => page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm.getSnapshot().value.motion)
+    await expect(badge).toBeVisible()
+    await expect(badge).toHaveText('系统已减少动态效果')
+    const title = await page.locator('[data-prts-theme-settings-header] strong').boundingBox()
+    const status = await badge.boundingBox()
+    expect(status.x).toBeGreaterThan(title.x + title.width)
+    expect(status.x + status.width).toBeLessThan((await page.locator('[data-prts-theme-settings-close]').boundingBox()).x)
+    await page.locator('#prts-tab-interaction').click()
+    await expect(choice('system')).toHaveAttribute('aria-pressed', 'true')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect(badge).toBeHidden()
+    await expect(html).toHaveAttribute('data-prts-motion', 'system')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(badge).toBeVisible()
+    await expect(html).toHaveAttribute('data-prts-motion', 'reduced')
+    expect(await saved()).toBe('system')
+    await choice('on').click()
+    await expect(badge).toHaveText('已独立开启动效')
+    await expect(html).toHaveAttribute('data-prts-motion', 'on')
+    await expect.poll(saved).toBe('on')
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect(badge).toBeHidden()
+    await expect(html).toHaveAttribute('data-prts-motion', 'on')
+    await choice('reduced').click()
+    await expect(html).toHaveAttribute('data-prts-motion', 'reduced')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(badge).toBeHidden()
+    await choice('system').click()
+    await expect(badge).toHaveText('系统已减少动态效果')
+    await expect.poll(saved).toBe('system')
+  })
+}
+
+test('explicit motion restores PRTS pin and pickup animations across reload without overriding forced colors', async ({ page }) => {
+  await mount(page)
+  const preview = () => page.locator('[data-prts-pin-sample="chixiao"]').evaluate(node => {
+    node.closest('button').click()
+    return node.getAnimations({ subtree: true }).some(animation => animation.effect?.pseudoElement === '::after')
+  })
+  await page.locator('#prts-tab-flow').click()
+  expect(await preview()).toBe(false)
+  await page.locator('#prts-tab-interaction').click()
+  await page.locator('[data-prts-setting-key="motion"][data-prts-setting-value="on"]').click()
+  await page.locator('#prts-tab-flow').click()
+  expect(await preview()).toBe(true)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('prtsFixtureNativeConfig')).value.motion)).toBe('on')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-prts-motion', 'on')
+  const row = page.locator('[data-prts-session-row]').first()
+  await row.hover()
+  const bar = row.locator('[data-prts-session-pickup-bar]').first()
+  await expect(bar).toHaveCSS('animation-name', 'prts-session-pickup-sample')
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  await page.locator('[data-prts-rail-brand]').click()
+  await page.locator('#prts-tab-flow').click()
+  expect(await preview()).toBe(false)
+})

@@ -494,10 +494,8 @@ html[data-dsh-prts] [data-prts-startup][data-reduced-motion] [data-prts-startup-
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html[data-dsh-prts] [data-prts-startup] *,
-  html[data-dsh-prts] [data-prts-startup]::before,
-  html[data-dsh-prts] [data-prts-startup]::after {
-    animation: none !important;
-  }
+html[data-dsh-prts][data-prts-motion="reduced"] [data-prts-startup] *,
+html[data-dsh-prts][data-prts-motion="reduced"] [data-prts-startup]::before,
+html[data-dsh-prts][data-prts-motion="reduced"] [data-prts-startup]::after {
+  animation: none !important;
 }

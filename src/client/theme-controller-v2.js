@@ -1,3 +1,4 @@
+import { isMotionReduced, MOTION_QUERY } from './motion.js'
 import { applySpineColors } from './spine-colors.js'
 import { applyCardHeights } from './card-heights.js'
 import { createCursorAdapter } from './cursor-adapter.js'
@@ -89,6 +90,7 @@ export function createThemeController({ document, window, cssText = '', workbenc
     return { apply() {}, sync() {}, refresh() {}, setTheme() {}, beginThemeTransition() { return gesture }, toggle() {}, setWorkbenchOpen() {}, setSessionPreviewOpen() {}, dispose() {} }
   }
 
+  const motionMedia = window.matchMedia?.(MOTION_QUERY)
   const cursor = createCursorAdapter({ document, window, assets: cursorAssets })
   const root = document.documentElement
   const [workbenchStart, workbenchEnd] = workbenchCssRange ?? [cssText.length, cssText.length]
@@ -138,7 +140,12 @@ export function createThemeController({ document, window, cssText = '', workbenc
     if (root.style.getPropertyValue(key) !== value) root.style.setProperty(key, value)
   }
 
+  function syncSystemMotion() {
+    setDataset('prtsMotion', isMotionReduced('system', motionMedia) ? 'reduced' : 'system')
+  }
+
   function clearThemeState() {
+    motionMedia?.removeEventListener?.('change', syncSystemMotion)
     setWorkbenchOpen(false)
     setSessionPreviewOpen(false)
     root.removeAttribute('data-prts-baker-loading')
@@ -252,17 +259,12 @@ export function createThemeController({ document, window, cssText = '', workbenc
     return value
   }
 
-  function prefersReducedMotion() {
-    if (root.dataset.prtsMotion === 'reduced') return true
-    try { return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true } catch { return false }
-  }
-
   function canAnimateScheme(options) {
     const animationAvailable = typeof document.startViewTransition === 'function'
       && typeof root.animate === 'function'
     return options?.animate === true
       && animationAvailable
-      && !prefersReducedMotion()
+      && root.dataset.prtsMotion !== 'reduced'
   }
 
   function transitionOrigin(origin) {
@@ -815,8 +817,8 @@ export function createThemeController({ document, window, cssText = '', workbenc
       disposed = false
       const preferences = normalizePreferences(value)
       ensureStyle()
-      cursor.update(preferences)
       if (!preferences.enabled) {
+        cursor.dispose()
         refreshRevision++
         setRevision++
         cancelActiveTransition()
@@ -826,7 +828,14 @@ export function createThemeController({ document, window, cssText = '', workbenc
       root.toggleAttribute('data-dsh-prts', true)
       setDataset('prtsTexture', preferences.texture)
       setDataset('prtsGlass', preferences.glass)
-      setDataset('prtsMotion', preferences.motion)
+      if (preferences.motion === 'system') {
+        syncSystemMotion()
+        motionMedia?.addEventListener?.('change', syncSystemMotion)
+      } else {
+        motionMedia?.removeEventListener?.('change', syncSystemMotion)
+        setDataset('prtsMotion', preferences.motion)
+      }
+      cursor.update(preferences)
       setDataset('prtsCursor', preferences.cursor)
       setDataset('prtsParticlePattern', 'orthogonal')
       setDataset('prtsSessionFlow', preferences.sessionFlow ? 'on' : 'off')

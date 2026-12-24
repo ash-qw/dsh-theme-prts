@@ -1,3 +1,4 @@
+import { themeMotionReduced } from './motion.js'
 import { createButtonMarkers } from './button-markers.js'
 
 export const CONVERSATION_CONTROL_ATTRIBUTE = 'data-prts-conversation-control'
@@ -154,7 +155,7 @@ function mountBodyTargetFrame(document, window, operation) {
     if(bounds && ['left','top','width','height'].every(key=>bounds[key]===box[key]))return
     boundsDirty=true;wake()
   }):null
-  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  const reduced=()=>themeMotionReduced(window)
   const fine=window.matchMedia?.('(hover:hover) and (pointer:fine)')
   let activeModal=null
   const cardSelector='[data-presented-file],[data-changed-files],[data-tool="schedule_create"]'
@@ -196,7 +197,7 @@ function mountBodyTargetFrame(document, window, operation) {
         && compact(previous,previousBounds) && compact(next,nextBounds)
         && previous.closest('dialog,[role="dialog"]')===next.closest('dialog,[role="dialog"]'))
       const eligible=Boolean(next && previous?.isConnected && (sameCard || nearby)
-        && state?.alpha>0 && !reduced?.matches)
+        && state?.alpha>0 && !reduced())
       // Maximum corner travel catches wide-card -> edge-button transitions,
       // even when the two centers happen to be close.
       const travel=eligible?Math.max(
@@ -213,7 +214,7 @@ function mountBodyTargetFrame(document, window, operation) {
       if(handoff && frame.animate)retireGhost()
       spring=morph && !handoff;springStart=null
       if(!spring){springTime=null;velocity={}}
-      const retire=!next && target && !target.isConnected && targetRetires && releasePending && bounds && !reduced?.matches
+      const retire=!next && target && !target.isConnected && targetRetires && releasePending && bounds && !reduced()
       imageRetiring=false
       retiringBounds=retire?{left:bounds.left,top:bounds.top,width:bounds.width,height:bounds.height}:null
       target?.removeAttribute('data-prts-corner-target')
@@ -260,7 +261,7 @@ function mountBodyTargetFrame(document, window, operation) {
     goal.x=pixel(goal.x);goal.y=pixel(goal.y);goal.w=edgeRight-goal.x;goal.h=edgeBottom-goal.y
     const keys=['x','y','w','h','alpha','arm']
     let moving=false
-    if(spring && target && !pressed && !reduced?.matches){
+    if(spring && target && !pressed && !reduced()){
       // Exact critically damped solution: stable at variable frame rates, with
       // velocity retained across target changes. No physics substep loop.
       const dt=springTime===null?0:Math.max(0,(time-springTime)/1000)
@@ -285,7 +286,7 @@ function mountBodyTargetFrame(document, window, operation) {
         tween={from:{...state},to:{...goal},start:time,duration:remaining,pressed}
       }
       // Keep instantaneous velocity available if a card morph interrupts entry.
-      const progress=reduced?.matches || settled || !tween.duration || (!state.alpha && !goal.alpha)?1:Math.min(1,(time-tween.start)/tween.duration)
+      const progress=reduced() || settled || !tween.duration || (!state.alpha && !goal.alpha)?1:Math.min(1,(time-tween.start)/tween.duration)
       const ease=1-(1-progress)**3
       for(const key of keys){
         state[key]=tween.from[key]+(goal[key]-tween.from[key])*ease
@@ -343,7 +344,7 @@ function mountBodyTargetFrame(document, window, operation) {
   const release=()=>{
     // A tap can release before the first paint. Finish one contraction, then
     // expand; one flag keeps repeated taps interruptible without a timer queue.
-    if(pressed && !settled && !reduced?.matches){releasePending=true;settled=false;wake()}
+    if(pressed && !settled && !reduced()){releasePending=true;settled=false;wake()}
     else {pressed=false;releasePending=false;motionDuration=140;settled=false;wake()}
   }
   const up=event=>{release();if(event.pointerType==='touch')hovered=null;choose()}
@@ -362,7 +363,7 @@ function mountBodyTargetFrame(document, window, operation) {
     const previousModal=activeModal
     activeModal=modals.filter(node=>!node.hidden && node.getAttribute('aria-hidden')!=='true').at(-1) ?? null
     if(activeModal===previousModal)return
-    if(activeModal && target && !activeModal.contains(target) && target.querySelector('img') && activeModal.querySelector('img') && releasePending && bounds && !reduced?.matches){
+    if(activeModal && target && !activeModal.contains(target) && target.querySelector('img') && activeModal.querySelector('img') && releasePending && bounds && !reduced()){
       // The preview is opaque: show a bounded click acknowledgment above it,
       // then fade at the thumbnail position instead of retaining a hover target.
       imageRetiring=true;motionDuration=120;tween=null

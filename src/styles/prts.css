@@ -1112,14 +1112,12 @@ html[data-dsh-prts] :is([data-prts-workspace-actions], [data-prts-session-action
   color: var(--prts-yellow) !important;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
-    & :is([data-prts-workspace-actions], [data-prts-session-actions]) button {
-      animation: var(--prts-row-button-animation, prts-facility-button-dock 520ms both);
-    }
-    & [data-prts-workspace-actions] button[data-prts-workspace-menu] { animation-delay: 55ms; }
-    & [data-prts-workspace-actions] button[data-prts-workspace-create] { animation-delay: 125ms; }
+html[data-dsh-prts]:not([data-prts-motion="reduced"]) :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
+  & :is([data-prts-workspace-actions], [data-prts-session-actions]) button {
+    animation: var(--prts-row-button-animation, prts-facility-button-dock 520ms both);
   }
+  & [data-prts-workspace-actions] button[data-prts-workspace-menu] { animation-delay: 55ms; }
+  & [data-prts-workspace-actions] button[data-prts-workspace-create] { animation-delay: 125ms; }
 }
 
 @keyframes prts-facility-button-dock {
@@ -1811,8 +1809,11 @@ html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [d
   opacity: .45;
 }
 
+html[data-dsh-prts-settings][data-prts-motion="reduced"] :is(.prts-plugin-settings button[role='switch'], [data-prts-setting-switch]) > span {
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
-  html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [data-prts-setting-switch]) > span {
+  html[data-dsh-prts-settings]:not([data-dsh-prts]) .prts-plugin-settings button[role='switch'] > span {
     transition: none;
   }
 }
@@ -1930,10 +1931,10 @@ html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [d
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html[data-dsh-prts] [data-prts-session-row] > :is([data-prts-row-title], [data-prts-session-time], [data-prts-session-resting], [data-prts-session-pin]),
-  html[data-dsh-prts] [data-prts-shell] *,
-  html[data-dsh-prts] :is(
+html[data-dsh-prts][data-prts-motion="reduced"] {
+  & [data-prts-session-row] > :is([data-prts-row-title], [data-prts-session-time], [data-prts-session-resting], [data-prts-session-pin]),
+  & [data-prts-shell] *,
+  & :is(
     [data-prts-shell],
     [data-prts-particle-layer],
     [data-prts-ambient-layer],
@@ -1943,8 +1944,8 @@ html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [d
     [data-prts-conversation-control],
     [data-prts-to-bottom]
   ),
-  html[data-dsh-prts] [data-prts-shell] *::before,
-  html[data-dsh-prts] :is(
+  & [data-prts-shell] *::before,
+  & :is(
     [data-prts-shell],
     [data-prts-particle-layer],
     [data-prts-ambient-layer],
@@ -1954,8 +1955,8 @@ html[data-dsh-prts-settings] :is(.prts-plugin-settings button[role='switch'], [d
     [data-prts-conversation-control],
     [data-prts-to-bottom]
   )::before,
-  html[data-dsh-prts] [data-prts-shell] *::after,
-  html[data-dsh-prts] :is(
+  & [data-prts-shell] *::after,
+  & :is(
     [data-prts-shell],
     [data-prts-particle-layer],
     [data-prts-ambient-layer],

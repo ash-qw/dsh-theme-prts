@@ -425,7 +425,7 @@ test('owns one responsive startup layer with a reduced-motion completion state',
     'max-height: none',
     'min-height: 100dvh',
     '@keyframes prts-startup-scan',
-    '@media (prefers-reduced-motion: reduce)',
+    '[data-prts-motion="reduced"] [data-prts-startup] *',
   ])
   assert.equal(css.includes('[data-stage="timeout"]'), false)
   assert.match(css, /\[data-prts-startup\][^{]*\{[^}]*opacity:\s*1/s)

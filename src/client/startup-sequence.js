@@ -1,3 +1,5 @@
+import { themeMotionReduced } from './motion.js'
+
 export const PRTS_STARTUP_TIMINGS = Object.freeze({
   enter: 20,
   minimum: 1350,
@@ -278,8 +280,7 @@ export function createPrtsStartupSequence({
 
   function reducedMotionRequested(forceReduced) {
     if (typeof forceReduced === 'boolean') return forceReduced
-    return document?.documentElement?.dataset?.prtsMotion === 'reduced'
-      || window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
+    return themeMotionReduced(window)
   }
 
   function lockSiblings() {

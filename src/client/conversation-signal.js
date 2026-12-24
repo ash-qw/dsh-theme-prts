@@ -1,3 +1,4 @@
+import { isMotionReduced, MOTION_QUERY, themeMotionReduced } from './motion.js'
 import { signalEye, signalFilters } from './signal-eye.js'
 
 const MAIN = '[data-conversation-variant="main"][data-conversation-session]'
@@ -11,7 +12,7 @@ const EYE_CONTACT_MS = SIGNAL_DURATION_MS / 2
 const DROP_DURATION_MS = 1000
 const FULL_ACCESS = 'danger-full-access'
 const ACCESS_DELAY_MS = 1000
-const SUPPRESS_SIGNAL = '(max-width: 640px), (pointer: coarse) and (max-height: 640px), (prefers-reduced-motion: reduce), (forced-colors: active)'
+const SUPPRESS_SIGNAL = '(max-width: 640px), (pointer: coarse) and (max-height: 640px), (forced-colors: active)'
 
 // Horizontal and vertical offsets relative to the eye. The last two
 // layouts read from top to bottom down the left or right margin.
@@ -192,7 +193,7 @@ function trackInterferenceBounds(window, main, layer) {
 export function playPermissionSignal(target, main) {
   const document = target.ownerDocument
   const window = document.defaultView
-  if (document.hidden || window.matchMedia?.(SUPPRESS_SIGNAL)?.matches) return
+  if (document.hidden || themeMotionReduced(window) || window.matchMedia?.(SUPPRESS_SIGNAL)?.matches) return
   const scope = main ? 'conversation' : 'settings'
   const duration = main ? 1400 : 420
   const prefix = 'prts-access-' + scope
@@ -220,6 +221,7 @@ export function playPermissionSignal(target, main) {
 export function createConversationSignal({ document, window, getSessionStatus, getSessions, random = Math.random }) {
   const runs = new Map()
   let preferences, operation, main, sessionId, status, sessions, permission
+  const motionMedia = window.matchMedia?.(MOTION_QUERY)
   let observer, interferenceBounds, suppressed, stopStatus, stopList, stopPermission, retry, timer, layer
   let lastShown = 0
   let lastLine
@@ -248,7 +250,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
 
   function activeConversation() {
     return main?.isConnected && main.dataset.conversationSession === sessionId
-      && !document.hidden && !suppressed?.matches
+      && !document.hidden && !suppressed?.matches && !isMotionReduced(preferences.motion, motionMedia)
   }
 
   function canDisplay(state) {
@@ -432,6 +434,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     stopList?.()
     observer.disconnect()
     suppressed?.removeEventListener?.('change', reconcile)
+    motionMedia?.removeEventListener?.('change', reconcile)
     document.removeEventListener('visibilitychange', reconcile)
     operation = main = sessionId = status = sessions = permission = undefined
     stopPermission = stopStatus = stopList = undefined
@@ -447,6 +450,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     operation = root
     suppressed = window.matchMedia?.(SUPPRESS_SIGNAL)
     suppressed?.addEventListener?.('change', reconcile)
+    motionMedia?.addEventListener?.('change', reconcile)
     document.addEventListener('visibilitychange', reconcile)
     observer = new window.MutationObserver(bindConversation)
     bindConversation()

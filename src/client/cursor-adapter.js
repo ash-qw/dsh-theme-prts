@@ -1,3 +1,5 @@
+import { isMotionReduced, MOTION_QUERY } from './motion.js'
+
 const rippleHighlight = { peaks: [.82, .5, .28], rise: .08, fade: .62, tail: .22 }
 
 // Keep the native cursor and change its image only during a primary mouse gesture.
@@ -215,7 +217,7 @@ export function createCursorAdapter({ document, window, assets }) {
     target.style.setProperty('cursor', `url("${assets.resize[direction]}") 16 16, ${cursor}`, resizePriority)
     resizeApplied = target.style.cursor
   }
-  const reducedMedia = window?.matchMedia?.('(prefers-reduced-motion: reduce)')
+  const reducedMedia = window?.matchMedia?.(MOTION_QUERY)
   let handTarget
   let handCursor
   let originalCursor
@@ -283,7 +285,7 @@ export function createCursorAdapter({ document, window, assets }) {
     applyHandFrame()
   }
   function reduced() {
-    return root.dataset.prtsMotion === 'reduced' || reducedMedia?.matches
+    return isMotionReduced(root.dataset.prtsMotion, reducedMedia)
   }
   function play(frames, done) {
     clearTimer()
@@ -406,12 +408,12 @@ export function createCursorAdapter({ document, window, assets }) {
   }
   return {
     update(preferences) {
-      if (preferences.cursorAnimation === false || preferences.motion === 'reduced') clearRipples()
+      if (preferences.cursorAnimation === false || isMotionReduced(preferences.motion, reducedMedia)) clearRipples()
       if (animate && preferences.cursorAnimation === false) reset()
       animate = preferences.cursorAnimation !== false
       if (!root || !assets || !preferences.enabled || preferences.cursor !== 'prts') { dispose(); return }
       ensureFeedbackLayer()
-      interference.prepare(animate && preferences.motion !== 'reduced' && !reducedMedia?.matches)
+      interference.prepare(animate && !isMotionReduced(preferences.motion, reducedMedia))
       if (listening) return
       for (const [name, handler] of events) window.addEventListener(name, handler, true)
       document.addEventListener('visibilitychange', visibility)

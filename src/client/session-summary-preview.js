@@ -1,3 +1,4 @@
+import { themeMotionReduced } from './motion.js'
 import { createPreviewContentCache } from './preview-markdown.js'
 
 // Computer use presents a question through a dedicated, host-owned card.
@@ -1042,7 +1043,7 @@ export function scrollSummaryTitle(button, viewport, text, window) {
     stop()
     const distance = text.scrollWidth - viewport.clientWidth
     if (distance <= 8 || !text.animate) return
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const reduced = themeMotionReduced(window)
     animation = text.animate([
       { transform: 'translateX(0)' },
       { transform: `translateX(-${distance}px)` },

@@ -1,3 +1,5 @@
+import { themeMotionReduced } from './motion.js'
+
 // Decorate the host's recorded Turn triggers without replacing its controls or text.
 export function createMissionDispatchAdapter({ document, window, emblemImage, root }) {
   let operation
@@ -22,7 +24,7 @@ export function createMissionDispatchAdapter({ document, window, emblemImage, ro
     record.body = body
     record.expanded = expanded
     record.bodyHeight = body?.getBoundingClientRect().height || 0
-    if (!window?.Element?.prototype.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (!window?.Element?.prototype.animate || themeMotionReduced(window)) return
     let node, frames
     if (body && expanded) {
       node = body

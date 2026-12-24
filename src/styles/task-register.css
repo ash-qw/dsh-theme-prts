@@ -242,10 +242,8 @@ html[data-dsh-prts][data-prts-glass="off"] [data-testid="todo-panel"] {
   0%, 100% { opacity: .48; transform: rotate(45deg) scale(.78); }
   50% { opacity: 1; transform: rotate(45deg) scale(1.12); }
 }
-@media (prefers-reduced-motion: no-preference) {
-  html[data-dsh-prts]:not([data-prts-motion="reduced"]) [data-testid="todo-panel"] li[data-status="in_progress"] > [role="img"][aria-label]::before {
-    animation: prts-task-diamond-breathe 1800ms ease-in-out infinite;
-  }
+html[data-dsh-prts]:not([data-prts-motion="reduced"]) [data-testid="todo-panel"] li[data-status="in_progress"] > [role="img"][aria-label]::before {
+  animation: prts-task-diamond-breathe 1800ms ease-in-out infinite;
 }
 
 @container prts-task-register (max-width: 560px) {

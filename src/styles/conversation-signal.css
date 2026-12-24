@@ -42,10 +42,11 @@ html[data-dsh-prts] [data-prts-permission-signal] {
     backdrop-filter: var(--prts-burst-shift) var(--prts-burst-fringe);
     animation-name: prts-access-echo;
   }
-  @media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  @media (forced-colors: active) {
     display: none;
   }
 }
+html[data-prts-motion="reduced"] [data-prts-permission-signal] { display: none; }
 /* Limit the largest horizontal offset to about 7px. Stagger the peaks so
    the two samples never hit at full strength together. */
 @keyframes prts-access-bands {

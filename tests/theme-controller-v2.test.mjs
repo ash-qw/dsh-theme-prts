@@ -309,6 +309,38 @@ test('commits an interactive reveal above 15 percent through the host authority'
   assert.equal(root.hasAttribute('data-prts-scheme-transition'), false)
 })
 
+test('system motion updates only the enabled theme and never replaces explicit choices', () => {
+  const { window } = createDom()
+  const media = new window.EventTarget()
+  window.matchMedia = () => media
+  const change = matches => {
+    media.matches = matches
+    media.dispatchEvent(new window.Event('change'))
+  }
+  const controller = createThemeController({ document: window.document, window })
+  const root = window.document.documentElement
+  controller.apply(enabled)
+  change(true)
+  assert.equal(root.dataset.prtsMotion, 'reduced')
+  controller.apply({ ...enabled, motion: 'on' })
+  change(false)
+  change(true)
+  assert.equal(root.dataset.prtsMotion, 'on')
+  controller.apply({ ...enabled, motion: 'reduced' })
+  change(false)
+  assert.equal(root.dataset.prtsMotion, 'reduced')
+  controller.apply(enabled)
+  assert.equal(root.dataset.prtsMotion, 'system')
+  controller.apply({ enabled: false })
+  change(true)
+  assert.equal(root.dataset.prtsMotion, undefined)
+  controller.apply(enabled)
+  assert.equal(root.dataset.prtsMotion, 'reduced')
+  controller.dispose()
+  change(false)
+  assert.equal(root.dataset.prtsMotion, undefined)
+})
+
 test('keeps external sync and reduced-motion theme changes instantaneous', async () => {
   const dom = createDom({ reduced: true })
   let current = 'dark'

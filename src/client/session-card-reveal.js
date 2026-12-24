@@ -1,3 +1,5 @@
+import { themeMotionReduced } from './motion.js'
+
 // Reveal the temporarily selected card before mounting the destination conversation.
 // Keep the destination stable through unrelated reflow; retarget smoothly only when needed.
 export function createSessionCardReveal({window, root, sessionId, onDone, onStart}) {
@@ -66,8 +68,7 @@ export function createSessionCardReveal({window, root, sessionId, onDone, onStar
     }
     let settled = true
     const first = !started
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      || root.ownerDocument.documentElement.getAttribute('data-prts-motion') === 'reduced'
+    const reduced = themeMotionReduced(window)
     if (scroller) {
       // Read all geometry before writing scrollTop. Offset is independent of smooth-scroll progress.
       const card = row.getBoundingClientRect(), box = scroller.getBoundingClientRect()

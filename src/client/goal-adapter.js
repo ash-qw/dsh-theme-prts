@@ -1,3 +1,5 @@
+import { themeMotionReduced } from './motion.js'
+
 // GoalBar exposes the phase through its localized label. The live "disarmed"
 // state is not part of the persistent goal projection.
 const phases = [
@@ -13,8 +15,8 @@ export function createGoalAdapter({ document, window, root, translateGoal }) {
   let scope, observer
 
   function canAnimate() {
-    return document.documentElement.dataset.prtsMotion !== 'reduced'
-      && !window.matchMedia?.('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
+    return !themeMotionReduced(window)
+      && !window.matchMedia?.('(forced-colors: active)').matches
   }
 
   // The native dock is already gone. Animate only the card at its old position,

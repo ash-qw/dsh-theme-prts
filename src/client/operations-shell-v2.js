@@ -81,8 +81,7 @@ export function createOperationsShell({
   const schemePressDelays = new Set()
 
   function reducedMotion() {
-    if (root.dataset.prtsMotion === 'reduced') return true
-    try { return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true } catch { return false }
+    return root.dataset.prtsMotion === 'reduced'
   }
 
   function phoneRailGesture(pointerType) {

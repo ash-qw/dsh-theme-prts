@@ -750,10 +750,10 @@ test('uses a centered static emblem on phones and when reduced motion is request
     { key: 'rhodes-island', label: '罗德岛', source: 'data:image/png;base64,AA==' },
     { key: 'lungmen', label: '龙门', source: 'data:image/png;base64,AA==' },
   ]
-  for (const [width, reduced] of [[390, false], [1440, true]]) {
+  for (const [width, reduced, motion] of [[390, false, 'system'], [390, true, 'on'], [1440, true, 'system']]) {
     const { dom, scroller } = fixture(width, reduced)
     const adapter = createParticleFieldAdapter({ document: dom.window.document, window: dom.window, emblems, emblemMasks: masksFor(emblems) })
-    adapter.update({ enabled: true, texture: 'restrained', motion: reduced ? 'system' : 'full', particleTraversalSpeed: 1 })
+    adapter.update({ enabled: true, texture: 'restrained', motion, particleTraversalSpeed: 1 })
     const initial = adapter.inspect()
     scroller.scrollTop = 900
     scroller.dispatchEvent(new dom.window.Event('scroll'))
@@ -768,6 +768,21 @@ test('uses a centered static emblem on phones and when reduced motion is request
     assert.equal(state.transition, null)
     adapter.dispose()
   }
+})
+
+test('desktop motion can override reduced motion and settle an active transition on return to system', () => {
+  const { dom, scroller, step } = fixture(1440, true)
+  const adapter = createParticleFieldAdapter({ document: dom.window.document, window: dom.window, emblemMasks: masksFor(), emblem: '<svg />' })
+  const prefs = { enabled: true, texture: 'full', motion: 'on', particleTraversalSpeed: 1 }
+  adapter.update(prefs)
+  scroller.scrollTop = 900
+  scroller.dispatchEvent(new dom.window.Event('scroll'))
+  assert.ok(adapter.inspect().transition)
+  adapter.update({ ...prefs, motion: 'system' })
+  step()
+  assert.equal(adapter.inspect().transition, null)
+  assert.equal(adapter.inspect().segment, 1)
+  adapter.dispose()
 })
 
 test('reuses the static particle canvas when a phone conversation scroller is replaced', async () => {

@@ -1,7 +1,9 @@
+import { themeMotionReduced } from './motion.js'
+
 // Cards own touch gestures: immediate swipes scroll, while a hold locks into sorting.
 export function mountEmblemReorder({ list, window, status, canStart, onStart, onCommit }) {
   let gesture = null, holdTimer, frame, previousTime = 0, suppressClick = false
-  const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const reduced = () => themeMotionReduced(window)
   const animations = new Map()
   const stopAnimations = () => { for (const animation of animations.values()) animation.cancel(); animations.clear() }
   const rearrange = mutate => {

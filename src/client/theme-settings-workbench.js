@@ -1,3 +1,4 @@
+import { isMotionReduced, MOTION_QUERY } from './motion.js'
 import { colorEditorMarkup, renderColorEditor } from './color-editor.js'
 import { sessionStatusSignalMarkup } from './session-status-markers.js'
 import { playPermissionSignal } from './conversation-signal.js'
@@ -28,7 +29,7 @@ const CURSOR_DESCRIPTIONS = {
 const COMMON_CONTROLS = [
   ['cursor', '光标模式', [['system', '系统光标'], ['prts', 'PRTS 原生光标']]],
   ['railDefaultHidden', '默认隐藏导航栏', [['false', '关闭'], ['true', '开启']]],
-  ['motion', '动态效果', []],
+  ['motion', '动态效果', [['system', '跟随系统'], ['on', '开启'], ['reduced', '关闭']]],
   ['sessionGlow', '动效辉光', [['false', '关闭'], ['true', '开启']]],
   ['sessionFlowPalette', '流线色调', [['triad', '三色'], ['rhodes', '青蓝'], ['amber', '金黄'], ['alert', '赤红'], ['custom', '自定义']]],
 ]
@@ -68,7 +69,7 @@ function settingButtons(key, label, options) {
       : key === 'permissionSignal'
       ? '<small data-prts-setting-note>确认切换至完全权限约 1 秒后，正文局部会短暂错位。此项独立生效，开启时本页也会播放一次。</small>'
       : key === 'motion'
-      ? '<small data-prts-setting-note>关闭后减少装饰动效，保留运行状态等必要反馈</small><small data-prts-setting-note data-prts-effective-motion hidden>系统当前要求减少动态</small>'
+      ? '<small data-prts-setting-note>开启后，主题动效不再跟随系统。关闭后保留必要的状态反馈。</small>'
       : key === 'railDefaultHidden'
         ? '<small data-prts-setting-note>在任意窗口宽度下默认收起 P.R.T.S. 导航，可从左侧按钮临时展开</small>'
       : key === 'conversationStyle'
@@ -82,7 +83,7 @@ function settingButtons(key, label, options) {
       : key === 'sessionFlowPalette'
         ? '<small data-prts-setting-note>同时适配日间与夜间模式</small>'
       : ''
-  if (['heroContrast', 'composerGlass', 'bakerLoading', 'motion', 'permissionSignal', 'railDefaultHidden', 'sessionGlow', 'bakerGroupAvatars', 'conversationEmblem', 'sessionPreview', 'aiToolsEnabled', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning'].includes(key)) return `<div data-prts-setting-row="${key}">
+  if (['heroContrast', 'composerGlass', 'bakerLoading', 'permissionSignal', 'railDefaultHidden', 'sessionGlow', 'bakerGroupAvatars', 'conversationEmblem', 'sessionPreview', 'aiToolsEnabled', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning'].includes(key)) return `<div data-prts-setting-row="${key}">
     <span><strong>${label}</strong>${note}</span>
     <button type="button" role="switch" aria-label="${label}" aria-checked="false" data-prts-setting-switch="${key}" ${key === 'cursor' ? 'data-prts-cursor-switch' : ''}><span aria-hidden="true"></span></button>
   </div>`
@@ -151,7 +152,7 @@ export function themeSettingsMarkup() {
     <dialog id="prts-theme-settings" data-prts-theme-settings data-window-drag-exclude aria-label="P.R.T.S. 主题设置" aria-hidden="true">
       <div data-prts-settings-frame>
         <header data-prts-theme-settings-header>
-          <span><small>P.R.T.S. / 设置</small><strong>主题设置</strong></span>
+          <span><small>P.R.T.S. / 设置</small><span data-prts-settings-title><strong>主题设置</strong><span data-prts-effective-motion role="status" hidden></span></span></span>
           <div data-prts-settings-summary aria-live="polite">
             <span data-prts-persistence-status hidden></span>
           </div>
@@ -401,7 +402,7 @@ export function createThemeSettingsOverlay({
   const avatarEditor = mountAvatarSettings({panel,window,store:avatarStore})
   const customEditor = mountCustomEmblemEditor({ panel, window, store: customEmblemStore })
   const transparencyMedia = window?.matchMedia?.('(prefers-reduced-transparency: reduce)')
-  const motionMedia = window?.matchMedia?.('(prefers-reduced-motion: reduce)')
+  const motionMedia = window?.matchMedia?.(MOTION_QUERY)
   const nativeModal = typeof panel?.showModal === 'function' && typeof panel?.close === 'function'
   let isOpen = false
   let previousFocus
@@ -444,7 +445,7 @@ export function createThemeSettingsOverlay({
   }
 
   function reducedMotion() {
-    return document?.documentElement?.dataset?.prtsMotion === 'reduced' || motionMedia?.matches
+    return isMotionReduced(currentPreferences?.motion, motionMedia)
   }
 
   function showPanel() {
@@ -739,7 +740,6 @@ export function createThemeSettingsOverlay({
     for (const toggle of panel.querySelectorAll('[data-prts-setting-switch]')) {
       const key = toggle.dataset.prtsSettingSwitch
       const enabled = key === 'cursor' ? currentPreferences.cursor === 'prts'
-        : key === 'motion' ? currentPreferences.motion !== 'reduced'
         : key === 'railDefaultHidden' ? currentPreferences[key] === true : currentPreferences[key] !== false
       toggle.setAttribute('aria-checked', String(enabled))
       toggle.classList.toggle('is-active', enabled)
@@ -807,10 +807,7 @@ export function createThemeSettingsOverlay({
     }
     renderSpineColors(panel, currentPreferences, spineEditMode)
     cardHeightEditor.update(currentPreferences)
-    const motionStatus = panel.querySelector('[data-prts-effective-motion]')
-    if (motionStatus) motionStatus.hidden = !(currentPreferences.motion === 'system' && motionMedia?.matches)
-    const transparency = panel.querySelector('[data-prts-transparency-status]')
-    if (transparency) transparency.hidden = !(currentPreferences.glass !== 'off' && transparencyMedia?.matches)
+    renderMediaState()
     renderParticleError()
     if (!particleTraversalSpeedDirty) particleTraversalSpeedDraft = normalizeParticleTraversalSpeed(currentPreferences.particleTraversalSpeed)
     if (!sessionFlowSpeedDirty) sessionFlowSpeedDraft = normalizeSessionFlowSpeed(currentPreferences.sessionFlowSpeed)
@@ -914,7 +911,7 @@ export function createThemeSettingsOverlay({
         stopPermissionSignal?.()
         if (!enabled && !reducedMotion()) stopPermissionSignal = playPermissionSignal(target.closest('[data-prts-settings-section]'))
       }
-      onPreferenceChange(key, key === 'cursor' ? (enabled ? 'system' : 'prts') : key === 'motion' ? (enabled ? 'reduced' : 'system') : !enabled)
+      onPreferenceChange(key, key === 'cursor' ? (enabled ? 'system' : 'prts') : !enabled)
       return
     }
     if (target.hasAttribute('data-prts-setting-key')) {
@@ -1031,7 +1028,17 @@ export function createThemeSettingsOverlay({
   }
   const toggle = () => setOpen(!isOpen)
   const closeFromBackdrop = () => setOpen(false)
-  const renderMediaState = () => { if (isOpen) renderState() }
+  function renderMediaState() {
+    if (!isOpen || !currentPreferences) return
+    if (reducedMotion()) stopPermissionSignal?.()
+    const motionStatus = panel.querySelector('[data-prts-effective-motion]')
+    const message = !motionMedia?.matches || currentPreferences.motion === 'reduced' ? ''
+      : currentPreferences.motion === 'on' ? '已独立开启动效' : '系统已减少动态效果'
+    motionStatus.hidden = !message
+    setText(motionStatus, message)
+    const transparency = panel.querySelector('[data-prts-transparency-status]')
+    if (transparency) transparency.hidden = !(currentPreferences.glass !== 'off' && transparencyMedia?.matches)
+  }
   const commitFromControl = event => {
     const target = event.target
     if (target?.matches?.('[data-prts-signal-select]')) {
@@ -1093,7 +1100,7 @@ export function createThemeSettingsOverlay({
       currentStatus = status
       currentPersistence = persistenceState ?? { phase: 'idle', revision: 0 }
       if (!isOpen) return
-      if (!preferences.permissionSignal || preferences.motion === 'reduced') stopPermissionSignal?.()
+      if (!preferences.permissionSignal) stopPermissionSignal?.()
       if (controlsChanged) renderPreferences()
       else {
         if (particleChanged) renderParticleError()

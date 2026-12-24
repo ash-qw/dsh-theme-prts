@@ -21,6 +21,12 @@ test('normalizes unsupported values into the disabled version-twelve defaults', 
   assert.equal(Object.hasOwn(api.DEFAULT_PREFERENCES, 'glassHighlight'), false)
 })
 
+test('motion defaults and legacy full follow the system until explicitly overridden', () => {
+  assert.equal(api.DEFAULT_PREFERENCES.motion, 'system')
+  for (const motion of ['system', 'on', 'reduced']) assert.equal(api.normalizePreferences({ motion }).motion, motion)
+  for (const motion of ['full', 'invalid']) assert.equal(api.normalizePreferences({ motion }).motion, 'system')
+})
+
 test('uses one four-state glass preference while migrating version-one controls', () => {
   assert.equal(api.DEFAULT_PREFERENCES.glass, 'standard')
   assert.equal(api.normalizePreferences({ version: 2, glass: 'off' }).glass, 'off')

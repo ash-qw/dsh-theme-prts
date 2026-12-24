@@ -120,7 +120,6 @@ export function createSessionLifelineAnimator({ document, window }) {
     ?? (callback => window?.setTimeout?.(() => callback(Date.now()), 1000 / 60))
   const cancelFrame = window?.cancelAnimationFrame?.bind(window)
     ?? window?.clearTimeout?.bind(window)
-  const reducedMotion = window?.matchMedia?.('(prefers-reduced-motion: reduce)')
   const touchPointer = window?.matchMedia?.('(hover: none), (pointer: coarse)')
   const MotionObserver = window?.MutationObserver
 
@@ -159,8 +158,7 @@ export function createSessionLifelineAnimator({ document, window }) {
       && (row.hasAttribute('data-prts-selection-target') ? row.getAttribute('data-prts-selection-target') === 'true' : row.getAttribute('aria-selected') === 'true')
       && document?.visibilityState !== 'hidden'
       && document?.documentElement?.dataset?.prtsSessionFlow !== 'off'
-      && document?.documentElement?.dataset?.prtsMotion !== 'reduced'
-      && !reducedMotion?.matches
+      && !motionReduced()
     )
   }
 
@@ -207,7 +205,7 @@ export function createSessionLifelineAnimator({ document, window }) {
   }
 
   function motionReduced() {
-    return document?.documentElement?.dataset?.prtsMotion === 'reduced' || reducedMotion?.matches
+    return document?.documentElement?.dataset?.prtsMotion === 'reduced'
   }
 
   function syncMotion() {
@@ -260,7 +258,6 @@ export function createSessionLifelineAnimator({ document, window }) {
 
   function attachObservers() {
     document?.addEventListener?.('visibilitychange', syncMotion)
-    reducedMotion?.addEventListener?.('change', syncMotion)
     touchPointer?.addEventListener?.('change', syncMotion)
     if (!visibilityObserver && typeof window?.IntersectionObserver === 'function') {
       visibilityObserver = new window.IntersectionObserver(entries => {
@@ -324,7 +321,6 @@ export function createSessionLifelineAnimator({ document, window }) {
       motionObserver?.disconnect()
       motionObserver = undefined
       document?.removeEventListener?.('visibilitychange', syncMotion)
-      reducedMotion?.removeEventListener?.('change', syncMotion)
       touchPointer?.removeEventListener?.('change', syncMotion)
     },
   }

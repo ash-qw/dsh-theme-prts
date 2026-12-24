@@ -439,7 +439,7 @@
     -webkit-backdrop-filter: none;
   }
 }
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+@media (forced-colors: none) {
   html[data-dsh-prts]:not([data-prts-motion="reduced"]) :is(.timeline-dock, .timeline-overall)
     .timeline-progress[data-status="active"] > :is([data-part="done"], span:only-child)::after {
     animation: prts-route-breathe 2.4s ease-in-out infinite;

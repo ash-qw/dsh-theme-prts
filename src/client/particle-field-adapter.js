@@ -1,3 +1,5 @@
+import { isMotionReduced, MOTION_QUERY } from './motion.js'
+
 const PHONE_BREAKPOINT = 640
 const TABLET_BREAKPOINT = 1024
 const HERO_SELECTOR = '[data-slot="conversation.hero.brand.mark"], [data-phase="hero"] [data-slot*="hero.brand.mark"]'
@@ -422,7 +424,7 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     error: missingEmblems.length || !emblemSequence.length ? '徽记资源异常' : null,
   }
 
-  const motionReduced = () => preferences.motion === 'reduced' || Boolean(mediaQuery?.matches)
+  const motionReduced = () => isMotionReduced(preferences.motion, mediaQuery)
   const phoneStatic = () => window.innerWidth <= PHONE_BREAKPOINT
   const effectiveHeroDensity = density => {
     const requested = DENSITY_ORDER.indexOf(density)
@@ -1325,7 +1327,7 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     if (transition && !paintOnly) {
       transitionStartedAt ??= timestamp
       transition.progress = clamp((timestamp - transitionStartedAt) / TRANSITION_MS, 0, 1)
-      if (transition.progress >= 1) completeTransition()
+      if (transition.progress >= 1 || motionReduced()) completeTransition()
     }
 
     if (!paintOnly) advanceDensity(timestamp)
@@ -1874,16 +1876,15 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     syncHeroState()
   }
 
-  function onViewportChange() {
-    transition = undefined
-    transitionStartedAt = undefined
-    side = sideForSegment(segment)
+  function onMotionChange() {
+    if (preferences.motion === 'on' || preferences.motion === 'reduced') return
+    if (transition && motionReduced()) completeTransition()
     if (particles.length) snapParticlesToCurrentLayout()
     scheduleFrame()
   }
 
-  mediaQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-  mediaListener = onViewportChange
+  mediaQuery = window.matchMedia?.(MOTION_QUERY)
+  mediaListener = onMotionChange
   mediaQuery?.addEventListener?.('change', mediaListener)
   if (!mediaQuery?.addEventListener) mediaQuery?.addListener?.(mediaListener)
   document.addEventListener?.('visibilitychange', onVisibilityChange)

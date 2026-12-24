@@ -176,7 +176,7 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+@media (forced-colors: none) {
   html[data-dsh-prts]:not([data-prts-motion="reduced"]) {
     & [data-goal-bar][data-prts-goal-phase] {
       /* DSH can paint its translucent ::before before the phase is known.

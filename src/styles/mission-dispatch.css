@@ -241,9 +241,7 @@ html[data-dsh-prts] [data-turn-trigger] { container-type: inline-size; }
     & > div > div { padding: 12px 14px 16px 26px; background-position: 14px 12px; background-size: 3px calc(100% - 28px); }
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  html[data-dsh-prts] [data-turn-trigger][data-prts-mission] [data-prts-mission-part="chevron"] { transition: none; }
-}
+html[data-dsh-prts][data-prts-motion="reduced"] [data-turn-trigger][data-prts-mission] [data-prts-mission-part="chevron"] { transition: none; }
 @media (forced-colors: active) {
   html[data-dsh-prts] [data-turn-trigger][data-prts-mission] {
     border: 1px solid CanvasText;

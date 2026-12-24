@@ -1,3 +1,5 @@
+import { themeMotionReduced } from './motion.js'
+
 export const ASSISTANT_SURFACE_ATTRIBUTE = 'data-prts-ai-surface'
 export const ASSISTANT_STATE_ATTRIBUTE = 'data-prts-ai-surface-state'
 export const ASSISTANT_AVATAR_PROPERTY = '--prts-assistant-avatar-image'
@@ -143,8 +145,7 @@ export function createAssistantGlassAdapter({ document, window, avatarImage = ''
   function revealResponse(step, surface) {
     cancelReveal(step)
     if (!loadingTransitions || !surface?.animate || !surface.isConnected
-      || document.documentElement.getAttribute('data-prts-motion') === 'reduced'
-      || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      || themeMotionReduced(window)
       || step.closest('[hidden], [data-turn-process-hidden="true"]')) return
     const bounds = surface.getBoundingClientRect()
     if (!bounds.width || !bounds.height) return

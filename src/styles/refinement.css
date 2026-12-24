@@ -384,10 +384,8 @@ html[data-dsh-prts] [data-prts-composer-fallback] :is(textarea, [data-composer-i
   outline: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html[data-dsh-prts] [data-prts-composer-signal]::before {
-    transition: none;
-  }
+html[data-dsh-prts][data-prts-motion="reduced"] [data-prts-composer-signal]::before {
+  transition: none;
 }
 
 
