@@ -24,7 +24,7 @@ async function readBytes(path) {
 }
 
 test('allows later 0.3.0 RC builds while keeping earlier prereleases and stable releases out', () => {
-  for (const version of [...dshFixtureVersions, '0.3.0-rc.5']) {
+  for (const version of dshFixtureVersions) {
     assert.equal(matchesDshRange(version), true, version)
   }
   for (const version of ['0.2.2-rc.5', '0.3.0-alpha.4', '0.3.0-beta.1', '0.3.0-rc.0',

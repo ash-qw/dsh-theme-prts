@@ -491,9 +491,31 @@ test('rc.4 shell previews reflect terminal exit failures even when the tool itse
   assert.equal(shellPreview({ isError: true, call: null, content: [] }).status, '失败')
 })
 
+test('rc.5 recognizes one-shot PowerShell failures without a description', () => {
+  const pwsh = { name: 'pwsh', cwd: 'C:\\project', args: { command: 'Get-Item missing' } }
+  assert.deepEqual(shellPreview(pwsh), { key: 'build', name: 'pwsh', status: '失败', summary: 'Get-Item missing' })
+  assert.equal(shellPreview({ ...pwsh, output: 'log\n[exit code: null]' }).status, '失败')
+  assert.equal(shellPreview({ ...pwsh, cwd: '/workspace', output: 'log\n[killed by signal: SIGTERM]' }).status, '失败')
+})
+
+test('rc.5 reports a foreground command moved to a background job without inferring an exit', () => {
+  const marker = '[still running after 30000ms; moved to background job job-7]'
+  for (const name of ['bash', 'pwsh']) {
+    assert.equal(shellPreview({ name, output: marker }).status, '已转后台')
+    assert.equal(shellPreview({ name, cwd: null, args: { description: '构建' }, output: 'log\n[exit code: 2]\n' + marker }).status, '已转后台')
+    assert.equal(shellPreview({ name, output: marker, isError: true }).status, '失败')
+    for (const fields of [
+      { cwd: null }, { args: { run_in_background: true } }, { output: 'log ' + marker },
+      { output: marker + '\nmore' }, { output: marker + '\n\n(Full formatted result stored at: /file)' },
+    ]) assert.equal(shellPreview({ name, output: marker, ...fields }).status, '已完成')
+  }
+  assert.equal(shellPreview({ name: 'read', output: marker }).status, '已完成')
+})
+
 test('shell preview ignores ambiguous results, background launches and ordinary output', () => {
   for (const fields of [
-    { cwd: null }, { cwd: 'relative' }, { name: 'pwsh' }, { name: 'read' }, { call: null },
+    { cwd: null }, { cwd: 'relative' }, { name: 'pwsh', cwd: null }, { name: 'pwsh', cwd: 'relative' },
+    { name: 'read' }, { call: null },
     { args: { run_in_background: true } }, { args: { run_in_background: 'false' } },
     { args: { description: ' ' } }, { args: { timeoutMs: 0 } }, { args: { workdir: 42 } },
     { args: { command: '' } }, { content: [{ type: 'image' }] },
