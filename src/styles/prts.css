@@ -151,8 +151,8 @@ html[data-dsh-prts] :is(
   box-sizing: border-box;
 }
 
-/* Shared palette and visibility for the conversation and sidebar. */
-html[data-dsh-prts] [hidden] { display: none !important; }
+/* DSH measures nested rows inside searchable folds before animating them. */
+html[data-dsh-prts] [hidden]:not([hidden="until-found" i]) { display: none !important; }
 html[data-dsh-prts] { --prts-corner-color: var(--prts-corner-color-dark, #f0c800); }
 html[data-dsh-prts][data-prts-scheme="light"] { --prts-corner-color: var(--prts-corner-color-light, #f0c800); }
 html[data-dsh-prts] { --prts-workspace-spine-color: var(--prts-workspace-spine-color-dark, #33ccff); --prts-session-spine-color: var(--prts-session-spine-color-dark, #5e6a70); --prts-current-session-spine-color: var(--prts-current-session-spine-color-dark, #ffcc00); }
@@ -215,10 +215,6 @@ html[data-dsh-prts] :is([data-prts-shell], [data-prts-theme-settings], [data-prt
 
 html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])[data-dsh-automatic-focus]:focus-visible {
   outline: none !important;
-}
-
-html[data-dsh-prts] [hidden] {
-  display: none !important;
 }
 
 /* RC.7 COMPATIBILITY FALLBACKS */

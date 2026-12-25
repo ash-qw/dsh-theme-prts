@@ -302,3 +302,79 @@ test('width handles, font changes and code wrapping invalidate measured boxes', 
   await expect.poll(cached).toEqual([])
   expect(errors).toEqual([])
 })
+
+for (const style of ['native', 'deck-chat']) {
+  test(`folding keeps measured replies until DSH commits hidden (${style})`, async ({ page }) => {
+    const initial = await mount(page, style, { streaming: false })
+    const read = () => page.evaluate(() => window.readLayout())
+    const measured = { ...initial, cached: ['old:1'] }
+    await expect.poll(read).toEqual(measured)
+    const row = page.locator('[data-chat-flow-key="old:1"]')
+    const during = await row.evaluate(element => {
+      // React marks the row before the host measures it in its layout effect.
+      element.dataset.turnProcessHidden = 'true'
+      const firstRead = window.readLayout()
+      element.dataset.chatMotion = 'collapse'
+      return [firstRead, window.readLayout()]
+    })
+    expect(during).toEqual([measured, measured])
+    await row.evaluate(element => {
+      delete element.dataset.chatMotion
+      element.setAttribute('hidden', 'until-found')
+    })
+    expect((await read()).cached).toEqual([])
+    expect(await row.evaluate(element => element.offsetHeight)).toBe(0)
+    await row.evaluate(element => {
+      delete element.dataset.turnProcessHidden
+      element.removeAttribute('hidden')
+    })
+    expect(await read()).toEqual(measured)
+  })
+
+  test(`a newly settled work step can fold without revisiting the conversation (${style})`, async ({ page }) => {
+    const initial = await mount(page, style, { running: true })
+    await page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const step = document.querySelector('[data-chat-turn="3"]')
+      step.dataset.turnProcessMember = 'true'
+      step.removeAttribute('data-streaming')
+      window.appendEvent('assistant/message', 3)
+      window.appendEvent('turn/end', 3)
+    })
+    const cached = ['14:assistant-step1:1', '14:assistant-step2:1', '14:assistant-step2:2', '14:assistant-step3:1']
+    await expect.poll(() => page.evaluate(() => window.readLayout())).toEqual({ ...initial, cached })
+    const during = await page.evaluate(() => {
+      window.appendEvent('turn/start', 4)
+      document.querySelector('[data-chat-turn="3"]').dataset.turnProcessHidden = 'true'
+      return window.readLayout()
+    })
+    expect(during).toEqual({ ...initial, cached })
+    // A late update invalidates this step. A refresh during the animation
+    // must not put its partially collapsed box back into the cache.
+    await page.evaluate(() => window.appendEvent('turn/end', 3))
+    const remaining = { ...initial, cached: cached.slice(0, -1) }
+    expect(await page.evaluate(() => window.readLayout())).toEqual(remaining)
+    expect(await revisit(page)).toEqual(remaining)
+  })
+
+  test(`searchable work steps keep their native layout during folding (${style})`, async ({ page }) => {
+    await mount(page, style)
+    const measured = await page.locator('[data-chat-flow]').first().evaluate(flow => {
+      const group = document.createElement('div')
+      group.setAttribute('data-step-process', '')
+      group.innerHTML = `
+        <div hidden>Ordinary hidden header</div>
+        <div data-step-process-body hidden="until-found">
+          <div id="folded-step" data-chat-flow-key="work" style="height:24px">Searchable work step</div>
+        </div>`
+      flow.append(group)
+      const [header, body] = group.children
+      // DSH measures the inner row before it decides whether to hide it immediately.
+      return { header: getComputedStyle(header).display, body: body.offsetHeight, row: body.firstElementChild.offsetHeight }
+    })
+    expect(measured).toEqual({ header: 'none', body: 0, row: 24 })
+    await page.evaluate(() => { location.hash = 'folded-step' })
+    await expect(page.locator('[data-step-process-body]:has(#folded-step)')).not.toHaveAttribute('hidden')
+    await expect(page.locator('#folded-step')).toBeVisible()
+  })
+}

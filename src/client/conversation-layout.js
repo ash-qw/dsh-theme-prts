@@ -3,7 +3,9 @@
 // The browser still lays out visible and searched text.
 const MAIN = '[data-conversation-variant="main"][data-conversation-session]'
 const FLOW = MAIN + ' [data-conversation-scroll] [data-chat-flow]'
-const ROW = '[data-chat-flow-kind="assistant-step"][data-chat-group-part="response"]:not([hidden], [data-turn-process-hidden])'
+// DSH marks a closing row before reading its height. Keep its measured text
+// skippable through those reads, until DSH commits the actual hidden attribute.
+const ROW = '[data-chat-flow-kind="assistant-step"][data-chat-group-part="response"]:not([hidden])'
 const TEXT = '[data-text-interaction-source]:only-child'
 const UNSTABLE = 'img, video, audio, iframe, canvas, details, [data-code-wrap="false"], [aria-expanded]'
 const MAX_SESSIONS = 5
@@ -211,16 +213,20 @@ export function createConversationLayout({ document, window, getSessions }) {
     const top = flow.closest('[data-conversation-scroll]').getBoundingClientRect().top
     const scope = `[data-prts-region="operation"] [data-conversation-variant="main"][data-conversation-session="${window.CSS.escape(id)}"] [data-chat-flow]`
     const rules = new Map()
+    let hasFoldableReply = false
     const start = Math.max(0, rows.length - MAX_CANDIDATES)
     for (let i = rows.length - 1; i >= start && rules.size < MAX_REPLIES; i--) {
       const row = rows[i]
       const key = row.dataset.chatFlowKey
-      if (!key || row.closest('[hidden], [data-turn-process-hidden], [data-chat-group-key]')) continue
+      if (!key || row.closest('[hidden], [data-chat-group-key]')) continue
       const measured = previous?.rules.get(key)
       if (measured) {
         rules.set(key, measured)
+        if (row.hasAttribute('data-turn-process-member')) hasFoldableReply = true
         continue
       }
+      // Never take a new measurement from a box that is already closing.
+      if (row.closest('[data-turn-process-hidden]')) continue
       const bounds = row.getBoundingClientRect()
       if (bounds.bottom > top || bounds.height < MIN_HEIGHT) continue
       const sources = row.querySelectorAll('[data-text-interaction-source]')
@@ -235,6 +241,7 @@ export function createConversationLayout({ document, window, getSessions }) {
       const width = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
         - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)
       if (!(height > 0 && width > 0)) continue
+      if (row.hasAttribute('data-turn-process-member')) hasFoldableReply = true
       const turn = row.dataset.chatTurn ? Number(row.dataset.chatTurn) : NaN
       // DSH's assistant-step context key encodes turn:step. Unknown keys
       // fall back to invalidating the entire turn, or the row on any update.
@@ -257,7 +264,10 @@ export function createConversationLayout({ document, window, getSessions }) {
     entry.last = latestReply(entry.sizes)
     recent.delete(id)
     recent.set(id, entry)
-    if (useNow || (previous && entry.applied === previous)) applyWidth(entry)
+    // A conversation opened during streaming can finish and fold on the next
+    // input without a revisit. Apply its settled sizes before that input.
+    if (useNow || (previous && entry.applied === previous)
+      || (hasFoldableReply && !flow.querySelector('[data-streaming]'))) applyWidth(entry)
     if (recent.size > MAX_SESSIONS) drop(recent.keys().next().value)
     return true
   }
