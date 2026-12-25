@@ -4,6 +4,10 @@
 
 本文件仅记录素材来源和许可边界，不构成、也不暗示本项目已获准收录、发布或再分发下列任何第三方素材。
 
+## 信号干扰
+
+`src/client/signal-glitch.js` 参考了 `pixi-filters` 6.1.5（MIT）中 [PixiJS GlitchFilter](https://pixijs.io/filters/docs/GlitchFilter.html) 的位移纹理和 RGB 分通道采样方法，使用 SVG 独立实现。包内未引入 PixiJS 运行时或着色器源码。
+
 ## 菜单装饰字
 
 - 文件：`src/assets/menu-lettering/rail.svg`、`header.svg` 和 `captions.svg`，依次使用 Google Fonts 仓库中 Saira Stencil One Regular、字体作者 `JulietaUla/Montserrat` 仓库中 Montserrat SemiBold 和 `theleagueof/orbitron` 仓库中 Orbitron Bold 的固定文案矢量轮廓。票头使用 Montserrat 近似官网的宽体几何风格，不复制官网字库。
@@ -24,7 +28,8 @@
 
 以下随包提供的素材明确不属于 MIT 许可证的授权范围：
 
-- `src/client/conversation-signal.js` 中的八句台词节选自《明日方舟》中文剧情，文本核对自 PRTS 玩家 Wiki 的 [M8-8](https://prts.wiki/w/M8-8_苏醒，浮出梦乡/END) · [15-16](https://prts.wiki/w/15-16_永恒与此刻的误差/NBT) · [15-17](https://prts.wiki/w/15-17_“她”/BEG) · [15-20](https://prts.wiki/w/15-20_得以重回/END) · [15-21](https://prts.wiki/w/15-21_大地与一隅的归宿/NBT)。
+- `src/client/signal-lines.js` 中的八句台词节选自《明日方舟》中文剧情，文本核对自 PRTS 玩家 Wiki 的 [M8-8](https://prts.wiki/w/M8-8_苏醒，浮出梦乡/END) · [15-16](https://prts.wiki/w/15-16_永恒与此刻的误差/NBT) · [15-17](https://prts.wiki/w/15-17_“她”/BEG) · [15-20](https://prts.wiki/w/15-20_得以重回/END) · [15-21](https://prts.wiki/w/15-21_大地与一隅的归宿/NBT)。
+- `src/client/signal-eye.js` 中串线时出现的阿米娅单眼动画，参考项目维护者提供的《明日方舟》阿米娅动态立绘录屏绘制。安装包不包含原始视频或截帧。
 - `src/assets/signals/*.webp` — 会话彩蛋使用的普瑞赛斯立绘和四张剧情画面，由项目维护者提供。立绘裁去透明留白后与三张剧情图转存为 WebP。另一张剧情图（60_i25）用作 `src/client/signal-eye.js` 单眼动画的绘制参考。对应资料页为 [portrait](https://arknights.wiki.gg/wiki/File:Priestess.png) · [window](https://arknights.wiki.gg/wiki/File:50_i16.png) · [gaze](https://arknights.wiki.gg/wiki/File:60_i25.png) · [hands](https://arknights.wiki.gg/wiki/File:Avg_8_9.png) · [deck](https://arknights.wiki.gg/wiki/File:Avg_ac8mi_Pre.png)。
 - `src/assets/faction-emblems/*.png`：从鹰角网络公开的[明日方舟官方网站](https://ak.hypergryph.com/) 获取的透明阵营标识原图，未经修改，包括罗德岛、龙门、企鹅物流、莱茵生命和整合运动。源文件可公开访问，本身并不授予再利用或再分发权利；
 - `src/assets/rhodes-dsh.svg`：基于具有可识别特征的罗德岛徽记重新绘制的衍生图形，用于 P.R.T.S. 顶栏；

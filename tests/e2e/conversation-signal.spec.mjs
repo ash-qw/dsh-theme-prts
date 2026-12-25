@@ -11,12 +11,39 @@ async function mount(page, options = {}) {
   await expect(page.locator('html')).toHaveAttribute('data-dsh-prts')
 }
 
+// Compare the same rendered frame with only the local effect disabled.
+// Track the live pupil so the trailing rows can switch sides on a turn.
+function expectEdgeDamage(broken, clean, width, pose, side) {
+  let centre = 0, edges = 0, opposite = 0
+  for (let i = 0; i < broken.length; i += 3) {
+    if ([0, 1, 2].every(c => Math.abs(broken[i + c] - clean[i + c]) <= 12)) continue
+    const x = (i / 3 % width) * 640 / width
+    const y = Math.floor(i / 3 / width) * 640 / width
+    const dx = x - (276 + pose.irisX), dy = y - (145 + pose.irisY)
+    if (Math.hypot(dx / 49, dy / 53) < 1) centre++
+    else if (Math.sign(dx) !== side) opposite++
+    else edges++
+  }
+  expect(centre).toBe(0)
+  expect(opposite).toBeLessThan(edges * .05)
+  expect(edges).toBeGreaterThan(broken.length / 3 * .003)
+  expect(edges).toBeLessThan(broken.length / 3 * .06)
+}
+
 async function startRun(page) {
   await page.evaluate(() => {
     const { sessionStatus } = window.__PRTS_FIXTURE_RUNTIME__
     sessionStatus.set(new Map())
     sessionStatus.set(new Map([['fixture-session', { running: true }]]))
   })
+}
+
+// Freeze the cleanup timer before the first SVG paint. On slower renderers
+// taking the clock snapshot after mount races the next rendering tick.
+async function startSeekableRun(page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+  await startRun(page)
+  await page.clock.fastForward(500)
 }
 
 for (const width of [390, 1440]) test('signal controls persist without preview or permission changes at ' + width, async ({ page }) => {
@@ -257,6 +284,43 @@ for (const minutes of [0, 30]) test('a long turn can show one more gaze with min
   expect(await lastShown()).toBe(first + interval)
 })
 
+test('100% starts once per live turn in the same chat even without an idle status', async ({ page }) => {
+  await page.clock.install()
+  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 250))
+  await page.evaluate(() => {
+    const main = document.querySelector('[data-slot="conversation"]')
+    main.dataset.conversationVariant = 'main'
+    main.dataset.conversationSession = 'fixture-session'
+  })
+  await startRun(page)
+  const layer = page.locator('[data-prts-conversation-signal]')
+  const publish = (type, turn, kind = 'append') => page.evaluate(({ type, turn, kind }) => {
+    const { sessionEvents } = window.__PRTS_FIXTURE_RUNTIME__
+    sessionEvents.set({
+      revision: sessionEvents.getSnapshot().revision + 1,
+      change: { kind, entries: [{ type: 'event', event: { type, data: { turn } } }] },
+      get entries() { throw new Error('Signal playback must not read history') },
+    })
+  }, { type, turn, kind })
+  for (let turn = 1; turn <= 4; turn++) {
+    await publish('turn/start', turn)
+    await page.clock.runFor(499)
+    expect(await layer.count()).toBe(0)
+    await page.clock.runFor(1)
+    expect(await layer.count(), 'turn ' + turn).toBe(1)
+    await publish('step/start', turn)
+    await publish('turn/start', turn)
+    await publish('turn/start', turn - 1, 'prepend')
+    await page.clock.fastForward(9000)
+    expect(await layer.count()).toBe(0)
+    await publish('turn/end', turn)
+    await page.clock.fastForward(1000)
+  }
+  await page.clock.fastForward(120_000)
+  expect(await layer.count()).toBe(0)
+})
+
 test('every run with no interval fires on consecutive short runs without a forced draw', async ({ page }) => {
   await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
   const layer = page.locator('[data-prts-conversation-signal]')
@@ -328,6 +392,15 @@ test('changing to phone width or reduced motion removes an active scene and canc
   expect(await page.evaluate(() => localStorage.getItem('dsh.ui.prts.lastSignalLine'))).toBeNull()
 })
 
+async function expectCaptionBelow(layer) {
+  const caption = layer.locator('[data-prts-signal-caption]')
+  await expect(caption).toHaveCSS('writing-mode', 'horizontal-tb')
+  const text = await caption.boundingBox()
+  const eye = await layer.locator('[data-prts-signal-frame]').boundingBox()
+  expect(Math.abs(text.x + text.width / 2 - eye.x - eye.width / 2)).toBeLessThan(1)
+  expect(text.y).toBeCloseTo(eye.y + eye.height / 2 + eye.width * .18, 0)
+}
+
 test('long lines wrap in a narrow desktop conversation and signal loss cuts the gaze short', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 980, height: 740 })
   await page.addInitScript(() => {
@@ -376,6 +449,7 @@ test('long lines wrap in a narrow desktop conversation and signal loss cuts the 
   await expect(caption).toHaveCSS('opacity', '1')
   expect(await caption.locator('[data-prts-stress]').allTextContents()).toEqual(['时', '光'])
   const box = await caption.boundingBox()
+  await expectCaptionBelow(layer)
   expect(box).toEqual(initialBox)
   expect(box.height).toBeCloseTo(await caption.evaluate(node => parseFloat(getComputedStyle(node).lineHeight) * 2), 0)
   expect(box.x).toBeGreaterThan(0)
@@ -385,12 +459,13 @@ test('long lines wrap in a narrow desktop conversation and signal loss cuts the 
   await page.screenshot({ path: testInfo.outputPath('long-line.png') })
   const draft = page.locator('[data-composer-seat] textarea')
   await draft.evaluate(input => { input.style.height = '290px' })
-  await expect.poll(async () => (await caption.boundingBox()).y).toBeLessThan(box.y - 80)
-  const above = await caption.boundingBox()
-  expect(above.y).toBeGreaterThan(0)
-  expect(above.y + above.height).toBeLessThan((await layer.locator('[data-prts-eye-core]').boundingBox()).y)
+  const composerTop = (await page.locator('[data-composer-seat]').boundingBox()).y
+  await expect.poll(async () => (await caption.boundingBox()).y + box.height).toBeLessThan(composerTop)
+  await expectCaptionBelow(layer)
+  await page.screenshot({ path: testInfo.outputPath('long-line-raised.png') })
   await draft.evaluate(input => { input.style.removeProperty('height') })
   await expect.poll(async () => (await caption.boundingBox()).y).toBeCloseTo(box.y, 0)
+  await expectCaptionBelow(layer)
   await page.evaluate(() => {
     window.signalRoll = .01
     const { sessionStatus } = window.__PRTS_FIXTURE_RUNTIME__
@@ -400,15 +475,349 @@ test('long lines wrap in a narrow desktop conversation and signal loss cuts the 
   await expect(caption).toHaveText('……暂时没办法借助PRTS来接入了。')
   await seek(6500)
   await expect(caption).toHaveCSS('opacity', '1')
+  await expectCaptionBelow(layer)
   await seek(7200)
-  await expect(layer.locator('[data-prts-signal-eye]')).not.toHaveCSS('clip-path', 'none')
+  await expect(layer.locator('[data-prts-eye-feed]')).toHaveCSS('clip-path', /prts-loss-3/)
+  await expect(layer.locator('[data-prts-eye-drift]')).toHaveCSS('filter', 'none')
+  await expect(layer.locator('[data-prts-eye-drift]')).toHaveCSS('clip-path', 'none')
   expect(await caption.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
   await seek(7700)
   await expect(layer.locator('[data-prts-signal-eye]')).toHaveCSS('opacity', '0')
+  await expect(layer.locator('[data-prts-signal-scan]')).toHaveCSS('opacity', '0')
+  expect(await layer.locator('[data-prts-signal-frame]').evaluate(frame =>
+    ['::before', '::after'].map(pseudo => getComputedStyle(frame, pseudo).opacity))).toEqual(['0', '0'])
   await expect(caption).toHaveCSS('opacity', '0')
 })
 
-for (const [roll, dropAt] of [[.14, 3900], [.2, 5850], [.99999, 7500]]) test(
+test('a torn row displaces the live transcript at eye height and follows a resize', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 840 })
+  await page.clock.install()
+  await page.addInitScript(() => {
+    localStorage.setItem('dsh.ui.prts.lastSignalLine', '好久不见。')
+    const random = Math.random
+    Math.random = () => window.signalRolls?.shift() ?? (window.signalRolls ? .42 : random())
+  })
+  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await page.evaluate(() => {
+    const main = document.querySelector('[data-slot="conversation"]')
+    main.dataset.conversationVariant = 'main'
+    main.dataset.conversationSession = 'fixture-session'
+    document.querySelector('[data-conversation-scroll]').style.height = 'calc(100vh - 60px)'
+    document.querySelector('[data-composer-seat]').style.cssText = 'position:absolute;inset:auto 0 20px'
+    const fill = crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = a => a instanceof Uint32Array && a.length === 1 ? a.fill(4) : fill(a)
+    window.signalRolls = [.65, .25]
+  })
+  await startSeekableRun(page)
+  const layer = page.locator('[data-prts-conversation-signal]')
+  await expect(layer.locator('[data-prts-signal-row]')).toHaveCount(2)
+  await layer.evaluate(node => {
+    node.signalAnimations = document.getAnimations()
+    for (const a of node.signalAnimations) a.pause()
+  })
+  const seek = ms => layer.evaluate((node, ms) => {
+    for (const a of node.signalAnimations) a.currentTime = ms
+    const row = node.querySelector('[data-prts-signal-row]')
+    const frame = node.querySelector('[data-prts-signal-frame]').getBoundingClientRect()
+    const r = row.getBoundingClientRect()
+    const bounds = node.querySelector('[data-prts-signal-local]').getBoundingClientRect()
+    return {
+      filter: getComputedStyle(row).backdropFilter,
+      gap: getComputedStyle(node.querySelector('[data-prts-eye-drift]')).clipPath,
+      y: (r.top - frame.top) * 640 / frame.width, height: r.height * 640 / frame.width,
+      left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+      centre: frame.left + frame.width / 2, width: frame.width, bounds: bounds.toJSON(),
+    }
+  }, ms)
+  const right = await seek(2300)
+  expect(right.left).toBeGreaterThan(right.centre)
+  expect(right.gap).toContain('gap-right')
+  expect(right.filter).toContain('prts-pull-10')
+  const left = await seek(5170)
+  expect(left.right).toBeLessThan(left.centre)
+  expect(left.gap).toContain('gap-left')
+  expect(left.filter).toContain('prts-pull--10')
+  expect((await seek(4500)).filter).toBe('none')
+  const tear = await seek(5450)
+  expect(tear.filter).toContain('prts-pull--23')
+  expect(tear.y).toBeCloseTo(139, 0)
+  expect(tear.height).toBeCloseTo(6, 0)
+  expect(tear.left).toBe(tear.bounds.left)
+  expect(tear.right).toBe(tear.bounds.right)
+
+  // Vertical rules reveal actual backdrop displacement even in a blank chat.
+  await page.addStyleTag({ content: `[data-prts-region="operation"]::after {
+    content:""; position:absolute; inset:0; z-index:98; pointer-events:none;
+    background:repeating-linear-gradient(90deg,#142339 0 35px,#8c9bac 35px 39px);
+  } [data-prts-signal-row] { background-image:none !important; }` })
+  const sample = async style => sharp(await page.screenshot({ style })).removeAlpha().raw().toBuffer()
+  const broken = await sample('')
+  const clear = await sample('[data-prts-signal-row] { visibility:hidden !important; }')
+  let before = 0, after = 0, outside = 0
+  for (let i = 0; i < broken.length; i += 3) {
+    if (Math.abs(broken[i] - clear[i]) < 16) continue
+    const x = i / 3 % 1200, y = Math.floor(i / 3600)
+    const b = tear.bounds
+    if (x < b.left || x >= b.right || y < b.top || y >= b.bottom) outside++
+    if (y < Math.floor(tear.top) || y >= tear.bottom) continue
+    if (x < tear.centre - tear.width / 2) before++
+    if (x > tear.centre + tear.width / 2) after++
+  }
+  expect(outside).toBe(0)
+  expect(before).toBeGreaterThan(40)
+  expect(after).toBeGreaterThan(40)
+  await page.setViewportSize({ width: 960, height: 620 })
+  const resized = await seek(5450)
+  expect(resized.width).toBeLessThan(tear.width)
+  expect(resized.y).toBeCloseTo(139, 0)
+  expect(resized.height).toBeCloseTo(6, 0)
+  expect((await seek(5580)).filter).toContain('prts-signal-fringe')
+  expect((await seek(5732)).filter).toBe('none')
+})
+
+test('a relay erases only part of the foreground and restores it before the smile', async ({ page }, testInfo) => {
+  await page.clock.install()
+  await page.addInitScript(() => {
+    localStorage.setItem('dsh.ui.prts.lastSignalLine', '好久不见。')
+    const random = Math.random
+    Math.random = () => window.signalRolls?.shift() ?? random()
+  })
+  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await page.evaluate(() => {
+    window.signalRolls = [.4, .25]
+    const main = document.querySelector('[data-slot="conversation"]')
+    // Keep the eye inside the simulated transcript, above the composer.
+    document.querySelector('[data-conversation-scroll]').style.height = 'calc(100vh - 60px)'
+    document.querySelector('[data-composer-seat]').style.cssText = 'position:absolute;inset:auto 0 20px'
+    main.dataset.conversationVariant = 'main'
+    main.dataset.conversationSession = 'fixture-session'
+  })
+  await startSeekableRun(page)
+  const layer = page.locator('[data-prts-signal-relay]')
+  await expect(layer).toHaveCount(1)
+  await layer.evaluate(node => {
+    node.signalAnimations = node.getAnimations({ subtree: true })
+    for (const animation of node.signalAnimations) animation.pause()
+  })
+  const seek = time => layer.evaluate((node, time) => {
+    for (const animation of node.signalAnimations) animation.currentTime = time
+    const style = selector => getComputedStyle(node.querySelector(selector))
+    const amiya = node.querySelector('[data-prts-amiya-iris] circle')
+    const priestess = node.querySelector('#prts-iris-art circle')
+    const path = style('[data-prts-eye-opening]').d.match(/-?[\d.]+/g).map(Number)
+    const [x1, y1, , , , , x2, y2] = path
+    const opening = node.querySelector('[data-prts-eye-opening]')
+    const toLid = opening.getScreenCTM().inverse()
+    const centreOf = iris => new DOMPoint(iris.cx.baseVal.value, iris.cy.baseVal.value).matrixTransform(iris.getScreenCTM())
+    const diameter = iris => 2 * iris.r.baseVal.value * toLid.multiply(iris.getScreenCTM()).a
+    const centre = centreOf(amiya)
+    const original = centreOf(priestess)
+    const rearLid = node.querySelector('#prts-amiya-opening path')
+    const visibleAt = fraction => rearLid.isPointInFill(new DOMPoint(centre.x,
+      centre.y + fraction * amiya.r.baseVal.value * amiya.getScreenCTM().d).matrixTransform(toLid))
+    return {
+      corners: [x1, y1, x2, y2],
+      rearHeight: rearLid.getBBox().height,
+      rearSpan: rearLid.getBBox().width,
+      amiyaDiameter: diameter(amiya),
+      focus: new DOMMatrix(style('[data-prts-amiya-focus]').transform).e,
+      pupilSize: new DOMMatrix(style('[data-prts-amiya-pupil]').transform).a,
+      glint: Number(style('[data-prts-amiya-light]').opacity),
+
+      priestessDiameter: diameter(priestess),
+      irisVisible: [-.8, -.7, .87, .94].map(visibleAt),
+      original: style('[data-prts-signal-eye]').clipPath,
+      relay: style('[data-prts-amiya-eye]').visibility,
+      lashes: Number(style('[data-prts-eye-lashes]').opacity),
+      cornerInk: style('[data-prts-eye-corner]').fill,
+      originalIris: Number(style('[data-prts-eye-iris]').opacity),
+      foreground: style('[data-prts-priestess-eye]').clipPath,
+      opening: style('[data-prts-eye-opening]').d,
+      diamond: Number(style('[data-prts-eye-diamond]').opacity),
+      screen: style('[data-prts-signal-screen]').backdropFilter,
+      damage: style('[data-prts-eye-feed]').filter,
+      drift: style('[data-prts-eye-drift]').filter,
+      gap: style('[data-prts-eye-drift]').clipPath,
+      incoming: style('[data-prts-amiya-eye]').clipPath,
+      scan: Number(style('[data-prts-signal-scan]').opacity),
+      light: getComputedStyle(node.querySelector('[data-prts-signal-frame]'), '::after').color,
+      lower: style('[data-prts-eye-lower]').d,
+      beat: new DOMMatrix(style('[data-prts-eye-diamond]').transform).a,
+      offset: Math.hypot(centre.x - original.x, centre.y - original.y),
+      filter: style('[data-prts-signal-frame]').filter,
+      caption: Number(style('[data-prts-signal-caption]').opacity),
+    }
+  }, time)
+  const clear = { original: 'none', relay: 'hidden', lashes: .94, originalIris: 1, foreground: 'none', filter: 'none', caption: 0 }
+  expect(await seek(3550)).toMatchObject(clear)
+  expect(await seek(4050)).toMatchObject(clear)
+  expect(await seek(4500)).toMatchObject(clear)
+  const contact = await seek(4710)
+  const span = pose => pose.corners[2] - pose.corners[0]
+  const tilt = pose => Math.atan2(pose.corners[1] - pose.corners[3], span(pose)) * 180 / Math.PI
+  expect(tilt(contact)).toBeCloseTo(5, 2)
+  const rest = await seek(630)
+  expect(tilt(rest)).toBeCloseTo(2.06, 2)
+  expect((await seek(1380)).corners).toEqual(rest.corners)
+  expect((await seek(8100)).corners).toEqual(rest.corners)
+  // Follow the outer corner from rest to contact and back without lateral drift.
+  for (const times of [[1530, 1660, 1800, 2100], [7800, 7560, 7350]]) {
+    let previous = tilt(rest)
+    for (const ms of times) {
+      const pose = await seek(ms)
+      expect(pose.corners[0]).toBe(contact.corners[0])
+      expect(span(pose)).toBe(span(contact))
+      expect(tilt(pose)).toBeGreaterThan(previous)
+      expect(tilt(pose)).toBeLessThan(tilt(contact))
+      previous = tilt(pose)
+    }
+  }
+  for (const ms of [2430, 2520, 3550, 5300, 6370, 7000]) {
+    expect((await seek(ms)).corners).toEqual(contact.corners)
+  }
+  expect(contact.relay).toBe('hidden')
+  expect(contact.beat).toBeGreaterThan(1)
+  const focused = { ...clear, caption: 1, lower: contact.lower, scan: 0, light: contact.light }
+  expect(await seek(5300)).toMatchObject(focused)
+  const entering = await seek(5470)
+  expect(entering.beat).toBeCloseTo(1)
+  expect(entering.foreground).toContain('prts-front-1')
+  expect(entering.incoming).toContain('prts-back-1')
+  expect(entering.screen).toContain('prts-signal-tear')
+  expect(entering.damage).toContain('prts-edge-slip')
+  expect(await layer.locator('#prts-signal-tear feDisplacementMap').count()).toBe(3)
+  expect(entering.scan).toBeGreaterThan(0)
+  const held = await seek(5660)
+  expect(held).toMatchObject({ screen: 'none', original: 'none', damage: 'none', scan: 0 })
+  expect(held.foreground).toContain('prts-front-3')
+  expect(held.incoming).toContain('prts-back-3')
+  expect(held.light).not.toBe(contact.light)
+  expect(await seek(6090)).toMatchObject({ opening: held.opening, lower: held.lower,
+    caption: 1, damage: 'none', scan: 0, light: held.light })
+  const parting = await seek(6090)
+  expect(parting.rearHeight - held.rearHeight).toBeGreaterThan(9)
+  expect(parting.pupilSize).toBeGreaterThan(held.pupilSize)
+  const turn = await seek(5650)
+  const steady = await seek(5850)
+  expect(turn.focus).toBeLessThan(-1)
+  expect(turn.offset).toBeLessThan(2)
+  expect(steady.focus).toBeCloseTo(0, 2)
+  expect(steady.pupilSize).toBeLessThan(turn.pupilSize - .06)
+  expect(steady.glint).toBeGreaterThan(turn.glint)
+  for (const ms of [5360, 5460, 5580, 6100, 6250, 6360]) {
+    expect((await seek(ms)).offset).toBeLessThan(.1)
+  }
+  const leaving = await seek(6235)
+  expect(leaving.screen).toContain('prts-signal-blocks')
+  expect(leaving.damage).toContain('prts-edge-break')
+  expect(leaving.scan).toBeGreaterThan(0)
+  // The rear lid has its own shape. The foreground does not morph into it.
+  expect(held.rearSpan / span(contact)).toBeCloseTo(.91, 2)
+  expect(held.rearHeight / held.rearSpan).toBeCloseTo(.39, 2)
+  expect(held.amiyaDiameter / held.rearSpan).toBeCloseTo(.47, 2)
+  expect(contact.priestessDiameter / span(contact)).toBeCloseTo(.43, 2)
+  expect(Math.abs(contact.priestessDiameter - held.amiyaDiameter)).toBeLessThan(1)
+  expect(held.irisVisible).toEqual([false, true, true, false])
+  for (const pose of [entering, held, leaving]) {
+    expect(pose).toMatchObject({ relay: 'visible', drift: 'none', gap: 'none', originalIris: 1, corners: contact.corners,
+      lower: contact.lower, cornerInk: contact.cornerInk, lashes: contact.lashes, filter: 'none', caption: 1 })
+    expect(pose.diamond).toBeGreaterThan(.8)
+    expect(pose.offset).toBeLessThan(2)
+  }
+  const frame = layer.locator('[data-prts-signal-frame]')
+  const clip = await frame.boundingBox()
+  const capture = async style => sharp(await page.screenshot({ clip, style })).raw().toBuffer()
+  // Check local damage separately, then verify that the transcript
+  // tear also leaves the central diamond clear.
+  const hideScreen = '[data-prts-signal-screen] { visibility: hidden !important; }'
+  for (const [ms, activeSide] of [[5470, 'left'], [6235, 'right']]) {
+    await seek(ms)
+    const broken = await capture(hideScreen)
+    const intact = await capture(hideScreen + '[data-prts-eye-feed] { filter: none !important; }')
+    const edges = { left: 0, right: 0 }
+    for (let i = 0; i < broken.length; i += 3) {
+      const x = (i / 3 % Math.floor(clip.width)) / clip.width
+      if (x > .32 && x < .61) continue
+      if ([0, 1, 2].some(c => Math.abs(broken[i + c] - intact[i + c]) > 12)) {
+        edges[x < .5 ? 'left' : 'right']++
+      }
+    }
+    expect(edges[activeSide]).toBeGreaterThan(350)
+    expect(edges[activeSide === 'left' ? 'right' : 'left']).toBeLessThan(50)
+    const screen = layer.locator('[data-prts-signal-screen]')
+    await expect(screen).toHaveCSS('mask-image', /radial-gradient/)
+    expect(await screen.boundingBox()).toEqual(await layer.locator('[data-prts-signal-local]').boundingBox())
+    const complete = await capture('')
+    const pupil = { left: Math.round(clip.width * 256 / 640), top: Math.round(clip.width * 96 / 640),
+      width: Math.round(clip.width * 80 / 640), height: Math.round(clip.width * 86 / 640) }
+    const crop = data => sharp(data, { raw: { width: Math.floor(clip.width), height: Math.floor(clip.height), channels: 3 } })
+      .extract(pupil).raw().toBuffer()
+    // Compositing the two jagged clips can round edge pixels differently.
+    const actual = await crop(complete), reference = await crop(broken)
+    const error = actual.reduce((sum, value, i) => sum + Math.abs(value - reference[i]), 0)
+    expect(error / actual.length).toBeLessThan(.5)
+  }
+  // At the widest break, compare the rendered iris to each intact source.
+  // Allow for antialiasing along the cuts and subpixel changes in SVG rasterization.
+  await seek(5870)
+  const mixed = await capture('')
+  const front = await capture('[data-prts-priestess-eye] { clip-path:none !important; } [data-prts-amiya-eye] { visibility:hidden !important; }')
+  const back = await capture('[data-prts-amiya-eye] { clip-path:none !important; } [data-prts-priestess-eye] { visibility:hidden !important; }')
+  const counts = { front: 0, back: 0, blended: 0 }
+  for (let i = 0; i < mixed.length; i += 3) {
+    const x = (i / 3 % Math.floor(clip.width)) * 640 / clip.width
+    const y = Math.floor(i / 3 / Math.floor(clip.width)) * 640 / clip.width
+    if (Math.hypot(x - 296, y - 139) > 83) continue
+    const diff = (a, b) => Math.max(...[0, 1, 2].map(c => Math.abs(a[i + c] - b[i + c])))
+    if (diff(front, back) < 24) continue
+    if (diff(mixed, front) <= 12) counts.front++
+    else if (diff(mixed, back) <= 12) counts.back++
+    else counts.blended++
+  }
+  expect(counts.front).toBeGreaterThan(1000)
+  expect(counts.back).toBeGreaterThan(3000)
+  expect(counts.blended).toBeLessThan((counts.front + counts.back) * .08)
+  await page.screenshot({ clip, path: testInfo.outputPath('partial-relay.png') })
+
+  // Seek across every stage. The rear layer never appears without a cut,
+  // and every cut preserves the left rim while exposing the lower right.
+  const samples = await layer.evaluate(node => {
+    const front = node.querySelector('[data-prts-priestess-eye]')
+    const back = node.querySelector('[data-prts-amiya-eye]')
+    const stages = []
+    for (let ms = 5310; ms < 6410; ms += 20) {
+      for (const a of node.signalAnimations) a.currentTime = ms
+      const a = getComputedStyle(front), b = getComputedStyle(back)
+      if (a.opacity !== '1' || b.opacity !== '1') throw new Error('Blended relay at ' + ms)
+      if (ms < 5360 || ms >= 6360) {
+        if (b.visibility !== 'hidden' || a.clipPath !== 'none') throw new Error('Stray relay at ' + ms)
+        continue
+      }
+      const stage = a.clipPath.match(/#prts-front-(\d)/)?.[1]
+      if (!stage || b.visibility !== 'visible' || !b.clipPath.includes('prts-back-' + stage)) {
+        throw new Error('Mismatched cuts at ' + ms)
+      }
+      const cut = node.querySelector('#prts-back-' + stage + ' path')
+      if (cut.isPointInFill(new DOMPoint(227, 135)) || !cut.isPointInFill(new DOMPoint(340, 161))) {
+        throw new Error('Invalid exposure at ' + ms)
+      }
+      stages.push(stage)
+    }
+    return stages
+  })
+  expect(samples.length * 20).toBe(1000)
+  expect(new Set(samples).size).toBe(5)
+  expect(await seek(6370)).toMatchObject(focused)
+  expect((await seek(6500)).damage).toBe('none')
+  expect((await seek(6900)).lower).not.toBe(contact.lower)
+  await expect(layer.locator('[data-prts-signal-caption]')).toHaveText('等我。你也要等我。')
+  await seek(5950)
+  await page.locator('[data-slot="conversation"]').evaluate(main => { main.dataset.conversationSession = 'other' })
+  await expect(layer).toHaveCount(0)
+  await expect(page.locator('[data-prts-amiya-eye]')).toHaveCount(0)
+})
+
+for (const [roll, dropAt] of [[.04, 2900], [.14, 3900], [.2, 5850], [.99999, 7500]]) test(
   `signal loss at ${dropAt}ms preserves the search or the fully decoded line through the first tear`, async ({ page }, testInfo) => {
   await page.clock.install()
   await page.addInitScript(() => {
@@ -423,30 +832,38 @@ for (const [roll, dropAt] of [[.14, 3900], [.2, 5850], [.99999, 7500]]) test(
     main.dataset.conversationVariant = 'main'
     main.dataset.conversationSession = 'fixture-session'
   }, roll)
-  await startRun(page)
+  await startSeekableRun(page)
   const layer = page.locator('[data-prts-signal-drop]')
   await expect(layer).toHaveCount(1)
   const caption = layer.locator('[data-prts-signal-caption]')
   if (dropAt < 4500) await expect(caption).toHaveCount(0)
   else await expect(caption).toHaveText('等我。你也要等我。')
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200))
   const seek = ms => layer.evaluate((node, ms) => {
     for (const a of node.getAnimations({ subtree: true })) {
       a.pause()
       a.currentTime = ms
     }
     const aperture = node.querySelector('[data-prts-eye-opening]')
-    const mask = node.querySelector('[data-prts-drop-mask]')
+    const feed = getComputedStyle(node.querySelector('[data-prts-eye-feed]'))
+    const id = feed.clipPath.match(/#prts-loss-\d/)?.[0]
+    const mask = id && node.querySelector(id + ' path')
+    const visible = (x, y) => mask ? mask.isPointInFill(new DOMPoint(x, y)) : feed.clipPath === 'none'
     const frame = getComputedStyle(node.querySelector('[data-prts-signal-frame]'))
     return {
       open: [105, 145, 170].every(y => aperture.isPointInFill(new DOMPoint(282, y))),
       gaze: getComputedStyle(node.querySelector('[data-prts-eye-iris]')).transform,
-      pupil: mask.isPointInFill(new DOMPoint(282, 142)),
-      corner: mask.isPointInFill(new DOMPoint(420, 110)),
+      pupil: visible(282, 142),
+      corner: visible(420, 110),
+      lag: Number(getComputedStyle(node.querySelector('[data-prts-eye-lag]')).opacity),
       opacity: Number(frame.opacity),
-      filter: frame.filter,
-      clip: frame.clipPath,
-      strength: Number(getComputedStyle(node, '::before').opacity),
+      filter: feed.filter,
+      drift: getComputedStyle(node.querySelector('[data-prts-eye-drift]')).filter,
+      gap: getComputedStyle(node.querySelector('[data-prts-eye-drift]')).clipPath,
+      chroma: getComputedStyle(node.querySelector('[data-prts-eye-chroma]')).filter,
+      clip: feed.clipPath,
+      scan: Number(getComputedStyle(node.querySelector('[data-prts-signal-scan]')).opacity),
+      spill: Number(getComputedStyle(node.querySelector('[data-prts-signal-frame]'), '::after').opacity),
+      strength: Number(getComputedStyle(node.querySelector('[data-prts-signal-screen]')).opacity),
     }
   }, ms)
   const before = await seek(dropAt - 500)
@@ -459,11 +876,21 @@ for (const [roll, dropAt] of [[.14, 3900], [.2, 5850], [.99999, 7500]]) test(
     ))).toBe(true)
   }
   const tear = await seek(dropAt + 20)
-  expect(tear.clip).toContain('prts-drop-mask')
-  expect(tear.filter).toContain('prts-signal-fringe')
+  expect(await layer.locator('[data-prts-signal-screen]').boundingBox()).toEqual(await layer.locator('[data-prts-signal-local]').boundingBox())
+  expect(tear.scan).toBeGreaterThan(0)
+  expect(tear.clip).toContain('prts-loss-0')
+  expect(tear.filter).toContain('prts-row-slip')
+  expect(tear).toMatchObject({ pupil: true, corner: false, drift: 'none', gap: 'none', chroma: 'none' })
   const clear = await seek(dropAt + 220)
-  expect(clear).toMatchObject({ open: true, pupil: true, corner: true, opacity: 1, filter: 'none' })
+  expect(clear).toMatchObject({ open: true, pupil: true, corner: true, lag: 0, opacity: 1, filter: 'none', clip: 'none' })
   expect(clear.strength).toBeLessThan(tear.strength)
+  for (const [stage, offset] of [420, 520, 640, 750, 860].entries()) {
+    const step = await seek(dropAt + offset)
+    expect(step).toMatchObject({ drift: 'none', gap: 'none' })
+    expect(step.clip).toContain('prts-loss-' + stage)
+    expect(step.filter).toContain(['prts-row-shift', 'prts-row-slip', 'prts-row-shift', 'none', 'none'][stage])
+    expect(step.pupil).toBe(true)
+  }
   const fragments = await seek(dropAt + 800)
   expect(fragments).toMatchObject({ open: true, pupil: true, corner: false })
   expect(fragments.opacity).toBeGreaterThan(0)
@@ -475,11 +902,68 @@ for (const [roll, dropAt] of [[.14, 3900], [.2, 5850], [.99999, 7500]]) test(
     await expect(caption.locator('[data-prts-code]').first()).toHaveCSS('opacity', '0')
   }
   await page.screenshot({ path: testInfo.outputPath('gaze-fragments.png') })
-  expect((await seek(dropAt + 920)).opacity).toBe(0)
+  expect(await seek(dropAt + 920)).toMatchObject({ opacity: 0, scan: 0, spill: 0 })
   await page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.sessionStatus.set(new Map([
     ['fixture-session', { running: true, pendingInteraction: { kind: 'approval' } }],
   ])))
   await expect(layer).toHaveCount(0)
+})
+
+for (const [roll, reverse] of [[.015, true], [.85, false]]) test(
+  `scan lines follow the ${reverse ? 'reverse' : 'forward'} search and clear during the blink`, async ({ page }) => {
+  await page.clock.install()
+  await page.addInitScript(() => {
+    localStorage.setItem('dsh.ui.prts.lastSignalLine', '好久不见。')
+    const random = Math.random
+    Math.random = () => window.sceneRolls?.shift() ?? window.motionRoll ?? random()
+  })
+  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await page.evaluate(roll => {
+    window.sceneRolls = [.65, roll < .5 ? .58 : .25]
+    window.motionRoll = roll
+    const fill = crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = a => a instanceof Uint32Array && a.length === 1 ? a.fill(4) : fill(a)
+    const main = document.querySelector('[data-slot="conversation"]')
+    main.dataset.conversationVariant = 'main'
+    main.dataset.conversationSession = 'fixture-session'
+  }, roll)
+  await startSeekableRun(page)
+  const eye = page.locator('[data-prts-signal-eye]')
+  await expect(eye).toHaveCount(1)
+  const { turns, closed } = await eye.evaluate(eye => {
+    const animations = eye.getAnimations({ subtree: true })
+    const keys = name => animations.find(a => a.animationName === name).effect.getKeyframes()
+    const opening = keys('prts-eye-open')
+    const focus = keys('prts-eye-focus')
+    function sample(ms) {
+      for (const a of animations) { a.pause(); a.currentTime = ms }
+      const style = selector => getComputedStyle(eye.querySelector(selector))
+      return {
+        lag: Number(style('[data-prts-eye-lag]').opacity),
+        mask: style('[data-prts-trail="long"]').clipPath,
+        gap: style('[data-prts-eye-drift]').clipPath,
+        chroma: style('[data-prts-eye-chroma]').filter,
+      }
+    }
+    const turns = [3, 6].map(i => {
+      const start = focus[i].offset * 9000
+      return [sample(start - 1), sample(start + 32), sample(start + 94), sample(start + 235)]
+    })
+    const closed = opening.filter(f => f.offset > .4 && f.offset < .46 && f.d === opening[0].d)
+      .map(f => sample(f.offset * 9000))
+    return { turns, closed }
+  })
+  for (const [i, [before, early, peak, after]] of turns.entries()) {
+    expect(before.lag).toBe(0)
+    expect(early.lag).toBeGreaterThan(0)
+    expect(peak.lag).toBeGreaterThan(early.lag)
+    expect(peak.mask).toContain(reverse === (i === 0) ? 'prts-lag-2' : 'prts-lag-0')
+    expect(after.lag).toBe(0)
+  }
+  if (!reverse) {
+    expect(closed).toHaveLength(4)
+    for (const pose of closed) expect(pose).toMatchObject({ lag: 0, gap: 'none', chroma: 'none' })
+  }
 })
 
 for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) test(`single eye in ${style} at ${width} overlays chat, passes input through and stops on approval`, async ({ page }, testInfo) => {
@@ -502,6 +986,11 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   await page.evaluate(style => {
     const main = document.querySelector('[data-slot="conversation"]')
     window.signalRoll = window.layoutRoll
+    // Replay a take with a deep left cut, partial recovery, a second
+    // failure and a separate right-side break during the smile.
+    const fill = crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = values => values instanceof Uint32Array && values.length === 1
+      ? values.fill(105) : fill(values)
     document.querySelector('[data-conversation-scroll]').style.height = 'calc(100vh - 60px)'
     document.querySelector('[data-composer-seat]').style.cssText = 'position:absolute;inset:auto 0 20px'
     main.dataset.conversationVariant = 'main'
@@ -512,10 +1001,8 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
       sessionFaces.permissions.set({ currentValue: 'danger-full-access' })
     }
   }, style)
-  await startRun(page)
+  await startSeekableRun(page)
   await expect(layer).toHaveAttribute('data-prts-conversation-signal', 'gaze')
-  // Seeking CSS animations doesn't pause the cleanup timer.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 250))
   await expect(layer).toHaveCSS('pointer-events', 'none')
   await expect(layer).toHaveAttribute('aria-hidden', 'true')
   const surface = await layer.evaluate(node => {
@@ -558,31 +1045,46 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
     const eye = aperture.getBBox()
     const local = node.querySelector('[data-prts-signal-local]')
     const center = node.querySelector('[data-prts-eye-core] ellipse')
-    const pupil = iris.transformPoint(new DOMPoint(center.cx.baseVal.value, center.cy.baseVal.value))
-    const diamond = node.querySelector('[data-prts-eye-diamond]').getBBox()
+    const toLid = aperture.getScreenCTM().inverse()
+    const pupil = new DOMPoint(center.cx.baseVal.value, center.cy.baseVal.value)
+      .matrixTransform(toLid.multiply(center.getScreenCTM()))
+    const outline = node.querySelector('[data-prts-eye-diamond]')
+    const diamond = outline.getBBox()
+    const diamondToLid = toLid.multiply(outline.getScreenCTM())
+    const rim = node.querySelector('#prts-iris-art circle')
+    const irisTop = new DOMPoint(rim.cx.baseVal.value, rim.cy.baseVal.value - rim.r.baseVal.value)
+      .matrixTransform(toLid.multiply(rim.getScreenCTM()))
     return {
+      topExposed: aperture.isPointInFill(irisTop),
       irisX: iris.e,
       irisY: iris.f,
       pupilFromInnerCorner: (pupil.x - eye.x) / eye.width,
       diamondTipsVisible: [diamond.y, diamond.y + diamond.height].every(y =>
-        aperture.isPointInFill(new DOMPoint(pupil.x, y + iris.f))),
-      // Track the rim below the iris. The corners change height independently.
+        aperture.isPointInFill(new DOMPoint(center.cx.baseVal.value, y).matrixTransform(diamondToLid))),
+      // Track the cheek below the iris, away from the stationary corners.
       lowerY: node.querySelector('[data-prts-eye-lower]').getPointAtLength(190).y,
       lash: getComputedStyle(node.querySelector('[data-prts-eye-lash]')).d,
       tips: getComputedStyle(node.querySelector('[data-prts-eye-lashes]')).d,
       opacity: Number(getComputedStyle(node.querySelector('[data-prts-signal-eye]')).opacity),
-      distortion: getComputedStyle(node, '::before').backdropFilter,
-      strength: Number(getComputedStyle(node, '::before').opacity),
-      eyeBreak: getComputedStyle(local, '::before').backdropFilter,
+      distortion: getComputedStyle(node.querySelector('[data-prts-signal-screen]')).backdropFilter,
+      strength: Number(getComputedStyle(node.querySelector('[data-prts-signal-screen]')).opacity),
+      eyeBreak: getComputedStyle(node.querySelector('[data-prts-eye-feed]')).filter,
+      drift: getComputedStyle(node.querySelector('[data-prts-eye-drift]')).filter,
+      gap: getComputedStyle(node.querySelector('[data-prts-eye-drift]')).clipPath,
+      chroma: getComputedStyle(node.querySelector('[data-prts-eye-chroma]')).filter,
       textBreak: getComputedStyle(local, '::after').backdropFilter,
       lag: Number(getComputedStyle(node.querySelector('[data-prts-eye-lag]')).opacity),
-      delayedX: new DOMMatrix(getComputedStyle(node.querySelector('[data-prts-eye-delayed]')).transform).e,
+      delayedX: [...node.querySelectorAll('[data-prts-eye-delayed]')].map(iris =>
+        new DOMMatrix(getComputedStyle(iris).transform).e),
+      lashNoise: Number(getComputedStyle(node.querySelector('[data-prts-lash-noise]')).opacity),
       noise: Number(getComputedStyle(node, '::after').opacity),
       visible: aperture.isPointInFill(pupil),
       // The closed lid is curved, so its bounding box has height even at zero aperture.
       height: Array.from({ length: 90 }, (_, i) => 40 + i * 2)
         .filter(y => aperture.isPointInFill(new DOMPoint(276, y))).length,
       glow: Number(getComputedStyle(node.querySelector('[data-prts-eye-glow]')).opacity),
+      spill: Number(getComputedStyle(node.querySelector('[data-prts-signal-frame]'), '::after').opacity),
+      scan: Number(getComputedStyle(node.querySelector('[data-prts-signal-scan]')).opacity),
       glint: Number(getComputedStyle(node.querySelector('[data-prts-eye-glint]')).opacity),
       bloom: Number(getComputedStyle(node.querySelector('[data-prts-eye-bloom]')).opacity),
       bloomWidth: node.querySelector('[data-prts-eye-bloom]').getBoundingClientRect().width,
@@ -594,14 +1096,16 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
     const layer = node.getBoundingClientRect()
     const scroll = document.querySelector('[data-conversation-scroll]').getBoundingClientRect()
     const seat = document.querySelector('[data-composer-seat]').getBoundingClientRect()
-    return Math.max(...['::before', '::after', 'local'].flatMap(pseudo => {
-      const style = pseudo === 'local'
-        ? getComputedStyle(node.querySelector('[data-prts-signal-local]'))
-        : getComputedStyle(node, pseudo)
+    const surfaces = [
+      getComputedStyle(node, '::after'),
+      getComputedStyle(node.querySelector('[data-prts-signal-local]')),
+      getComputedStyle(node.querySelector('[data-prts-signal-screen]')),
+    ]
+    return Math.max(...surfaces.flatMap(style => {
       return [
         layer.top + parseFloat(style.top) - scroll.top,
         layer.right - parseFloat(style.right) - scroll.right,
-        layer.bottom - parseFloat(style.bottom) - seat.top,
+        layer.bottom - parseFloat(style.bottom) - Math.min(scroll.bottom, seat.top),
         layer.left + parseFloat(style.left) - scroll.left,
       ].map(Math.abs)
     }))
@@ -614,40 +1118,102 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
       expect((await draft.boundingBox()).y).toBeLessThan(initialTop)
     }
     const burst = await seek(time)
-    expect(burst.distortion).toContain('prts-signal-fringe')
+    expect(burst.scan).toBeGreaterThan(0)
+    expect(burst.distortion).toContain(time === 300 ? 'prts-signal-blocks' : 'prts-signal-fringe')
     expect(burst.noise).toBeGreaterThan(0)
     expect(burst.opacity).toBeGreaterThan(0)
     expect(burst.opacity).toBeLessThan(1)
+    await expect(layer.locator('[data-prts-signal-screen]')).toHaveCSS('position', 'absolute')
+    await expect(layer.locator('[popover]')).toHaveCount(0)
     await expect.poll(interferenceEdges).toBeLessThan(1)
     if (time === 300) await page.screenshot({ path: testInfo.outputPath('interference.png') })
   }
   await draft.evaluate(input => { input.style.removeProperty('height') })
+  for (const [ms, mask] of [[300, /prts-acquire-0/], [410, /prts-acquire-1/], [510, /prts-acquire-2/],
+    [600, /prts-acquire-1/], [650, 'none'], [1540, /prts-acquire-3/], [1800, 'none']]) {
+    await seek(ms)
+    await expect(layer.locator('[data-prts-eye-feed]')).toHaveCSS('clip-path', mask)
+  }
   const shift = await seek(90)
   expect(shift.distortion).toContain('prts-signal-shift')
   expect(shift.noise).toBe(0)
   expect((await seek(230)).textBreak).toContain('prts-signal-tear')
   expect((await seek(1350)).textBreak).toContain('prts-signal-blocks')
-  // Check the actual sampled pixels. A valid filter URL can still paint
-  // nothing if an SVG primitive accidentally clips the rest of the merge.
+  // The brief cyan/violet drift should follow only the outer lashes.
   const eyeClip = await layer.locator('[data-prts-signal-eye]').boundingBox()
-  for (const [ms, filter] of [[2130, 'tear'], [3550, 'blocks']]) {
-    expect((await seek(ms)).eyeBreak).toContain('prts-signal-' + filter)
-    const sample = async style => sharp(await page.screenshot({ clip: eyeClip, style })).raw().toBuffer()
-    const broken = await sample()
-    const intact = await sample('[data-prts-signal-local] { visibility: hidden !important; }')
-    const changed = broken.filter((value, i) => Math.abs(value - intact[i]) > 12).length
-    expect(changed).toBeGreaterThan(broken.length * .003)
-    expect(changed).toBeLessThan(broken.length * .15)
+  const sampleEye = async style => sharp(await page.screenshot({ clip: eyeClip, style })).raw().toBuffer()
+  for (const ms of [2130, 5650]) {
+    const pose = await seek(ms)
+    expect(pose.eyeBreak).toContain('prts-lash-drift')
+    const broken = await sampleEye()
+    const intact = await sampleEye('[data-prts-eye-feed] { filter: none !important; }')
+    expectEdgeDamage(broken, intact, Math.floor(eyeClip.width), pose, 1)
+    expect(pose.lashNoise > 0).toBe(ms === 5650)
   }
-  // The transcript stays slightly out of register, without grain during the gaze.
-  for (const time of [800, 1100, 2250, 3100, 3900, 4900, 5750, 6600, 7200, 8100]) {
-    const signal = await seek(time)
-    expect(signal.noise).toBe(0)
-    expect(signal.distortion).toContain('prts-signal-fringe')
-    expect(signal.strength).toBeGreaterThan(0)
-    expect(signal.strength).toBeLessThan(shift.strength)
+  expect(await seek(5810)).toMatchObject({ eyeBreak: 'none', lashNoise: 0 })
+  // Verify the painted edges on both sides, including the smiling pose.
+  const noChroma = '[data-prts-eye-chroma] { filter: none !important; }'
+  for (const [ms, region, side] of [[4950, 'left', -1], [5300, 'left', -1], [6850, 'right', 1]]) {
+    const pose = await seek(ms)
+    expect(pose.drift).toContain('prts-drift-' + region)
+    expect(pose.gap).toContain('prts-gap-' + region)
+    expect(pose.chroma).toContain('prts-chroma-' + region)
+    const damaged = await sampleEye()
+    const intact = await sampleEye(noChroma + '[data-prts-eye-drift] { filter: none !important; clip-path: none !important; }')
+    expectEdgeDamage(damaged, intact, Math.floor(eyeClip.width), pose, side)
+    // Isolate the two traces from the existing RGB shift in the iris.
+    const uncoloured = await sampleEye(noChroma)
+    let cyan = 0, magenta = 0
+    for (let i = 0; i < damaged.length; i += 3) {
+      const r = damaged[i] - uncoloured[i]
+      const g = damaged[i + 1] - uncoloured[i + 1]
+      const b = damaged[i + 2] - uncoloured[i + 2]
+      if (g - r > 20 && b - r > 20) cyan++
+      if (r - g > 20 && b - g > 20) magenta++
+    }
+    expect(Math.min(cyan, magenta)).toBeGreaterThan(8)
+    // The missing silhouette alone should be visible even without RGB drift.
+    const cut = await sampleEye(noChroma + '[data-prts-eye-drift] { filter: none !important; }')
+    expectEdgeDamage(cut, intact, Math.floor(eyeClip.width), pose, side)
   }
-  expect((await seek(1100)).distortion).toContain('prts-signal-shift')
+  const recovery = await seek(5070)
+  expect(recovery.drift).toBe('none')
+  expect(recovery.chroma).toContain('prts-chroma-left')
+  expect(recovery.gap).toContain('prts-mend-left')
+  expect((await seek(5160)).gap).toContain('prts-relapse-left')
+  // The same take also has deeper tears during search and eye contact.
+  // Compare the live pupil against the identical pose without local damage.
+  for (const ms of [4128, 5492, 5866]) {
+    const pose = await seek(ms)
+    const torn = await sampleEye()
+    const clean = await sampleEye(noChroma + '[data-prts-eye-drift] { filter: none !important; clip-path: none !important; }')
+    const width = Math.floor(eyeClip.width)
+    let changed = 0, pupil = 0
+    for (let i = 0; i < torn.length; i += 3) {
+      const dx = (i / 3 % width) * 640 / width - (276 + pose.irisX)
+      const dy = Math.floor(i / 3 / width) * 640 / width - (145 + pose.irisY)
+      if (Math.hypot(dx / 30, dy / 38) >= 1) continue
+      pupil++
+      if ([0, 1, 2].some(c => Math.abs(torn[i + c] - clean[i + c]) > 12)) changed++
+    }
+    expect(changed / pupil).toBeGreaterThan(.015)
+    expect(changed / pupil).toBeLessThan(.38)
+  }
+  for (const ms of [4500, 4710, 5230, 6700, 8150]) {
+    expect(await seek(ms)).toMatchObject({ drift: 'none', gap: 'none', chroma: 'none' })
+  }
+  // The idle portions of the gaze must not sample the whole transcript.
+  for (const time of [800, 1500, 1800, 2250, 3100, 3900, 4380, 4900, 5750, 6600, 7200, 7500, 8100]) {
+    expect(await seek(time)).toMatchObject({ noise: 0, distortion: 'none', strength: 0 })
+  }
+  for (const time of [1100, 3270]) {
+    const pulse = await seek(time)
+    expect(pulse.distortion).toContain('prts-signal-shift')
+    expect(pulse.distortion).toContain('prts-signal-fringe')
+    expect(pulse.strength).toBeGreaterThan(0)
+    expect(pulse.strength).toBeLessThan(shift.strength)
+  }
+  expect((await seek(8950)).scan).toBe(0)
   expect((await seek(9000)).strength).toBe(0)
   await expect(layer.locator('img')).toHaveCount(0)
   const diamond = layer.locator('[data-prts-eye-diamond]')
@@ -658,28 +1224,47 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   const tremor = await seek(780)
   expect(tremor.lash).not.toBe(closed.lash)
   expect(tremor.height).toBeLessThanOrEqual(1)
+  // The aperture opens continuously through the old half-open pose.
   const opening = await seek(1800)
-  expect((await seek(1710)).height).toBe(opening.height)
-  expect((await seek(1890)).height).toBe(opening.height)
+  expect((await seek(1710)).height).toBeLessThan(opening.height)
+  expect((await seek(1890)).height).toBeGreaterThan(opening.height)
   await page.screenshot({ path: testInfo.outputPath('opening.png') })
   const raised = await seek(2500)
   const settled = await seek(2600)
   expect(raised.height).toBe(settled.height)
-  expect(raised.tips).not.toBe(settled.tips)
+  expect(opening.tips).not.toBe(raised.tips)
   expect(closed.lowerY).toBeLessThan(opening.lowerY)
   expect(opening.lowerY).toBeLessThan(raised.lowerY)
   const nasal = await seek(3000)
-  const lagged = await seek(2900)
-  expect(lagged.lag).toBe(1)
-  expect(lagged.delayedX - lagged.irisX).toBeGreaterThan(30)
+  // The two saccades vary in onset. Sample while the short copy is
+  // moving and the long copy still shows the previous fixation.
+  const turns = await layer.locator('[data-prts-eye-iris]').evaluate(iris => {
+    const { effect } = iris.getAnimations().find(a => a.animationName === 'prts-eye-focus')
+    const times = effect.getKeyframes().map(f => f.offset * effect.getTiming().duration)
+    return [times.find(t => t >= 2640 && t <= 2710), times.find(t => t >= 3210 && t <= 3270)]
+  })
+  for (const [ms, side] of [[turns[0] + 94, 1], [turns[1] + 94, -1]]) {
+    const long = await seek(ms - 112), short = await seek(ms - 64)
+    const lagged = await seek(ms)
+    expect(lagged.lag).toBeGreaterThan(0)
+    expect(lagged.lag).toBeLessThan(1)
+    expect(lagged.delayedX[0]).toBeCloseTo(long.irisX)
+    expect(lagged.delayedX[1]).toBeCloseTo(short.irisX)
+    expect((long.irisX - short.irisX) * side).toBeGreaterThan(5)
+    expect((short.irisX - lagged.irisX) * side).toBeGreaterThan(5)
+    const stale = await sampleEye()
+    const fresh = await sampleEye('[data-prts-eye-lag] { visibility: hidden !important; }')
+    expectEdgeDamage(stale, fresh, Math.floor(eyeClip.width), lagged, side)
+  }
   expect((await seek(3050)).lag).toBe(0)
+  expect((await seek(3600)).lag).toBe(0)
   // Compare the same opaque part of the iris with and without the
   // interference. Filtering only the chat behind it would leave it identical.
   await seek(3270)
   const clip = await diamond.boundingBox()
   const pixels = async style => sharp(await page.screenshot({ clip, style })).raw().toBuffer()
   const distorted = await pixels()
-  const original = await pixels('[data-prts-conversation-signal]::before { visibility: hidden !important; }')
+  const original = await pixels('[data-prts-conversation-signal] [data-prts-signal-screen] { visibility: hidden !important; }')
   expect(distorted.filter((value, i) => Math.abs(value - original[i]) > 4).length).toBeGreaterThan(30)
   const high = await seek(3550)
   expect((await seek(3200)).irisX).toBe(nasal.irisX)
@@ -698,17 +1283,23 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   expect(nasal.irisX).toBeLessThan(open.irisX)
   expect(nasal.pupilFromInnerCorner).toBeGreaterThan(.3)
   expect(high.irisY).toBeLessThan(open.irisY)
-  // Her left eye stays on the nasal side (screen left) even while searching.
+  // The search can travel just beyond centre before returning to eye contact.
   for (const pose of [opening, raised, settled, high]) {
-    expect(pose.pupilFromInnerCorner).toBeLessThan(.5)
+    expect(pose.pupilFromInnerCorner).toBeLessThan(.53)
     expect(pose.pupilFromInnerCorner).toBeGreaterThan(open.pupilFromInnerCorner)
   }
   // A level gaze leaves room for both tips of the diamond between the lids.
-  expect(open.pupilFromInnerCorner).toBeGreaterThan(.43)
-  expect(open.pupilFromInnerCorner).toBeLessThan(.46)
+  expect(open.pupilFromInnerCorner).toBeGreaterThan(.47)
+  expect(open.pupilFromInnerCorner).toBeLessThan(.48)
   expect(open.diamondTipsVisible).toBe(true)
   expect(high.irisX - open.irisX).toBeGreaterThan(15)
-  expect(raised.irisY - open.irisY).toBeGreaterThan(20)
+  // The iris rises with the opening lid before the first lateral glance.
+  expect(opening.irisY).toBeGreaterThan(raised.irisY + 5)
+  expect(raised.irisY - open.irisY).toBeGreaterThan(10)
+  for (const ms of [1800, 1950, 2100, 2250, 2430, 2600]) {
+    expect((await seek(ms)).topExposed).toBe(false)
+  }
+  await seek(4500)
   expect(open.height).toBe(raised.height)
   expect(raised.glint).toBeGreaterThan(0)
   expect(raised.bloom).toBe(0)
@@ -719,6 +1310,10 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   expect(beat.diamondScale).toBeLessThan(1.05)
   expect(beat.pupilWidth).toBeCloseTo(open.pupilWidth, 2)
   const recognition = await seek(4800)
+  expect(closed.spill).toBe(0)
+  expect(open.spill).toBeGreaterThan(0)
+  expect(recognition.spill).toBeGreaterThan(open.spill)
+  expect(recognition.scan).toBe(0)
   const glyphs = caption.locator('[data-prts-code]')
   expect(recognition.glint).toBeGreaterThan(raised.glint)
   expect(recognition.bloom).toBeGreaterThan(.5)
@@ -747,7 +1342,7 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   expect(recognition.irisX).toBe(open.irisX)
   expect(recognition.irisY).toBe(open.irisY)
   expect(recognition.diamondTipsVisible).toBe(true)
-  expect(recognition.height).toBeGreaterThan(open.height + 8)
+  expect(recognition.height).toBeGreaterThan(open.height + 6)
   const held = await seek(5100)
   await expect(caption).toHaveCSS('opacity', '1')
   expect(held.height).toBe(recognition.height)
@@ -792,16 +1387,27 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   const eyeBox = await layer.locator('[data-prts-signal-frame]').boundingBox()
   const left = style === 'native'
   const centerX = eyeBox.x + eyeBox.width / 2
-  const centerY = eyeBox.y + eyeBox.height / 2
-  expect(textBox.x + textBox.width / 2 < centerX).toBe(left)
   if (vertical) {
     expect(textBox.height).toBeGreaterThan(textBox.width)
     expect((await glyphs.last().boundingBox()).y).toBeGreaterThan((await glyphs.first().boundingBox()).y)
     expect(left ? centerX - textBox.x - textBox.width : textBox.x - centerX).toBeGreaterThan(eyeBox.width * .37)
   } else {
-    expect(textBox.y + textBox.height / 2 < centerY).toBe(left)
+    await expectCaptionBelow(layer)
   }
   await page.screenshot({ path: testInfo.outputPath('smile.png') })
+  if (vertical) {
+    // Closing the available margin temporarily must not redraw the side.
+    const grid = page.locator('[data-prts-region="frame"]')
+    const columns = await grid.evaluate(node => {
+      const previous = node.style.gridTemplateColumns
+      node.style.gridTemplateColumns = '0 360px 0'
+      return previous
+    })
+    await expectCaptionBelow(layer)
+    await grid.evaluate((node, previous) => { node.style.gridTemplateColumns = previous }, columns)
+    await expect(caption).toHaveCSS('writing-mode', 'vertical-rl')
+    await expect.poll(() => caption.boundingBox()).toEqual(textBox)
+  }
   const lingering = await seek(7200)
   await expect(caption).toHaveCSS('opacity', '1')
   expect(lingering.height).toBe(smile.height)
@@ -809,7 +1415,11 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   expect(lingering.visible).toBe(true)
   expect(Math.abs(lingering.irisX - open.irisX)).toBeLessThan(3)
   const relaxed = await seek(7560)
-  expect(relaxed.lowerY).toBeGreaterThan(smile.lowerY + 15)
+  // The cheek no longer drops before the final close. The upper lid
+  // travels most of the way, with no second opening under the iris.
+  expect(Math.abs(relaxed.lowerY - smile.lowerY)).toBeLessThan(4)
+  expect(relaxed.lowerY).toBeLessThanOrEqual(smile.lowerY)
+  expect(smile.diamondTipsVisible).toBe(true)
   expect(relaxed.height).toBeLessThan(smile.height)
   const closing = await seek(7700)
   expect(closing.height).toBeLessThan(relaxed.height)
@@ -818,7 +1428,7 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   const fragments = await glyphs.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).clipPath))
   expect(fragments[0]).toBe('none')
   expect(fragments[2]).not.toBe('none')
-  expect((await seek(8150)).eyeBreak).toContain('prts-signal-tear')
+  expect((await seek(8150)).eyeBreak).toContain('prts-lash-drift')
   const farewell = await seek(8100)
   expect(await caption.boundingBox()).toEqual(textBox)
   expect(await caption.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
@@ -869,4 +1479,28 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   ])))
   await expect(layer).toHaveCount(0)
   await expect(emblem).toHaveCSS('opacity', initialOpacity)
+})
+
+test('a returning greeting keeps the single-eye composition and scan effects', async ({ page }) => {
+  await page.clock.install()
+  await page.addInitScript(() => {
+    localStorage.setItem('dsh.ui.prts.lastSignalLine', '不准忘记我。')
+    const random = Math.random
+    Math.random = () => window.sceneRolls?.shift() ?? random()
+  })
+  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await page.evaluate(() => {
+    window.sceneRolls = [.6, 0]
+    const main = document.querySelector('[data-slot="conversation"]')
+    main.dataset.conversationVariant = 'main'
+    main.dataset.conversationSession = 'fixture-session'
+  })
+  await startSeekableRun(page)
+  const layer = page.locator('[data-prts-conversation-signal="gaze"]')
+  await expect(layer.locator('[data-prts-signal-caption]')).toHaveText('好久不见。')
+  await expect(layer.locator('[data-prts-signal-eye]')).toHaveAttribute('viewBox', '0 0 640 300')
+  await expect(layer.locator('[data-prts-eye-drift] [data-prts-eye-iris]')).toHaveCount(1)
+  await expect(layer.locator('[data-prts-eye-lag]')).toHaveCount(1)
+  await page.clock.fastForward(9000)
+  await expect(layer).toHaveCount(0)
 })

@@ -4,6 +4,10 @@ English | [简体中文](THIRD_PARTY_NOTICES.zh-CN.md)
 
 This file records provenance and licensing boundaries only. It does not establish or imply permission to include, publish, or redistribute any third-party material listed below.
 
+## Signal interference
+
+The independent SVG implementation in `src/client/signal-glitch.js` draws on the displacement texture and RGB channel sampling techniques in [PixiJS GlitchFilter](https://pixijs.io/filters/docs/GlitchFilter.html) from `pixi-filters` 6.1.5 (MIT). The package includes no PixiJS runtime or shader source.
+
 ## Menu display lettering
 
 - Files: `src/assets/menu-lettering/rail.svg` uses Saira Stencil One Regular from the Google Fonts repository; `captions.svg` uses Orbitron Bold from `theleagueof/orbitron`. `header.svg` uses Montserrat SemiBold from the font authors' `JulietaUla/Montserrat` repository, not a copy of the official website's font. All three assets contain fixed-label vector outlines only.
@@ -24,7 +28,8 @@ The JavaScript, CSS, build scripts, tests, and original DSH-specific vector inte
 
 The following packaged material is expressly excluded from the MIT License:
 
-- The eight lines in `src/client/conversation-signal.js` are excerpts from the Chinese story of Arknights, checked against the PRTS community wiki entries for [M8-8](https://prts.wiki/w/M8-8_苏醒，浮出梦乡/END) · [15-16](https://prts.wiki/w/15-16_永恒与此刻的误差/NBT) · [15-17](https://prts.wiki/w/15-17_“她”/BEG) · [15-20](https://prts.wiki/w/15-20_得以重回/END) · [15-21](https://prts.wiki/w/15-21_大地与一隅的归宿/NBT).
+- The eight lines in `src/client/signal-lines.js` are excerpts from the Chinese story of Arknights, checked against the PRTS community wiki entries for [M8-8](https://prts.wiki/w/M8-8_苏醒，浮出梦乡/END) · [15-16](https://prts.wiki/w/15-16_永恒与此刻的误差/NBT) · [15-17](https://prts.wiki/w/15-17_“她”/BEG) · [15-20](https://prts.wiki/w/15-20_得以重回/END) · [15-21](https://prts.wiki/w/15-21_大地与一隅的归宿/NBT).
+- The animated eye of Amiya in `src/client/signal-eye.js` was drawn from the maintainer’s recording of her animated Arknights outfit. The recording and its frames are excluded from the package.
 - `src/assets/signals/*.webp` — The maintainer supplied one Priestess portrait and four story illustrations for the conversation Easter egg. The portrait was trimmed of transparent margins and converted to WebP along with three scenes. The fourth illustration (60_i25) is the reference for the animated eye in `src/client/signal-eye.js`. The corresponding reference pages are [portrait](https://arknights.wiki.gg/wiki/File:Priestess.png) · [window](https://arknights.wiki.gg/wiki/File:50_i16.png) · [gaze](https://arknights.wiki.gg/wiki/File:60_i25.png) · [hands](https://arknights.wiki.gg/wiki/File:Avg_8_9.png) · [deck](https://arknights.wiki.gg/wiki/File:Avg_ac8mi_Pre.png).
 - `src/assets/faction-emblems/*.png` — unmodified transparent faction marks obtained from Hypergryph's public Arknights official page (`https://ak.hypergryph.com/`) for Rhodes Island, Lungmen, Penguin Logistics, Rhine Lab, and Reunion. Public accessibility of the source files does not itself grant reuse or redistribution rights;
 - `src/assets/rhodes-dsh.svg` — a derivative redraw based on the recognizable Rhodes Island emblem and used by the P.R.T.S. top bar;

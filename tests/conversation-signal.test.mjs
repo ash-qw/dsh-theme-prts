@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
+import { eyePose } from '../scripts/signal-eye.mjs'
+import { signalEye } from '../src/client/signal-eye.js'
+import { planEyeMotion } from '../src/client/eye-performance.js'
+import { driftPlan } from '../src/client/signal-corruption.js'
 import { createConversationSignal } from '../src/client/conversation-signal.js'
 import { normalizePreferences, resetPreferenceGroup } from '../src/client/preferences.js'
 
@@ -25,7 +29,8 @@ function mount(t, options = {}, chance = .1) {
   const status = store(new Map())
   const permission = store({ currentValue: 'workspace-write' })
   const list = store({})
-  const sessions = { list, binding: id => id === 'a' ? { session: { projections: { faceOf: name => name === 'permissions' && permission } } } : undefined }
+  const events = store({ revision: 0 })
+  const sessions = { list, binding: id => id === 'a' ? { eventSource: events, session: { projections: { faceOf: name => name === 'permissions' && permission } } } : undefined }
   let now = 0
   window.performance.now = () => now
   const timers = new Map()
@@ -47,7 +52,7 @@ function mount(t, options = {}, chance = .1) {
   const visible = () => !!document.querySelector('[data-prts-conversation-signal]')
   update({})
   t.after(() => { signal.dispose(); window.close() })
-  return { update, running, fire, visible, timers, permission, status, main, list, signal, document, motion, window,
+  return { update, running, fire, visible, timers, permission, status, main, list, events, signal, document, motion, window,
     advance: ms => { now += ms }, rolls: () => rolls, connect: () => { ready = true; fire(1000) } }
 }
 
@@ -288,23 +293,191 @@ test('the disconnect is rare and cannot repeat even with storage disabled', t =>
   assert.equal(showCaption(normal), '不准忘记我。')
 })
 
-test('the first greeting closes naturally, then 35% of endings lose the signal at a random time', t => {
+test('static eye paths match the five-degree gaze when SVG path animation is unavailable', () => {
+  const eye = JSDOM.fragment(signalEye(false))
+  const { opacity, ...paths } = eyePose()
+  for (const [part, d] of Object.entries(paths)) {
+    assert.equal(eye.querySelector(`[data-prts-eye-${part}]`).getAttribute('d'), d, part)
+  }
+})
+
+test('each gaze varies the shape, timing and recovery of missing rows', () => {
+  const takes = [4, 105, 1012, 65737].map(seed => driftPlan(9000, 9000, false, seed))
+  assert.deepEqual(takes[1], driftPlan(9000, 9000, false, 105))
+  const shapes = new Set(), timings = new Set(), endings = new Set()
+  for (const { frames, defs } of takes) {
+    const gaps = [...defs.matchAll(/<clipPath id="prts-gap-[^"]+"><path clip-rule="evenodd" d="([^"]+)"/g)]
+    const peaks = frames.filter(f => f.filter !== 'none')
+    assert.equal(gaps.length, peaks.length)
+    for (const [, path] of gaps) {
+      assert.ok(!shapes.has(path))
+      shapes.add(path)
+    }
+    timings.add(peaks.map(f => f.offset).join())
+    for (const [i, f] of frames.entries()) {
+      if (f.filter !== 'none') endings.add(frames[i + 1].clipPath === 'none' ? 'clear' : 'partial')
+      if (f.clipPath.includes('relapse')) endings.add('relapse')
+    }
+  }
+  assert.equal(timings.size, takes.length)
+  assert.deepEqual(endings, new Set(['clear', 'partial', 'relapse']))
+})
+
+test('roughly four in ten breaks carry a few scan lines across the resting pupil', () => {
+  let total = 0, deep = 0
+  for (let seed = 0; seed < 100; seed++) {
+    const { defs } = driftPlan(9000, 9000, false, seed * 1000003)
+    for (const [, phase, path] of defs.matchAll(/id="prts-(gap|mend|relapse)-[^"]+"><path clip-rule="evenodd" d="([^"]+)"/g)) {
+      // Count full runs before the small surviving fragments are put back.
+      let rows = 0
+      for (const [, x, tip, height] of path.matchAll(/M(\d+) \d+H(\d+)v(\d+)H/g)) {
+        if (Math.min(x, tip) < 296 && Math.max(x, tip) > 296) rows += Number(height)
+      }
+      if (phase !== 'gap') assert.equal(rows, 0)
+      else {
+        total++
+        if (rows) deep++
+        assert.ok(rows <= 15)
+      }
+    }
+  }
+  assert.ok(total > 1000)
+  assert.ok(deep / total > .35 && deep / total < .45)
+})
+
+test('colour separation follows the same cut and expires before the next clear frame', () => {
+  let trailing = 0
+  for (const seed of [4, 105, 1012, 65737]) {
+    const { frames, chroma, defs } = driftPlan(9000, 9000, false, seed)
+    const peaks = frames.filter(f => f.filter !== 'none')
+    assert.equal(chroma.length, peaks.length * 2 + 2)
+    for (const [i, peak] of peaks.entries()) {
+      const [start, end] = chroma.slice(1 + i * 2, 3 + i * 2)
+      assert.equal(start.offset, peak.offset)
+      assert.equal(start.filter, peak.filter.replace('drift-', 'chroma-'))
+      assert.ok(defs.includes('id="' + start.filter.slice(5, -1) + '"'))
+      assert.equal(end.filter, 'none')
+      const next = frames.find(f => f.offset > peak.offset)
+      const clear = frames.find(f => f.offset > peak.offset && f.clipPath === 'none')
+      assert.ok(end.offset >= next.offset && end.offset <= clear.offset)
+      const lag = Math.round((end.offset - next.offset) * 9000)
+      assert.ok(lag <= 63)
+      if (lag > 0) trailing++
+    }
+  }
+  assert.ok(trailing > 0)
+})
+
+test('transcript tears follow actual missing rows and leave blinks and recognition clear', () => {
+  const { beats } = planEyeMotion({ kind: 'double', random: () => .5 })
+  let local = 0, partial = 0, full = 0, lingering = 0
+  for (let seed = 1; seed <= 50; seed++) {
+    const { frames, defs, bursts } = driftPlan(9000, 9000, false, seed * 1000003, beats)
+    local += frames.filter(f => f.filter !== 'none').length - bursts.length
+    for (const { start, peakEnd, end, rows, side, power } of bursts) {
+      const peak = frames.find(f => f.offset === start / 9000 && f.filter !== 'none')
+      assert.ok(peak.clipPath.includes(side < 0 ? 'gap-left' : 'gap-right'))
+      const gap = defs.split('id="' + peak.clipPath.slice(5, -1) + '"')[1].split('</clipPath>')[0]
+      assert.ok(rows.length >= 1 && rows.length <= 2)
+      for (const { x, y, height } of rows) {
+        if (x !== undefined) {
+          assert.ok(gap.includes(`M${side < 0 ? 0 : 640} ${y}H${x}v${height}H`))
+        } else {
+          assert.ok(power >= 62)
+          assert.ok([...gap.matchAll(/M(\d+) (\d+)H(\d+)v(\d+)H/g)].some(([, a, top, b, h]) =>
+            +top === y && +h === height && Math.min(a, b) < 296 && Math.max(a, b) > 296))
+        }
+      }
+      if (rows[0].x === undefined) full++
+      else partial++
+      const clear = frames.findIndex(f => f.offset > peak.offset && f.clipPath === 'none')
+      const lag = Math.round(end - frames[clear].offset * 9000)
+      assert.ok(start < peakEnd && peakEnd <= end && lag >= 0 && lag <= 59)
+      if (lag > 0) lingering++
+      assert.ok(end / 9000 <= frames[clear + 1].offset)
+      assert.ok(end <= 4310 || start >= 4800)
+      for (const beat of beats) assert.ok(end <= beat.start || start >= beat.release + (beat.end - beat.release) * .45)
+    }
+  }
+  assert.ok(local > 0 && partial > full && full > 0 && lingering > 0)
+})
+
+test('linked rows switch sides with relay cuts and pause during both forms of reconnection', () => {
+  const relay = driftPlan(9000, 9000, true, 4).bursts.filter(b => b.start >= 5360 && b.start < 6360)
+  assert.deepEqual(relay.map(b => [b.start, b.end, b.side]), [
+    [5360, 5420, 1], [5420, 5500, -1], [5500, 5580, 1],
+    [6100, 6170, -1], [6170, 6260, 1], [6260, 6330, -1],
+  ])
+  for (const [at, span] of [[2900, 1000], [5850, 1000], [6930, 360]]) {
+    const { bursts } = driftPlan(9000, at, false, 4, [], span)
+    const losses = bursts.filter(b => b.end > at)
+    const percent = t => Math.round((t - at) / span * 100)
+    assert.deepEqual(losses.map(b => [percent(b.start), percent(b.end), b.side]),
+      [[0, 14, -1], [38, 48, 1], [48, 54, -1], [59, 70, 1]])
+    for (const { rows, side } of losses) assert.ok(rows.every(row => side * (row.x - 320) > 60))
+  }
+})
+
+test('random edge breaks yield to eye contact, crossover and signal loss', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    for (const [lossAt, relay] of [[9000, true], [2500 + seed * 39, false], [5850 + seed * 33, false]]) {
+      const { frames } = driftPlan(9000, lossAt, relay, seed)
+      for (let i = 0; i < frames.length - 1; i++) {
+        const start = Math.round(frames[i].offset * 9000)
+        const end = Math.round(frames[i + 1].offset * 9000)
+        assert.ok(start < end)
+        if (frames[i].clipPath === 'none') continue
+        assert.ok(end <= lossAt)
+        assert.ok(end <= 4310 || start >= 4800)
+        if (relay) assert.ok(end <= 5360 || start >= 6360)
+      }
+    }
+  }
+})
+
+test('the relay puts an independently animated eye behind the animated foreground', () => {
+  const eye = JSDOM.fragment(signalEye(true))
+  const [back, front] = eye.querySelector('[data-prts-eye-feed]').children
+  assert.ok(back.matches('[data-prts-amiya-eye][visibility="hidden"]'))
+  assert.ok(back.querySelector('[clip-path="url(#prts-amiya-opening)"] [data-prts-amiya-iris]'))
+  assert.ok(front.matches('[data-prts-priestess-eye]'))
+  assert.ok(front.querySelector('[clip-path="url(#prts-eye-opening)"] [data-prts-eye-iris]'))
+  assert.notEqual(back.querySelector('#prts-amiya-opening path').getAttribute('d'),
+    eye.querySelector('[data-prts-eye-opening]').getAttribute('d'))
+})
+
+test('after the greeting, the 8% relay, 35% signal loss and 2% disconnect are mutually exclusive', t => {
   const ending = f => {
     const layer = f.document.querySelector('[data-prts-conversation-signal]')
-    return [layer.hasAttribute('data-prts-signal-drop'), layer.hasAttribute('data-prts-signal-disconnect')]
+    const relay = layer.hasAttribute('data-prts-signal-relay')
+    assert.equal(layer.querySelectorAll('[data-prts-amiya-eye]').length, relay ? 1 : 0)
+    assert.equal(layer.querySelectorAll('[data-prts-priestess-eye]').length, relay ? 1 : 0)
+    const drop = layer.hasAttribute('data-prts-signal-drop')
+    const disconnect = layer.hasAttribute('data-prts-signal-disconnect')
+    assert.equal(layer.querySelectorAll('clipPath[id^="prts-loss-"]').length, drop || disconnect ? 5 : 0)
+    assert.equal(layer.querySelectorAll('clipPath[id^="prts-acquire-"]').length, 4)
+    assert.equal(layer.querySelectorAll('[data-prts-eye-delayed][href="#prts-iris-art"]').length, 2)
+    assert.equal(layer.querySelectorAll('#prts-row-shift').length, drop || disconnect ? 1 : 0)
+    assert.equal(layer.querySelectorAll('#prts-edge-break').length, relay ? 1 : 0)
+    assert.equal(layer.querySelectorAll('[data-prts-lash-noise]').length, relay ? 0 : 1)
+    for (const side of ['front', 'back']) {
+      assert.equal(layer.querySelectorAll(`clipPath[id^="prts-${side}-"]`).length, relay ? 5 : 0)
+    }
+    return [drop, disconnect, relay]
   }
-  for (const [roll, drop, disconnect] of [
-    [.01999, false, true], [.02, true, false], [.36999, true, false], [.37, false, false],
+  for (const [roll, drop, disconnect, relay] of [
+    [.01999, false, true, false], [.02, true, false, false], [.36999, true, false, false],
+    [.37, false, false, true], [.44999, false, false, true], [.45, false, false, false],
   ]) {
     const rolls = [.5, roll, .5, drop ? .2 : .5, .5, .5]
     const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 }, rolls)
     assert.equal(showCaption(f), '好久不见。')
-    assert.deepEqual(ending(f), [false, false])
+    assert.deepEqual(ending(f), [false, false, false])
     showCaption(f)
-    assert.deepEqual(ending(f), [drop, disconnect])
+    assert.deepEqual(ending(f), [drop, disconnect, relay])
     if (disconnect) {
       showCaption(f)
-      assert.deepEqual(ending(f), [false, false])
+      assert.deepEqual(ending(f), [false, false, false])
     }
     f.fire(drop ? 6850 : 9000)
     assert.ok(!f.visible())
@@ -345,6 +518,85 @@ test('finishing cancels pending starts, while a new turn replaces an unfinished 
   f.running(false, { kind: 'approval' })
   assert.ok(!f.visible())
   assert.equal(f.timers.size, 0)
+})
+
+function turnEvent(f, type, turn, kind = 'append') {
+  f.events.set({ change: { kind, entries: [{ type: 'event', event: { type, data: { turn } } }] } })
+}
+
+test('consecutive turns each get a start even when the driver stays running', t => {
+  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  f.running()
+  f.advance(100)
+  turnEvent(f, 'turn/start', 1)
+  f.fire(500)
+  f.advance(9000)
+  f.fire(9000)
+  turnEvent(f, 'turn/end', 1)
+  assert.equal(f.timers.size, 0)
+  turnEvent(f, 'turn/start', 2)
+  f.fire(500)
+  assert.ok(f.visible())
+  turnEvent(f, 'turn/end', 2)
+  assert.ok(f.visible())
+  turnEvent(f, 'turn/start', 3)
+  assert.ok(!f.visible())
+  f.fire(500)
+  assert.ok(f.visible())
+  assert.equal(f.rolls(), 3)
+  f.signal.dispose()
+  assert.equal(f.events.listeners.size, 0)
+})
+
+test('turn notifications do not reroll misses or play historical and duplicate starts', t => {
+  const f = mount(t, { signalMode: 'all', signalFrequency: 50, signalCooldown: 0 }, [.8, .1, .5])
+  turnEvent(f, 'turn/start', 6)
+  f.running()
+  turnEvent(f, 'turn/start', 6)
+  turnEvent(f, 'turn/start', 6)
+  turnEvent(f, 'turn/start', 1, 'prepend')
+  turnEvent(f, 'turn/start', 6, 'replace')
+  turnEvent(f, 'step/start', 6)
+  assert.equal(f.rolls(), 1)
+  assert.equal(f.timers.size, 0)
+  turnEvent(f, 'turn/start', 7)
+  f.fire(500)
+  assert.ok(f.visible())
+  assert.equal(f.rolls(), 3)
+})
+
+test('a running baseline stays quiet until the next live turn and keeps permission and interval checks', t => {
+  const f = mount(t, { late: true, signalFrequency: 100, permissionSignal: false })
+  f.running()
+  f.connect()
+  turnEvent(f, 'turn/start', 1, 'replace')
+  turnEvent(f, 'step/start', 1)
+  turnEvent(f, 'turn/end', 1)
+  turnEvent(f, 'turn/start', 2)
+  assert.equal(f.timers.size, 0)
+  f.permission.set({ currentValue: 'danger-full-access' })
+  f.fire(500)
+  assert.ok(f.visible())
+  turnEvent(f, 'turn/end', 2)
+  turnEvent(f, 'turn/start', 3)
+  assert.equal(f.timers.size, 0)
+  assert.ok(!f.visible())
+  f.update({ signalMode: 'off' })
+  assert.equal(f.events.listeners.size, 0)
+})
+
+test('remounting the same conversation keeps its selected start and visible scene', async t => {
+  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  f.running()
+  const replacement = f.main.cloneNode(true)
+  f.main.replaceWith(replacement)
+  await Promise.resolve()
+  f.fire(500)
+  assert.ok(f.visible())
+  replacement.replaceWith(f.main)
+  await Promise.resolve()
+  assert.ok(f.visible())
+  assert.equal(f.rolls(), 1)
 })
 
 test('all frequencies share a fixed start and the same independent repeat window', t => {
@@ -573,4 +825,27 @@ test('the isolated eye needs no image request and releases the scene on expiry o
   f.running(true, { kind: 'approval' })
   assert.equal(f.timers.size, 0)
   assert.ok(!f.visible())
+})
+
+test('only a relay mounts the second iris plate, with an independent pupil under the glints', () => {
+  assert.doesNotMatch(signalEye(false), /data-prts-amiya-/)
+  const eye = JSDOM.fragment(signalEye(true))
+  const iris = eye.querySelector('[data-prts-amiya-focus] [data-prts-amiya-iris]')
+  assert.ok(iris.querySelector('image[clip-path="url(#prts-amiya-bound)"]'))
+  assert.ok(iris.querySelector('[data-prts-amiya-pupil] + [data-prts-amiya-light]'))
+  assert.equal(iris.querySelector('[data-prts-eye-glint]'), null)
+  const ids = Array.from(eye.querySelectorAll('[id]'), node => node.id)
+  assert.equal(new Set(ids).size, ids.length)
+})
+
+test('a returning greeting uses the same single eye for natural endings, drops and relays', t => {
+  for (const roll of [.2, .4, .45, .99]) {
+    const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 }, [roll, 0, .5, .5])
+    f.window.localStorage.setItem('dsh.ui.prts.lastSignalLine', '不准忘记我。')
+    assert.equal(showCaption(f), '好久不见。')
+    const eye = f.document.querySelector('[data-prts-signal-eye]')
+    assert.equal(eye.getAttribute('viewBox'), '0 0 640 300')
+    assert.equal(eye.querySelectorAll('[data-prts-eye-drift] [data-prts-eye-iris]').length, 1)
+    assert.equal(eye.querySelectorAll('[data-prts-amiya-eye]').length, roll === .4 ? 1 : 0)
+  }
 })
