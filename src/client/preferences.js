@@ -70,9 +70,11 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   motion: 'system',
   bootAnimation: true,
   permissionSignal: true,
+  permissionSignalLight: false,
   signalMode: 'full',
   signalCooldown: 30,
   signalFrequency: 15,
+  signalMeanMinutes: 30,
   composerGlass: false,
   backgroundMode: 'off',
   backgroundDim: .45,
@@ -169,11 +171,13 @@ export const PARTICLE_DETAIL_LEVELS = Object.freeze({
   standard: Object.freeze({ conversationParticleDensity: 'light', heroParticleDensity: 'standard' }),
   precise: Object.freeze({ conversationParticleDensity: 'dense', heroParticleDensity: 'ultra' }),
 })
+export const SIGNAL_KEYS = Object.freeze(['permissionSignal', 'permissionSignalLight', 'signalMode', 'signalCooldown', 'signalFrequency', 'signalMeanMinutes'])
+
 export const PREFERENCE_GROUPS = Object.freeze({
   background: Object.freeze(['texture', 'backgroundMode', 'backgroundDim', 'heroContrast', 'sidebarOpacity', 'rightSidebarOpacity', 'railOpacity', 'bakerOpacity', 'classicUserOpacity', 'sidebarBlur', 'rightSidebarBlur', 'railBlur', 'bakerBlur', 'classicUserBlur']),
   particles: Object.freeze(['conversationParticleDensity', 'heroParticleDensity', 'particleTraversalSpeed']),
   material: Object.freeze(['glass', 'composerGlass']),
-  accessibility: Object.freeze(['motion', 'bootAnimation', 'permissionSignal', 'signalMode', 'signalCooldown', 'signalFrequency', 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
+  accessibility: Object.freeze(['motion', 'bootAnimation', ...SIGNAL_KEYS, 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
   aiTools: Object.freeze(['aiToolsEnabled']),
   navigation: Object.freeze(['sessionPinStyle', 'railDefaultHidden', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
   conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionGlow', 'sessionFlowPalette', 'sessionSandPalette', 'sessionSandCustomColor', 'sessionSandPaletteLight', 'sessionSandCustomColorLight', 'sessionSandColorLinked', 'sessionSandColorSource', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
@@ -181,7 +185,8 @@ export const PREFERENCE_GROUPS = Object.freeze({
 
 const TEXTURES = new Set(['off', 'restrained', 'full'])
 const GLASS_STRENGTHS = new Set(['off', 'soft', 'standard', 'clear'])
-export const SIGNAL_COOLDOWNS = Object.freeze([0, 5, 30, 60])
+export const SIGNAL_COOLDOWNS = Object.freeze([0, 1, 5, 10, 15, 30, 60])
+export const SIGNAL_MEANS = Object.freeze([[0, '关闭'], [60, '稀有'], [30, '偶尔'], [15, '频繁']])
 const SIGNAL_MODES = new Set(['off', 'full', 'all'])
 const MOTIONS = new Set(['system', 'on', 'reduced'])
 const PARTICLE_DENSITIES = new Set(['sparse', 'light', 'standard', 'dense', 'ultra'])
@@ -298,9 +303,12 @@ export function normalizePreferences(value) {
     glass: normalizeGlass(input),
     motion: input.motion === 'full' ? 'system' : enumOr(input.motion, MOTIONS, DEFAULT_PREFERENCES.motion),
     permissionSignal: booleanOr(input.permissionSignal, DEFAULT_PREFERENCES.permissionSignal),
+    permissionSignalLight: booleanOr(input.permissionSignalLight, DEFAULT_PREFERENCES.permissionSignalLight),
     signalMode: enumOr(input.signalMode, SIGNAL_MODES, DEFAULT_PREFERENCES.signalMode),
     signalFrequency: Number.isInteger(input.signalFrequency) && input.signalFrequency >= 1 && input.signalFrequency <= 100
       ? input.signalFrequency : DEFAULT_PREFERENCES.signalFrequency,
+    signalMeanMinutes: SIGNAL_MEANS.some(([minutes]) => minutes === input.signalMeanMinutes)
+      ? input.signalMeanMinutes : DEFAULT_PREFERENCES.signalMeanMinutes,
     signalCooldown: SIGNAL_COOLDOWNS.includes(input.signalCooldown) ? input.signalCooldown : DEFAULT_PREFERENCES.signalCooldown,
     bakerLoading: input.bakerLoading === true,
     backgroundMode: ['off', 'split', 'full'].includes(input.backgroundMode) ? input.backgroundMode : 'off',
@@ -398,6 +406,10 @@ export function updatePreferenceValue(value, key, nextValue) {
   if (key === 'preset') return applyVisualPreset(value, nextValue)
   if (key === 'particleDetail') return applyParticleDetail(value, nextValue)
   const current = normalizePreferences(value)
+  // Keep the original boolean compatible with existing host settings and theme files.
+  if (key === 'permissionSignalLevel') {
+    return { ...current, permissionSignal: nextValue !== 'off', permissionSignalLight: nextValue === 'light' }
+  }
   if (key === 'sessionSandColorLink') {
     const linked = nextValue === 'light' || nextValue === 'dark'
     return normalizePreferences({ ...current, sessionSandColorLinked: linked,

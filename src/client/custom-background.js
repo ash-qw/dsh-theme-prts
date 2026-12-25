@@ -1,3 +1,4 @@
+import { setText } from './set-text.js'
 import { mountFileDrop } from './file-drop.js'
 import { createBackgroundLayout } from './background-layout.js'
 import { mountBackgroundRegionEditor, backgroundRegionMarkup } from './background-region-editor.js'
@@ -9,12 +10,36 @@ function backgroundImageUrl(entry) {
 }
 export function createBackgroundStore({ window, document }) {
   let state = { revision: -1, sidebar: null, conversation: null, full: null }, disposed = false, refreshing
+  let wallpaper
+  // Chromium can invalidate the entire frame when a URL is parsed again via
+  // var() during unrelated style changes. Keep the image declaration stable
+  // across edits, including changes to the crop, shade and sidebar dimensions.
+  function syncWallpaper() {
+    const rules = []
+    for (const [mode, slot] of [['split', 'conversation'], ['full', 'full']]) {
+      const url = backgroundImageUrl(state[slot])
+      if (url) rules.push(`html:root[data-dsh-prts][data-prts-background-mode="${mode}"][data-prts-background-${slot}] [data-prts-region="frame"] { background-image: url("${url}"); }`)
+    }
+    if (!rules.length) {
+      wallpaper?.remove()
+      wallpaper = undefined
+      return
+    }
+    if (!wallpaper) {
+      wallpaper = document.createElement('style')
+      wallpaper.dataset.prtsWallpaper = ''
+    }
+    const css = rules.join('\n')
+    if (wallpaper.textContent !== css) wallpaper.textContent = css
+    if (!wallpaper.isConnected) document.head.append(wallpaper)
+  }
   const listeners = new Set()
   const layout = createBackgroundLayout({window,document})
   const abort = window.AbortController ? new window.AbortController() : null
   const apply = value => {
     if (disposed || !Number.isSafeInteger(value.revision) || value.revision <= state.revision) return
     state = value
+    syncWallpaper()
     layout.update(state)
     for (const slot of Object.keys(backgroundLabels)) {
       const url = backgroundImageUrl(state[slot])
@@ -51,6 +76,7 @@ export function createBackgroundStore({ window, document }) {
       catch (error) { await refresh().catch(() => {}); throw error }
     },
     dispose() {
+      wallpaper?.remove()
       layout.dispose()
       document.documentElement.style.removeProperty('--prts-sidebar-image-ratio')
       disposed = true; abort?.abort(); listeners.clear()
@@ -137,13 +163,13 @@ export function mountBackgroundSettings({ panel, window, store, onChange }) {
     section.querySelector('[data-prts-background-images]').hidden = mode === 'off'
     section.querySelector('[data-prts-background-shade]').hidden = mode === 'off'
     range.value = String(Math.round((preferences.backgroundDim ?? .45) * 100))
-    section.querySelector('output').textContent = `${range.value}%`
+    setText(section.querySelector('output'), `${range.value}%`)
     for (const slot of Object.keys(backgroundLabels)) {
       const url = backgroundImageUrl(state[slot])
       section.querySelector(`[data-prts-background-card="${slot}"]`).hidden = mode === 'off' || (mode === 'full') !== (slot === 'full')
       section.querySelector(`[data-prts-background-image-controls="${slot}"]`).toggleAttribute('data-has-image', Boolean(url))
       section.querySelector(`[data-prts-background-thumbnail="${slot}"]`).style.backgroundImage = url ? `url("${url}")` : ''
-      section.querySelector(`[data-prts-background-caption="${slot}"]`).textContent = url ? '替换图片' : '选择图片'
+      setText(section.querySelector(`[data-prts-background-caption="${slot}"]`), url ? '替换图片' : '选择图片')
       section.querySelector(`[data-prts-background-remove="${slot}"]`).hidden = !url
       section.querySelector(`[data-prts-background-region-open="${slot}"]`).hidden = !url
     }
@@ -181,7 +207,7 @@ export function mountBackgroundSettings({ panel, window, store, onChange }) {
     const slot = event.target.dataset.prtsBackgroundFile
     if (slot && event.target.files?.[0]) { void save(slot, event.target.files[0]); event.target.value = '' }
   }
-  const input = event => { if (event.target === range) section.querySelector('output').textContent = `${range.value}%` }
+  const input = event => { if (event.target === range) setText(section.querySelector('output'), `${range.value}%`) }
   section.addEventListener('click', click); section.addEventListener('change', change); section.addEventListener('input', input)
   const drops = Object.keys(backgroundLabels).map(slot => mountFileDrop({
     area: section.querySelector(`[data-prts-background-image-controls="${slot}"]`),

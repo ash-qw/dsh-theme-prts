@@ -1,3 +1,5 @@
+import { setText } from './set-text.js'
+
 // Ring geometry adapted from React Bits CometDial (David Haz).
 // See src/vendor/react-bits/LICENSE.md and THIRD_PARTY_NOTICES.md.
 export const BACKGROUND_OPACITY_CONTROLS = Object.freeze([
@@ -39,7 +41,7 @@ export function mountOpacityDials({ section, window, onChange }) {
     const materialPreview = container.querySelector('[data-prts-material-preview]')
     let value = definition.value, saved = value, grip = null, timer
     let blurValue = definition.blurDefault, savedBlur = blurValue
-    const paint = next => {
+    const paint = (next, animate = true) => {
       const previous = value
       value = dialClamp(next)
       const angle = 110 + value * 3.2, [x,y] = dialPoint(angle)
@@ -48,7 +50,7 @@ export function mountOpacityDials({ section, window, onChange }) {
       svg.setAttribute('aria-valuenow', value);svg.setAttribute('aria-valuetext', `${value}%`)
       input.value = value
       window.clearTimeout(timer)
-      const reach = Math.min(65, Math.abs(value - previous) * 3.2)
+      const reach = animate ? Math.min(65, Math.abs(value - previous) * 3.2) : 0
       tail.setAttribute('d', reach && value !== previous ? dialArc(Math.max(110, value > previous ? angle-reach : angle), Math.min(430, value > previous ? angle : angle+reach)) : '')
       tail.style.opacity = reach ? '.5' : '0'
       if (reach) timer = window.setTimeout(() => {tail.style.opacity = '0'}, 160)
@@ -93,7 +95,7 @@ export function mountOpacityDials({ section, window, onChange }) {
     const paintBlur = next => {
       blurValue = Math.min(32, Math.max(0, Math.round(next)))
       blurInput.value = blurValue
-      blurOutput.value = `${blurValue}px`
+      setText(blurOutput, `${blurValue}px`)
       materialPreview.style.setProperty(definition.blurProperty, `${blurValue}px`)
     }
     const previewBlur = next => {
@@ -113,11 +115,11 @@ export function mountOpacityDials({ section, window, onChange }) {
       update(preferences, active, inactiveNote) {
         container.hidden = Boolean(definition.theme && preferences.conversationStyle !== definition.theme)
         saved = 100 - Math.round((preferences[definition.key] ?? (100 - definition.value) / 100) * 100)
-        if (!grip && section.ownerDocument.activeElement !== input) paint(saved)
+        if (!grip && section.ownerDocument.activeElement !== input && saved !== value) paint(saved, false)
         savedBlur = preferences[definition.blurKey] ?? definition.blurDefault
         if (section.ownerDocument.activeElement !== blurInput) paintBlur(savedBlur)
         blurControl.hidden = !active
-        container.querySelector('[data-prts-opacity-note]').textContent = active ? '' : inactiveNote
+        setText(container.querySelector('[data-prts-opacity-note]'), active ? '' : inactiveNote)
       },
       dispose() { if(grip)finish({},true);window.clearTimeout(timer);for(const [el,type,fn] of bindings)el.removeEventListener(type,fn) },
     }

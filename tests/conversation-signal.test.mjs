@@ -61,11 +61,19 @@ test('normalization and reset keep full access and a half hour as defaults, and 
   assert.equal(custom.permissionSignal, false)
   assert.equal(custom.signalCooldown, 0)
   assert.equal(custom.signalMode, 'all')
+  assert.equal(custom.signalMeanMinutes, 30)
+  for (const signalMeanMinutes of [0, 15, 30, 60]) {
+    assert.equal(normalizePreferences({ signalMeanMinutes }).signalMeanMinutes, signalMeanMinutes)
+  }
+  for (const signalMeanMinutes of [1, 3, 5, -1, '15', null]) {
+    assert.equal(normalizePreferences({ signalMeanMinutes }).signalMeanMinutes, 30)
+  }
   for (const p of [normalizePreferences({ signalMode: 'auto', signalCooldown: -5 }), resetPreferenceGroup(custom, 'accessibility')]) {
     assert.equal(p.permissionSignal, true)
     assert.equal(p.signalMode, 'full')
     assert.equal(p.signalCooldown, 30)
     assert.equal(p.signalFrequency, 15)
+    assert.equal(p.signalMeanMinutes, 30)
   }
 })
 
@@ -88,7 +96,7 @@ test('only a confirmed projection qualifies, with one initial draw per running s
   assert.equal(f.rolls(), 2)
   f.running(false)
   f.running()
-  assert.equal(f.timers.size, 0)
+  assert.ok([...f.timers.values()][0] > 30 * 60_000)
   f.update({ signalCooldown: 0 })
   f.fire(500)
   assert.ok(f.visible())
@@ -142,6 +150,20 @@ test('full access interference is independent of the eye, running state and stor
   assert.equal(f.window.localStorage.getItem('dsh.ui.prts.lastSignalLine'), null)
 })
 
+test('light interference uses one short shift without tears, RGB separation or echoes', t => {
+  const f = mount(t, { signalMode: 'off', permissionSignalLight: true })
+  f.permission.set({ currentValue: 'danger-full-access' })
+  f.fire(250)
+  const layer = f.document.querySelector('[data-prts-permission-light]')
+  assert.ok(layer)
+  assert.equal(layer.querySelectorAll('filter').length, 1)
+  assert.ok(layer.querySelector('filter[id$="-shift"]'))
+  assert.equal(layer.querySelectorAll('feColorMatrix').length, 0)
+  f.fire(220)
+  assert.ok(!layer.isConnected)
+  assert.equal(f.timers.size, 0)
+})
+
 test('initial permission hydration, reduced motion and rebinding a full-access session stay quiet', async t => {
   const f = mount(t, { signalMode: 'all' })
   const full = () => f.permission.set({ currentValue: 'danger-full-access' })
@@ -192,7 +214,7 @@ test('the full-access delay is cancelled by disabling interference, hiding the p
 })
 
 test('a miss is not rerolled on activity or switching back from another session', async t => {
-  const f = mount(t, { signalMode: 'all' }, .15)
+  const f = mount(t, { signalMeanMinutes: 0, signalMode: 'all' }, .15)
   f.running()
   f.main.dataset.conversationSession = 'b'
   await Promise.resolve()
@@ -557,7 +579,7 @@ test('consecutive turns each get a start even when the driver stays running', t 
 })
 
 test('turn notifications do not reroll misses or play historical and duplicate starts', t => {
-  const f = mount(t, { signalMode: 'all', signalFrequency: 50, signalCooldown: 0 }, [.8, .1, .5])
+  const f = mount(t, { signalMeanMinutes: 0, signalMode: 'all', signalFrequency: 50, signalCooldown: 0 }, [.8, .1, .5])
   turnEvent(f, 'turn/start', 6)
   f.running()
   turnEvent(f, 'turn/start', 6)
@@ -570,7 +592,7 @@ test('turn notifications do not reroll misses or play historical and duplicate s
   turnEvent(f, 'turn/start', 7)
   f.fire(500)
   assert.ok(f.visible())
-  assert.equal(f.rolls(), 3)
+  assert.equal(f.rolls(), 2)
 })
 
 test('a running baseline stays quiet until the next live turn and keeps permission and interval checks', t => {
@@ -587,7 +609,7 @@ test('a running baseline stays quiet until the next live turn and keeps permissi
   assert.ok(f.visible())
   turnEvent(f, 'turn/end', 2)
   turnEvent(f, 'turn/start', 3)
-  assert.equal(f.timers.size, 0)
+  assert.ok([...f.timers.values()][0] > 30 * 60_000)
   assert.ok(!f.visible())
   f.update({ signalMode: 'off' })
   assert.equal(f.events.listeners.size, 0)
@@ -607,108 +629,120 @@ test('remounting the same conversation keeps its selected start and visible scen
   assert.equal(f.rolls(), 1)
 })
 
-test('all frequencies share a fixed start and the same independent repeat window', t => {
-  for (const signalFrequency of [1, 15, 99, 100]) {
-    for (const [offset, ms] of [[0, 0], [.5, 30_000], [.99999, 59_999]]) {
-      const rolls = signalFrequency === 100 ? [offset] : [0, offset, 0]
-      const f = mount(t, { signalMode: 'all', signalFrequency, signalCooldown: 0 }, rolls)
-      f.running()
-      f.advance(500)
-      f.fire(500)
-      assert.ok(f.visible())
-      f.advance(9000)
-      f.fire(9000)
-      assert.ok(!f.visible())
-      f.running()
-      f.list.set({})
-      f.advance(51_000 + ms)
-      f.fire(51_000 + ms)
-      assert.ok(f.visible())
-      f.fire(9000)
-      f.running()
-      assert.equal(f.timers.size, 0)
-      assert.equal(f.rolls(), signalFrequency === 100 ? 1 : 3)
-    }
-  }
-})
+function timeRun(t, options, rolls = .5) {
+  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0, ...options }, rolls)
+  t.mock.method(Date, 'now', () => 10_000_000 + f.window.performance.now())
+  f.tick = ms => { f.advance(ms); f.fire(ms) }
+  return f
+}
 
-test('only an actual appearance gets a second draw, using the latest frequency just once', t => {
-  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 }, [.5, .15])
+const median = minutes => Math.round(Math.LN2 * minutes * 60_000)
+
+test('the initial draw and recurring exponential waits are independent, without a count limit', t => {
+  const f = timeRun(t, { signalFrequency: 1 }, [.5, .5, .5, .5, .5])
   f.running()
-  f.fire(500)
-  f.advance(9000)
-  f.fire(9000)
-  f.update({ signalFrequency: 15 })
-  f.advance(81_000)
-  f.fire(81_000)
-  assert.ok(!f.visible())
   assert.equal(f.rolls(), 2)
-  f.update({ signalFrequency: 100 })
-  f.running()
-  assert.equal(f.timers.size, 0)
-})
-
-test('the chosen minimum shifts the repeat window without drawing a new offset', t => {
-  const f = mount(t, { signalMode: 'all', signalFrequency: 100 }, .5)
-  f.running()
-  f.fire(500)
-  f.advance(9000)
-  f.fire(9000)
-  for (const minutes of [30, 60, 5, 0]) {
-    f.update({ signalCooldown: minutes })
-    assert.deepEqual([...f.timers.values()], [(minutes || 1) * 60_000 + 21_000])
+  assert.equal(f.window.localStorage.getItem('dsh.ui.prts.lastSignal'), null)
+  f.tick(median(30))
+  for (let i = 0; i < 3; i++) {
+    assert.ok(f.visible())
+    f.tick(9000)
+    f.running()
+    f.list.set({})
+    assert.equal(f.rolls(), i + 3)
+    if (i < 2) f.tick(median(30) - 9000)
   }
-  assert.equal(f.rolls(), 1)
-  f.running(false)
+  turnEvent(f, 'turn/end', 1)
   assert.equal(f.timers.size, 0)
-  f.running()
-  f.fire(500)
-  assert.ok(f.visible())
 })
 
-test('switching away preserves only a future repeat, and a hidden or blocked repeat is not replayed', async t => {
-  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 }, .5)
+test('mean changes restart the wait, initial probability changes leave it intact and off cancels it', t => {
+  const f = timeRun(t, { signalCooldown: 5 })
   f.running()
-  f.fire(500)
-  f.advance(9000)
-  f.fire(9000)
+  f.tick(500)
+  f.tick(9000)
+  for (const minutes of [30, 60, 15]) {
+    f.update({ signalMeanMinutes: minutes })
+    assert.deepEqual([...f.timers.values()], [291_000 + median(minutes)])
+  }
+  f.update({ signalFrequency: 1 })
+  assert.equal(f.rolls(), 3)
+  f.update({ signalCooldown: 0 })
+  assert.deepEqual([...f.timers.values()], [median(15)])
+  f.update({ signalMeanMinutes: 0 })
+  f.running()
+  assert.equal(f.timers.size, 0)
+  f.update({ signalMeanMinutes: 30 })
+  f.tick(median(30))
+  assert.ok(f.visible())
+  f.running(false)
+  f.tick(9000)
+  assert.equal(f.timers.size, 0)
+})
+
+test('a short absence preserves the remaining wait and missing an arrival draws a fresh wait', async t => {
+  const f = timeRun(t, {}, [.5, .25, .75])
+  f.running()
+  f.tick(500)
+  f.tick(9000)
   f.main.dataset.conversationSession = 'b'
   await Promise.resolve()
   assert.equal(f.timers.size, 0)
   f.advance(30_000)
   f.main.dataset.conversationSession = 'a'
   await Promise.resolve()
-  assert.deepEqual([...f.timers.values()], [51_000])
+  assert.deepEqual([...f.timers.values()], [median(30) - 39_000])
   f.running(true, { kind: 'approval' })
   assert.equal(f.timers.size, 0)
-  f.advance(55_000)
+  f.advance(median(30))
   f.running()
-  assert.equal(f.timers.size, 0)
   assert.ok(!f.visible())
+  f.tick(Math.round(-Math.log(.75) * 1_800_000))
+  assert.ok(f.visible())
 })
 
-test('a repeat respects the shared cooldown and an open dialog', t => {
-  let now = Date.now()
-  t.mock.method(Date, 'now', () => now)
-  for (const modal of [false, true]) {
-    const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: modal ? 0 : 5 }, .5)
-    f.running()
-    f.fire(500)
-    f.advance(9000)
-    f.fire(9000)
-    const delay = modal ? 81_000 : 321_000
-    f.advance(delay)
-    now += 9000 + delay
-    if (modal) f.document.body.insertAdjacentHTML('beforeend', '<dialog open></dialog>')
-    else f.window.localStorage.setItem('dsh.ui.prts.lastSignal', String(Date.now()))
-    f.fire(delay)
-    assert.ok(!f.visible())
-    assert.equal(f.timers.size, 0)
-  }
+test('shared cooldown delays a new turn and moves its next arrival when another tab shows the eye', t => {
+  const f = timeRun(t, { signalCooldown: 5 })
+  const key = 'dsh.ui.prts.lastSignal'
+  f.window.localStorage.setItem(key, String(Date.now()))
+  f.running()
+  assert.deepEqual([...f.timers.values()], [300_000 + median(30)])
+  f.advance(60_000)
+  f.window.localStorage.setItem(key, String(Date.now()))
+  f.window.dispatchEvent(new f.window.StorageEvent('storage', { key }))
+  assert.equal(f.rolls(), 2)
+  f.tick(300_000 + median(30))
+  assert.ok(f.visible())
+  f.tick(9000)
+  f.window.localStorage.setItem(key, String(Date.now() + 300_000 + median(30) - 9000))
+  f.tick(300_000 + median(30) - 9000)
+  assert.ok(!f.visible())
+  assert.deepEqual([...f.timers.values()], [300_000 + median(30)])
+})
+
+test('a modal blocks an arrival without consuming cooldown or suppressing future appearances', t => {
+  const f = timeRun(t, { signalFrequency: 1 })
+  f.running()
+  f.document.body.insertAdjacentHTML('beforeend', '<dialog open></dialog>')
+  f.tick(median(30))
+  assert.ok(!f.visible())
+  assert.equal(f.window.localStorage.getItem('dsh.ui.prts.lastSignal'), null)
+  f.document.querySelector('dialog').remove()
+  f.tick(median(30))
+  assert.ok(f.visible())
+})
+
+test('a wait shorter than the current animation never overlaps or queues another scene', t => {
+  const f = timeRun(t, {}, [0, .5])
+  f.running()
+  f.tick(500)
+  f.tick(9000)
+  assert.ok(!f.visible())
+  assert.deepEqual([...f.timers.values()], [median(30)])
 })
 
 test('loading a running session, delayed permissions and late timers never replay a missed start', t => {
-  const f = mount(t, { late: true, signalFrequency: 100, permissionSignal: false }, .5)
+  const f = mount(t, { signalMeanMinutes: 0, late: true, signalFrequency: 100, permissionSignal: false }, .5)
   f.permission.set({ currentValue: 'danger-full-access' })
   f.running()
   f.connect()
@@ -739,7 +773,7 @@ test('loading a running session, delayed permissions and late timers never repla
 })
 
 test('a delayed initial session list does not turn a page reload into a new run', t => {
-  const f = mount(t, { late: true, signalMode: 'all', signalFrequency: 100 })
+  const f = mount(t, { signalMeanMinutes: 0, late: true, signalMode: 'all', signalFrequency: 100 })
   f.list.set({ phase: 'pending' })
   f.connect()
   f.running()
@@ -754,7 +788,7 @@ test('a delayed initial session list does not turn a page reload into a new run'
 })
 
 test('switching to a long-running session or lifting its cooldown cannot start the eye late', async t => {
-  const f = mount(t, { signalMode: 'all', signalFrequency: 100 })
+  const f = mount(t, { signalMeanMinutes: 0, signalMode: 'all', signalFrequency: 100 })
   f.main.dataset.conversationSession = 'b'
   await Promise.resolve()
   f.running()
@@ -776,7 +810,7 @@ test('switching to a long-running session or lifting its cooldown cannot start t
 })
 
 test('the previous five percent setting keeps its threshold', t => {
-  const f = mount(t, { signalMode: 'all', signalFrequency: 5 }, .05)
+  const f = mount(t, { signalMeanMinutes: 0, signalMode: 'all', signalFrequency: 5 }, .05)
   f.running()
   assert.equal(f.timers.size, 0)
   assert.equal(f.rolls(), 1)
@@ -792,7 +826,7 @@ test('the frequency slider accepts integer percentages and retains all previous 
 })
 
 test('every run skips the probability draw and still observes permissions and cooldown', t => {
-  const f = mount(t, { signalFrequency: 100, permissionSignal: false }, .999)
+  const f = mount(t, { signalMeanMinutes: 0, signalFrequency: 100, permissionSignal: false }, .999)
   f.running()
   assert.equal(f.timers.size, 0)
   f.permission.set({ currentValue: 'danger-full-access' })
@@ -801,7 +835,7 @@ test('every run skips the probability draw and still observes permissions and co
   assert.ok(f.visible())
   f.fire(9000)
   f.running()
-  assert.equal(f.timers.size, 1)
+  assert.equal(f.timers.size, 0)
   f.running(false)
   f.running()
   assert.equal(f.timers.size, 0)

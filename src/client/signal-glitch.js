@@ -72,9 +72,10 @@ export function separate(sample) {
     <feBlend in2="b" mode="screen"/>`
 }
 
-export function signalFilters(prefix, layer) {
+export function signalFilters(prefix, layer, light = false) {
   let filters = ''
   for (const [kind, scale] of [['tear', .096], ['blocks', .068], ['shift', .028]]) {
+    if (light && kind !== 'shift') continue
     const { map, noise } = slices(kind, !!layer)
     if (layer) {
       layer.style.setProperty('--prts-burst-' + kind, 'url(#' + prefix + '-' + kind + ')')

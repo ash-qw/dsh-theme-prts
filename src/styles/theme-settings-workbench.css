@@ -1057,7 +1057,7 @@ html[data-dsh-prts] [data-prts-corner-custom] [data-prts-corner-preview] { posit
 html[data-dsh-prts] [data-prts-corner-custom][aria-pressed="true"] [data-prts-corner-preview]::after { content: ""; position: absolute; left: 4px; top: 5px; width: 8px; height: 4px; border-left: 2px solid #172025; border-bottom: 2px solid #172025; transform: rotate(-45deg); }
 
 
-html[data-dsh-prts] [data-prts-theme-settings] [data-prts-settings-common] :is([data-prts-setting-row="cursor"], [data-prts-setting-row="permissionSignal"]) {
+html[data-dsh-prts] [data-prts-theme-settings] [data-prts-settings-common] [data-prts-setting-row="cursor"] {
   grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;
 }
 html[data-dsh-prts] [data-prts-theme-settings] [data-prts-setting-row="cursor"] > span { display:contents; }

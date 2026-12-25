@@ -1721,6 +1721,15 @@ test('hides the reused hero canvas when navigating to a disabled body field', as
 test('hero contrast requires a visible conversation background and follows the hero exit', async () => {
   const { dom, scroller, step } = fixture()
   const root = dom.window.document.documentElement
+  const gradients = []
+  dom.window.CanvasRenderingContext2D = class {}
+  dom.window.HTMLCanvasElement.prototype.getContext = () => ({
+    setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, fillRect() {},
+    createRadialGradient(...args) {
+      gradients.push(args)
+      return { addColorStop() {} }
+    },
+  })
   scroller.innerHTML = '<section data-phase="hero"><span data-slot="conversation.hero.brand.mark"></span><div data-composer-seat></div></section>'
   const adapter = createParticleFieldAdapter({document:dom.window.document,window:dom.window,emblemMasks:masksFor()})
   const prefs = {enabled:true,texture:'full',motion:'system',backgroundMode:'split',heroContrast:true}
@@ -1728,8 +1737,13 @@ test('hero contrast requires a visible conversation background and follows the h
     root.setAttribute('data-prts-background-sidebar','')
     adapter.update(prefs)
     assert.equal(adapter.inspect().heroContrast,0)
+    assert.equal(gradients.length, 0)
     root.setAttribute('data-prts-background-conversation','')
     adapter.update(prefs)
+    step()
+    const [x, y, , cx, cy, radius] = gradients.at(-1)
+    assert.ok(Number.isFinite(x) && Number.isFinite(y) && radius > 0)
+    assert.deepEqual([x, y], [cx, cy])
     assert.equal(adapter.inspect().heroContrast,1)
     adapter.update({...prefs,heroContrast:false})
     assert.equal(adapter.inspect().heroContrast,0)

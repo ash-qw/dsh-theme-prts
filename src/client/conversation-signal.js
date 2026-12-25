@@ -192,15 +192,16 @@ function showPermissionScreen(node) {
 
 // Share the optical effects with the eye without starting a scene or
 // touching its per-turn draw, cooldown, or last spoken line.
-export function playPermissionSignal(target, scope = 'settings') {
+export function playPermissionSignal(target, scope = 'settings', light = false) {
   const document = target.ownerDocument
   const window = document.defaultView
   if (document.hidden || themeMotionReduced(window) || window.matchMedia?.(SUPPRESS_SIGNAL)?.matches) return
-  const duration = scope === 'conversation' ? 2350 : 420
+  const duration = light ? 220 : scope === 'conversation' ? 2350 : 420
   const prefix = 'prts-access-' + scope
   let layer = document.createElement('div')
   layer.dataset.prtsPermissionSignal = scope
-  layer.innerHTML = '<svg width="0" height="0" focusable="false"><defs>' + signalFilters(prefix, layer)
+  if (light) layer.dataset.prtsPermissionLight = ''
+  layer.innerHTML = '<svg width="0" height="0" focusable="false"><defs>' + signalFilters(prefix, layer, light)
     + '</defs></svg><div></div>'
   target.append(layer)
   showPermissionScreen(layer)
@@ -237,11 +238,11 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     layer = undefined
   }
 
-  function coolingDown() {
+  function cooldownEnd() {
+    if (!preferences.signalCooldown) return 0
     // Share the interval across tabs without synchronizing session identifiers.
     try { lastShown = Math.max(lastShown, Number(window.localStorage.getItem(LAST_SIGNAL)) || 0) } catch {}
-    const elapsed = Date.now() - lastShown
-    return lastShown > 0 && elapsed >= 0 && elapsed < preferences.signalCooldown * MINUTE_MS
+    return lastShown > 0 && lastShown <= Date.now() ? lastShown + preferences.signalCooldown * MINUTE_MS : 0
   }
 
   function activeConversation() {
@@ -261,11 +262,10 @@ export function createConversationSignal({ document, window, getSessionStatus, g
   function show(run, repeat = false) {
     timer = undefined
     if (runs.get(sessionId) !== run || run.ended) return
-    if (!repeat && window.performance.now() - run.startedAt >= START_WINDOW_MS) return
+    if (!repeat && window.performance.now() - run.startedAt >= START_WINDOW_MS) return reconcile()
     const state = status?.getSnapshot().get(sessionId)
-    if (!canDisplay(state) || state?.running !== true || coolingDown()
-      || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden], [aria-hidden="true"])')) return
-    if (repeat && !selected()) return
+    if (!canDisplay(state) || state?.running !== true || cooldownEnd() > Date.now()
+      || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden], [aria-hidden="true"])')) return reconcile()
     try { lastLine = window.localStorage.getItem(LAST_LINE) ?? lastLine } catch {}
     const scene = chooseScene(lastLine, random)
     layer = renderEye(document, scene, rememberLine)
@@ -274,9 +274,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     gazeBounds = trackGazeBounds(window, main, layer)
     lastShown = Date.now()
     try { window.localStorage.setItem(LAST_SIGNAL, String(lastShown)) } catch {}
-    // Only a visible first scene earns one more chance. Keep the offset
-    // stable across status updates, switching away and interval changes.
-    if (!repeat) run.repeat = { shownAt: window.performance.now(), offset: Math.floor(random() * MINUTE_MS) }
+    run.repeat = nextAppearance(lastShown)
     const eye = layer.querySelector('[data-prts-signal-eye]')
     const beats = eye?.getAnimations && applyEyeMotion(eye, planEyeMotion({ first: !lastLine, ...scene }))
     const lossAt = scene.line === DISCONNECT ? DISCONNECT_AT_MS : scene.dropAt ?? SIGNAL_DURATION_MS
@@ -288,22 +286,35 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     }, scene.dropAt === undefined ? SIGNAL_DURATION_MS : scene.dropAt + DROP_DURATION_MS)
   }
 
+  function nextAppearance(now) {
+    const { signalMeanMinutes: mean, signalCooldown: cooldown } = preferences
+    if (!mean) return
+    // Inverse CDF of an exponential wait. One draw per arrival, no polling.
+    const wait = Math.max(1, Math.round(-Math.log1p(-random()) * mean * MINUTE_MS))
+    const after = cooldownEnd()
+    return { mean, cooldown, after, due: Math.max(now, after) + wait }
+  }
+
   function scheduleRepeat(run) {
-    const repeat = run.repeat
-    const due = repeat.shownAt + (preferences.signalCooldown || 1) * MINUTE_MS + repeat.offset
-    if (timer !== undefined && repeat.due === due) return
-    if (timer !== undefined) window.clearTimeout(timer)
-    const remaining = due - window.performance.now()
-    if (remaining <= 0) {
-      // Returning after the scheduled time must not replay a missed scene.
-      timer = run.repeat = undefined
-      return
+    const now = Date.now()
+    const plan = run.repeat
+    // Keep a future arrival through ordinary updates and short absences.
+    // A missed arrival, a new shared cooldown or changed settings starts a fresh wait.
+    if (plan && plan.mean === preferences.signalMeanMinutes && plan.cooldown === preferences.signalCooldown
+      && plan.after === cooldownEnd() && (timer !== undefined || plan.due > now)) {
+      if (timer !== undefined) return
+    } else {
+      if (timer !== undefined) window.clearTimeout(timer)
+      timer = undefined
+      run.repeat = nextAppearance(now)
     }
-    repeat.due = due
+    if (!run.repeat) return
     timer = window.setTimeout(() => {
-      run.repeat = undefined
+      const { after } = run.repeat
+      run.repeat = timer = undefined
+      if (after !== cooldownEnd()) return reconcile()
       show(run, true)
-    }, remaining)
+    }, run.repeat.due - now)
   }
 
   // The status transition can precede the live turn event or the main view.
@@ -332,15 +343,24 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     }
     const run = runs.get(sessionId)
     if (!run || run.ended) return
-    if (run.attempted) {
-      if (run.repeat && !layer) scheduleRepeat(run)
-      return
+    if (!run.attempted) {
+      if (layer) cancel()
+      const elapsed = window.performance.now() - run.startedAt
+      if (elapsed >= START_WINDOW_MS) run.attempted = true
+      else if (cooldownEnd() <= Date.now()) {
+        run.attempted = true
+        if (run.repeat) {
+          cancel()
+          run.repeat = undefined
+        }
+        if (selected()) {
+          timer = window.setTimeout(() => show(run), Math.max(0, START_DELAY_MS - elapsed))
+          return
+        }
+      }
     }
-    if (layer) cancel()
-    const elapsed = window.performance.now() - run.startedAt
-    if (elapsed >= START_WINDOW_MS || coolingDown()) return
-    run.attempted = true
-    if (selected()) timer = window.setTimeout(() => show(run), Math.max(0, START_DELAY_MS - elapsed))
+    // An opening miss or a turn that began during cooldown still participates.
+    if (!layer && (timer === undefined || run.repeat)) scheduleRepeat(run)
   }
 
   // The DSH driver can close one turn and start another without going idle.
@@ -397,7 +417,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
           // path covers the delay and the visible effect.
           const delay = window.setTimeout(() => {
             if (preferences.permissionSignal && activeConversation() && next.getSnapshot()?.currentValue === FULL_ACCESS) {
-              stopBurst = playPermissionSignal(document.body, 'conversation')
+              stopBurst = playPermissionSignal(document.body, 'conversation', preferences.permissionSignalLight)
             }
           }, ACCESS_DELAY_MS)
           stopBurst = () => window.clearTimeout(delay)
@@ -475,13 +495,19 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     observer.disconnect()
     suppressed?.removeEventListener?.('change', reconcile)
     motionMedia?.removeEventListener?.('change', reconcile)
+    window.removeEventListener('storage', onStorage)
     document.removeEventListener('visibilitychange', reconcile)
     operation = main = sessionId = status = sessions = permission = undefined
     stopPermission = stopStatus = stopList = undefined
     runs.clear()
   }
 
+  function onStorage(event) {
+    if (event.key === LAST_SIGNAL && preferences.signalCooldown) reconcile()
+  }
+
   function update(next) {
+    if (preferences?.permissionSignalLight !== next.permissionSignalLight) stopBurst?.()
     preferences = next
     const root = document.querySelector('[data-prts-region="operation"]')
     if (!root || (next.signalMode === 'off' && !next.permissionSignal) || next.motion === 'reduced' || !window.MutationObserver) return dispose()
@@ -491,6 +517,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     suppressed = window.matchMedia?.(SUPPRESS_SIGNAL)
     suppressed?.addEventListener?.('change', reconcile)
     motionMedia?.addEventListener?.('change', reconcile)
+    window.addEventListener('storage', onStorage)
     document.addEventListener('visibilitychange', reconcile)
     observer = new window.MutationObserver(bindConversation)
     bindConversation()

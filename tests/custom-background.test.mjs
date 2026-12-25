@@ -72,8 +72,31 @@ test('background store only exposes safe image URLs and removes styles on dispos
   await store.refresh()
   const root=dom.window.document.documentElement
   assert.equal(root.hasAttribute('data-prts-background-full'),false)
+  assert.equal(dom.window.document.querySelector('[data-prts-wallpaper]'), null)
   assert.equal(root.hasAttribute('data-prts-background-sidebar'),true)
   store.dispose();assert.equal(root.hasAttribute('data-prts-background-sidebar'),false);dom.window.close()
+})
+test('frame wallpaper rules change only when the image changes and are released on disposal', () => {
+  const dom = new JSDOM('', { url: 'http://localhost' })
+  const { document } = dom.window
+  const store = createBackgroundStore({ window: dom.window, document })
+  const conversation = { id: '12345678-1234-1234-1234-123456789abc' }
+  const full = { id: 'abcdef01-abcd-abcd-abcd-abcdef012345' }
+  store.applySnapshot({ revision: 1, conversation, full })
+  const style = document.querySelector('[data-prts-wallpaper]')
+  const sheet = style.sheet
+  assert.equal(sheet.cssRules.length, 2)
+  for (const [index, image] of [conversation, full].entries()) {
+    assert.equal(sheet.cssRules[index].style.getPropertyValue('background-image'), `url("/prts-theme-api/backgrounds/image/${image.id}")`)
+  }
+  store.applySnapshot({ revision: 2, conversation: { ...conversation, region: { x: .1, y: .1, width: .5, height: .5 } }, full })
+  assert.equal(style.sheet, sheet)
+  store.applySnapshot({ revision: 3, conversation: null, full })
+  assert.equal(style.sheet.cssRules.length, 1)
+  assert.ok(!style.textContent.includes(conversation.id))
+  store.dispose()
+  assert.equal(style.isConnected, false)
+  dom.window.close()
 })
 test('background preferences default off and bound the readability mask',()=>{
   assert.equal(normalizePreferences({}).backgroundMode,'off')

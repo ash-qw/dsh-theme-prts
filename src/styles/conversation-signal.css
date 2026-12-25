@@ -15,7 +15,7 @@ html[data-dsh-prts] [data-prts-permission-signal] {
   z-index: 2147483647;
   pointer-events: none;
   user-select: none;
-  &::backdrop { background: transparent; pointer-events: none; }
+  &::backdrop { display: none; }
 }
 
 /* The same sampled surface loses sync, breaks into packets and settles.
@@ -28,6 +28,9 @@ html[data-dsh-prts] [data-prts-permission-signal] {
     background: none center / 100% 100% no-repeat;
     animation: prts-access-break 360ms steps(1) both, var(--prts-access-echo, none);
   }
+  &[data-prts-permission-light] > div {
+    animation: prts-access-slip 180ms ease-out both;
+  }
   &[data-prts-permission-signal="conversation"] {
     --prts-access-echo: prts-access-echo 95ms steps(1) 1050ms, prts-access-tail 75ms steps(1) 2130ms;
   }
@@ -37,6 +40,10 @@ html[data-dsh-prts] [data-prts-permission-signal] {
 }
 html[data-prts-motion="reduced"] [data-prts-permission-signal] { display: none; }
 
+@keyframes prts-access-slip {
+  from { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .55; }
+  to { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: 0; }
+}
 @keyframes prts-access-break {
   0% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .62; }
   12% { backdrop-filter: var(--prts-burst-tear); background-image: var(--prts-noise-tear); opacity: 1; }

@@ -38,6 +38,10 @@ async function startRun(page) {
   })
 }
 
+// The fixture already has a running session. Keep its repeat scheduler from
+// consuming the scripted scene and drop-time draws before the test turn starts.
+const singleScene = { signalMode: 'all', signalFrequency: 100, signalCooldown: 0, signalMeanMinutes: 0 }
+
 // Freeze the cleanup timer before the first SVG paint. On slower renderers
 // taking the clock snapshot after mount races the next rendering tick.
 async function startSeekableRun(page) {
@@ -55,17 +59,21 @@ for (const width of [390, 1440]) test('signal controls persist without preview o
   const panel = page.locator('[data-prts-signal-settings]')
   const button = name => panel.getByRole('button', { name, exact: true })
   const mode = panel.getByRole('combobox', { name: '触发条件' })
+  const mean = panel.getByRole('combobox', { name: '持续出现频率' })
+  await expect(mean).toHaveText('偶尔')
+  await expect(panel.locator('#prts-signalMeanMinutes-note')).toContainText('平均等待 30 分钟')
   const cooldown = panel.getByRole('combobox', { name: '最短间隔' })
   await expect(mode).toHaveText('仅完全权限')
   await expect(cooldown).toHaveText('30 分钟')
   await expect(panel.getByText(/预览|彩蛋/)).toHaveCount(0)
-  const slider = panel.getByRole('slider', { name: '出现频率' })
+  const slider = panel.getByRole('slider', { name: '初始出现概率' })
   await expect(slider).toHaveValue('15')
   await mode.click()
   await expect(page.getByRole('option')).toHaveText(['关闭', '仅完全权限', '所有权限'])
   await page.getByRole('option', { name: '关闭', exact: true }).click()
   await expect(mode).toHaveText('关闭')
-  await expect(panel.getByRole('switch', { name: '完全权限信号干扰' })).toBeChecked()
+  await expect(panel.getByRole('combobox', { name: '完全权限信号干扰' })).toHaveText('标准')
+  await expect(mean).toBeHidden()
   await expect(panel.getByText(/确认切换至完全权限/)).toContainText('0.25 秒')
   await expect(slider).toBeHidden()
   await expect(cooldown).toBeHidden()
@@ -73,13 +81,23 @@ for (const width of [390, 1440]) test('signal controls persist without preview o
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')
   await expect(mode).toHaveText('所有权限')
+  await mean.click()
+  await expect(page.getByRole('option')).toHaveText(['关闭', '稀有', '偶尔', '频繁'])
+  await page.getByRole('option', { name: '关闭', exact: true }).click()
+  await expect(panel.locator('#prts-signalMeanMinutes-note')).toContainText('仅在每轮任务开始时')
+  await mean.click()
+  await page.getByRole('option', { name: '频繁' }).click()
+  await expect(panel.locator('#prts-signalMeanMinutes-note')).toContainText('平均等待 15 分钟')
   await slider.scrollIntoViewIfNeeded()
   const bounds = await slider.boundingBox()
+  const nextRow = await mean.boundingBox()
   await page.mouse.move(bounds.x + bounds.width - 1, bounds.y + bounds.height / 2)
   await page.mouse.down()
   await expect(button('每次')).toHaveAttribute('aria-pressed', 'true')
+  expect(await mean.boundingBox()).toEqual(nextRow)
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
   await expect(button('每次')).toHaveAttribute('aria-pressed', 'false')
+  expect(await mean.boundingBox()).toEqual(nextRow)
   await page.mouse.up()
   await expect(panel.locator('#prts-signal-note')).toContainText('0.5 秒')
   await slider.fill('62')
@@ -91,24 +109,64 @@ for (const width of [390, 1440]) test('signal controls persist without preview o
   await expect(slider).toHaveValue('100')
   await expect(button('每次')).toHaveAttribute('aria-pressed', 'true')
   await expect(cooldown).toHaveText('30 分钟')
-  await expect(panel.locator('#prts-signal-note')).toContainText('不限')
-  await expect(panel.locator('#prts-signalCooldown-note')).toContainText('30–31 分钟')
+  await expect(panel.locator('#prts-signalCooldown-note')).toContainText('不限')
+  await expect(panel.locator('#prts-signalCooldown-note')).toContainText('30 分钟内所有会话')
   await cooldown.click()
-  await expect(page.getByRole('option')).toHaveText(['不限', '5 分钟', '30 分钟', '60 分钟'])
+  await expect(page.getByRole('option')).toHaveText(['不限', '1 分钟', '5 分钟', '10 分钟', '15 分钟', '30 分钟', '60 分钟'])
   await page.keyboard.press('Escape')
   await expect(cooldown).toHaveText('30 分钟')
   await cooldown.click()
   await page.getByRole('option', { name: '不限' }).click()
   await expect(cooldown).toHaveText('不限')
-  await expect(panel.locator('#prts-signalCooldown-note')).toContainText('1–2 分钟')
+  await expect(panel.locator('#prts-signalCooldown-note')).toContainText('不设冷却时间')
   await expect.poll(() => page.evaluate(() => {
     const { nativeConfigForm, sessionFaces } = window.__PRTS_FIXTURE_RUNTIME__
-    const { signalMode, signalCooldown, signalFrequency } = nativeConfigForm.getSnapshot().value
-    return [signalMode, signalCooldown, signalFrequency, sessionFaces.permissions.getSnapshot().currentValue]
-  })).toEqual(['all', 0, 100, 'workspace-write'])
+    const { signalMode, signalCooldown, signalFrequency, signalMeanMinutes } = nativeConfigForm.getSnapshot().value
+    return [signalMode, signalCooldown, signalFrequency, signalMeanMinutes, sessionFaces.permissions.getSnapshot().currentValue]
+  })).toEqual(['all', 0, 100, 15, 'workspace-write'])
   await expect(panel.locator('#prts-signal-note')).toContainText('每轮开始')
   await panel.screenshot({ path: test.info().outputPath('signal-controls.png') })
   expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+})
+
+test('saving a signal probability keeps live text and unrelated settings in place', async ({ page }) => {
+  await mount(page, { signalMode: 'all', signalFrequency: 38, signalCooldown: 0 })
+  await page.locator('[data-prts-rail-brand]').click()
+  await page.getByRole('tab', { name: '异常信号' }).click()
+  const slider = page.getByRole('slider', { name: '初始出现概率' })
+  const status = page.locator('[data-prts-persistence-status]')
+  const revision = () => page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm.getSnapshot().revision)
+  const before = await revision()
+  const changes = await page.evaluateHandle(() => {
+    const mutations = []
+    const observer = new MutationObserver(records => {
+      for (const record of records) mutations.push(record.attributeName || record.type)
+    })
+    for (const node of document.querySelectorAll('[data-prts-settings-section][hidden]')) {
+      observer.observe(node, { attributes: true, childList: true, subtree: true })
+    }
+    // Replacing either text node or removing the status from layout invalidates
+    // the viewport behind the modal in Chromium.
+    observer.observe(document.querySelector('[data-prts-signal-frequency]'), { childList: true })
+    observer.observe(document.querySelector('[data-prts-persistence-status]'), { childList: true, attributeFilter: ['hidden'] })
+    return mutations
+  })
+  const { x, y, width, height } = await slider.boundingBox()
+  await page.mouse.move(x + width * .38, y + height / 2)
+  await page.mouse.down()
+  for (const fraction of [.65, .42, .58]) await page.mouse.move(x + width * fraction, y + height / 2, { steps: 3 })
+  const value = Number(await slider.inputValue())
+  expect(value).not.toBe(38)
+  expect(await revision()).toBe(before)
+  await expect(status).toBeHidden()
+  await page.mouse.up()
+  await expect(status).toBeVisible()
+  await expect(status).toHaveText('已保存')
+  await expect(status).toBeHidden()
+  expect(await revision()).toBe(before + 1)
+  expect(await page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm.getSnapshot().value.signalFrequency)).toBe(value)
+  expect(await changes.jsonValue()).toEqual([])
+  await expect(page.locator('[data-prts-permission-signal]')).toHaveCount(0)
 })
 
 test('full access and the settings preview distort the viewport without taking focus', async ({ page }) => {
@@ -239,15 +297,27 @@ test('full access and the settings preview distort the viewport without taking f
   await change('workspace-write')
   await page.locator('[data-prts-rail-brand]').click()
   await page.locator('#prts-tab-easter-eggs').click()
-  const toggle = page.locator('[data-prts-signal-settings]').getByRole('switch', { name: '完全权限信号干扰' })
-  await expect(toggle).toBeChecked()
+  const toggle = page.locator('[data-prts-signal-settings]').getByRole('combobox', { name: '完全权限信号干扰' })
+  await expect(toggle).toHaveText('标准')
   await toggle.click()
-  await expect(toggle).not.toBeChecked()
+  await expect(page.getByRole('option')).toHaveText(['关闭', '轻微', '标准'])
+  await page.getByRole('option', { name: '关闭', exact: true }).click()
+  await expect(toggle).toHaveText('关闭')
   await change('danger-full-access')
   await page.clock.fastForward(1000)
   await expect(burst).toHaveCount(0)
   await toggle.click()
-  await expect(toggle).toBeChecked()
+  await page.getByRole('option', { name: '轻微', exact: true }).click()
+  await expect(toggle).toHaveText('轻微')
+  await expect(burst).toHaveAttribute('data-prts-permission-light', '')
+  await expect(area).toHaveCSS('animation-name', 'prts-access-slip')
+  await expect(burst.locator('filter')).toHaveCount(1)
+  await page.clock.fastForward(220)
+  await expect(burst).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm.getSnapshot().value.permissionSignalLight)).toBe(true)
+  await toggle.click()
+  await page.getByRole('option', { name: '标准', exact: true }).click()
+  await expect(toggle).toHaveText('标准')
   await expect(page.locator('#prts-page-easter-eggs [data-prts-permission-signal="settings"]')).toHaveCount(1)
   await expect(burst).toHaveCSS('pointer-events', 'none')
   const preview = await burst.locator('div').evaluate(node => {
@@ -266,12 +336,12 @@ test('full access and the settings preview distort the viewport without taking f
   await expect(page.locator('[data-prts-conversation-signal]')).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => {
     const { nativeConfigForm, sessionFaces } = window.__PRTS_FIXTURE_RUNTIME__
-    const { permissionSignal, signalMode } = nativeConfigForm.getSnapshot().value
-    return [permissionSignal, signalMode, sessionFaces.permissions.getSnapshot().currentValue]
-  })).toEqual([true, 'off', 'danger-full-access'])
+    const { permissionSignal, permissionSignalLight, signalMode } = nativeConfigForm.getSnapshot().value
+    return [permissionSignal, permissionSignalLight, signalMode, sessionFaces.permissions.getSnapshot().currentValue]
+  })).toEqual([true, false, 'off', 'danger-full-access'])
 })
 
-test('a first draw starts at 500ms and a missed draw is not retried', async ({ page }) => {
+test('a first draw starts at 500ms and an initial miss still gets a random arrival', async ({ page }) => {
   await page.clock.install()
   await page.addInitScript(() => {
     const random = Math.random
@@ -303,9 +373,11 @@ test('a first draw starts at 500ms and a missed draw is not retried', async ({ p
   })
   await page.clock.runFor(1000)
   expect(await layer.count()).toBe(0)
+  await page.clock.fastForward(Math.round(-Math.log(.8) * 1_800_000) - 61_000)
+  expect(await layer.count()).toBe(1)
 })
 
-for (const minutes of [0, 30]) test('a long turn can show one more gaze with minimum interval ' + minutes, async ({ page }) => {
+for (const minutes of [0, 30]) test('a long turn keeps showing gazes with minimum interval ' + minutes, async ({ page }) => {
   await page.clock.install()
   await page.addInitScript(() => {
     const random = Math.random
@@ -327,7 +399,7 @@ for (const minutes of [0, 30]) test('a long turn can show one more gaze with min
   const first = await lastShown()
   await page.clock.fastForward(9000)
   expect(await layer.count()).toBe(0)
-  const interval = (minutes || 1) * 60_000 + 30_000
+  const interval = minutes * 60_000 + Math.round(Math.LN2 * 1_800_000)
   await page.clock.fastForward(interval - 9001)
   expect(await layer.count()).toBe(0)
   expect(await lastShown()).toBe(first)
@@ -335,9 +407,9 @@ for (const minutes of [0, 30]) test('a long turn can show one more gaze with min
   expect(await layer.count()).toBe(1)
   expect(await lastShown()).toBe(first + interval)
   await page.clock.fastForward(9000)
-  await page.clock.fastForward(interval * 2)
-  expect(await layer.count()).toBe(0)
-  expect(await lastShown()).toBe(first + interval)
+  await page.clock.fastForward(interval - 9000)
+  expect(await layer.count()).toBe(1)
+  expect(await lastShown()).toBe(first + interval * 2)
 })
 
 test('100% starts once per live turn in the same chat even without an idle status', async ({ page }) => {
@@ -553,7 +625,7 @@ test('a torn row displaces the live transcript at eye height and follows a resiz
     const random = Math.random
     Math.random = () => window.signalRolls?.shift() ?? (window.signalRolls ? .42 : random())
   })
-  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await mount(page, singleScene)
   await page.evaluate(() => {
     const main = document.querySelector('[data-slot="conversation"]')
     main.dataset.conversationVariant = 'main'
@@ -638,7 +710,7 @@ test('a relay erases only part of the foreground and restores it before the smil
     const random = Math.random
     Math.random = () => window.signalRolls?.shift() ?? random()
   })
-  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await mount(page, singleScene)
   await page.evaluate(() => {
     window.signalRolls = [.4, .25]
     const main = document.querySelector('[data-slot="conversation"]')
@@ -881,7 +953,7 @@ for (const [roll, dropAt] of [[.04, 2900], [.14, 3900], [.2, 5850], [.99999, 750
     const random = Math.random
     Math.random = () => window.signalRolls?.shift() ?? random()
   })
-  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await mount(page, singleScene)
   await page.evaluate(roll => {
     window.signalRolls = [.25, .25, roll]
     const main = document.querySelector('[data-slot="conversation"]')
@@ -973,7 +1045,7 @@ for (const [roll, reverse] of [[.015, true], [.85, false]]) test(
     const random = Math.random
     Math.random = () => window.sceneRolls?.shift() ?? window.motionRoll ?? random()
   })
-  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await mount(page, singleScene)
   await page.evaluate(roll => {
     window.sceneRolls = [.65, roll < .5 ? .58 : .25]
     window.motionRoll = roll
@@ -1544,7 +1616,7 @@ test('a returning greeting keeps the single-eye composition and scan effects', a
     const random = Math.random
     Math.random = () => window.sceneRolls?.shift() ?? random()
   })
-  await mount(page, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 })
+  await mount(page, singleScene)
   await page.evaluate(() => {
     window.sceneRolls = [.6, 0]
     const main = document.querySelector('[data-slot="conversation"]')

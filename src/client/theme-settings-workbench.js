@@ -1,16 +1,17 @@
+import { setText } from './set-text.js'
 import { isMotionReduced, MOTION_QUERY } from './motion.js'
 import { colorEditorMarkup, renderColorEditor } from './color-editor.js'
 import { sessionStatusSignalMarkup } from './session-status-markers.js'
 import { playPermissionSignal } from './conversation-signal.js'
 import { playSessionPin } from './session-pin.js'
-import { cardHeightMarkup, mountCardHeights } from './card-heights.js'
+import { CARD_HEIGHT_DEFAULTS, cardHeightMarkup, mountCardHeights } from './card-heights.js'
 import { mountPageControls } from './page-controls.js'
-import { spineColorMarkup, renderSpineColors, spineCustomColorKey } from './spine-colors.js'
+import { SPINE_COLOR_DEFAULTS, spineColorMarkup, renderSpineColors, spineCustomColorKey } from './spine-colors.js'
 import { themeTransferMarkup, mountThemeTransfer } from './theme-transfer-panel.js'
 import { backgroundMarkup, mountBackgroundSettings } from './custom-background.js'
 import { avatarMarkup, mountAvatarSettings } from './custom-avatar.js'
 import { customEmblemMarkup, mountCustomEmblemEditor } from './custom-emblem.js'
-import { SIGNAL_COOLDOWNS, SAND_PALETTES, DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_PIN_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
+import { PREFERENCE_GROUPS, SIGNAL_KEYS, SIGNAL_COOLDOWNS, SIGNAL_MEANS, SAND_PALETTES, DEFAULT_PREFERENCES, PARTICLE_TRAVERSAL_SPEED_DEFAULT, PARTICLE_TRAVERSAL_SPEED_MAX, PARTICLE_TRAVERSAL_SPEED_MIN, PARTICLE_TRAVERSAL_SPEED_STEP, SESSION_EFFECT_STYLES, SESSION_PIN_STYLES, SESSION_FLOW_SPEED_DEFAULT, SESSION_FLOW_SPEED_MAX, SESSION_FLOW_SPEED_MIN, SESSION_FLOW_SPEED_STEP, resolveParticleDetail } from './preferences.js'
 
 const SETTINGS_FOCUSABLE = [
   'button:not([disabled])',
@@ -66,8 +67,6 @@ function settingButtons(key, label, options) {
       ? '<small data-prts-setting-note>增强输入框的背景模糊与轻微折射，关闭时使用原有材质</small>'
       : key === 'bakerLoading'
       ? '<small data-prts-setting-note>每轮正文生成时显示三点动画，完成后显示全文；中断时保留已收到的内容</small>'
-      : key === 'permissionSignal'
-      ? '<small data-prts-setting-note>确认切换至完全权限约 0.25 秒后，整个页面会短暂撕裂、分色，再恢复清晰。之后还有两次较轻的干扰，间隔约一秒。开启此项时会演示一次整页干扰。</small>'
       : key === 'motion'
       ? '<small data-prts-setting-note>开启后，主题动效不再跟随系统。关闭后保留必要的状态反馈。</small>'
       : key === 'railDefaultHidden'
@@ -83,7 +82,7 @@ function settingButtons(key, label, options) {
       : key === 'sessionFlowPalette'
         ? '<small data-prts-setting-note>同时适配日间与夜间模式</small>'
       : ''
-  if (['heroContrast', 'composerGlass', 'bakerLoading', 'permissionSignal', 'railDefaultHidden', 'sessionGlow', 'bakerGroupAvatars', 'conversationEmblem', 'sessionPreview', 'aiToolsEnabled', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning'].includes(key)) return `<div data-prts-setting-row="${key}">
+  if (['heroContrast', 'composerGlass', 'bakerLoading', 'railDefaultHidden', 'sessionGlow', 'bakerGroupAvatars', 'conversationEmblem', 'sessionPreview', 'aiToolsEnabled', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning'].includes(key)) return `<div data-prts-setting-row="${key}">
     <span><strong>${label}</strong>${note}</span>
     <button type="button" role="switch" aria-label="${label}" aria-checked="false" data-prts-setting-switch="${key}" ${key === 'cursor' ? 'data-prts-cursor-switch' : ''}><span aria-hidden="true"></span></button>
   </div>`
@@ -154,7 +153,7 @@ export function themeSettingsMarkup() {
         <header data-prts-theme-settings-header>
           <span><small>P.R.T.S. / 设置</small><span data-prts-settings-title><strong>主题设置</strong><span data-prts-effective-motion role="status" hidden></span></span></span>
           <div data-prts-settings-summary aria-live="polite">
-            <span data-prts-persistence-status hidden></span>
+            <span data-prts-persistence-status style="visibility:hidden">正在保存…</span>
           </div>
           <button type="button" data-prts-theme-settings-close aria-label="关闭主题设置">×</button>
         </header>
@@ -222,16 +221,18 @@ export function themeSettingsMarkup() {
                 ${signalMenu('signalMode', '触发条件', [['off', '关闭'], ['full', '仅完全权限'], ['all', '所有权限']],
                   'AI 运行时生效，不改变权限。手机上或关闭动效时不显示。')}
                 <div data-prts-setting-row="signalFrequency" data-prts-setting-range-row>
-                  <span><strong>出现频率</strong><small id="prts-signal-note" data-prts-setting-note></small></span>
+                  <span><strong>初始出现概率</strong><small id="prts-signal-note" data-prts-setting-note>每轮开始时判定，抽中约 0.5 秒后出现。</small></span>
                   <div>
-                    <input type="range" min="1" max="100" step="1" data-prts-setting-range data-prts-setting-key="signalFrequency" aria-label="出现频率" aria-describedby="prts-signal-note">
+                    <input type="range" min="1" max="100" step="1" data-prts-setting-range data-prts-setting-key="signalFrequency" aria-label="初始出现概率" aria-describedby="prts-signal-note">
                     <output data-prts-signal-frequency></output>
                     <button type="button" data-prts-setting-key="signalFrequency" data-prts-setting-value="100" aria-pressed="false">每次</button>
                   </div>
                 </div>
+                ${signalMenu('signalMeanMinutes', '持续出现频率', SIGNAL_MEANS, '任务运行期间随机出现。')}
                 ${signalMenu('signalCooldown', '最短间隔', SIGNAL_COOLDOWNS.map(value => [value, value ? value + ' 分钟' : '不限']),
                   '从上次出现时开始计时。')}
-                ${settingButtons('permissionSignal', '完全权限信号干扰', [])}
+                ${signalMenu('permissionSignalLevel', '完全权限信号干扰', [['off', '关闭'], ['light', '轻微'], ['standard', '标准']],
+                  '确认切换至完全权限约 0.25 秒后播放。')}
               </section>
             </div>
           </section>
@@ -502,6 +503,8 @@ export function createThemeSettingsOverlay({
       spineEditMode = cornerEditMode
       sandEditMode = cornerEditMode
       renderPreferences()
+      renderParticleError()
+      renderPersistence()
       previousFocus = document.activeElement
       onOpen()
       showPanel()
@@ -579,9 +582,6 @@ export function createThemeSettingsOverlay({
     every.classList.toggle('is-selected', value === 100)
     every.setAttribute('aria-pressed', String(value === 100))
     setText(panel.querySelector('[data-prts-signal-frequency]'), value + '%')
-    setText(panel.querySelector('#prts-signal-note'), value === 100 && currentPreferences.signalCooldown !== 0
-      ? '每轮开始约 0.5 秒后出现，仍受最短间隔限制。连续触发请选「不限」。'
-      : '每轮开始约 0.5 秒后首次出现。两次机会分别按此概率判定。')
   }
 
   function commitSignalFrequency() {
@@ -632,10 +632,6 @@ export function createThemeSettingsOverlay({
       button.classList.toggle('is-selected', selected)
       button.setAttribute('aria-pressed', String(selected))
     }
-  }
-
-  function setText(node, value) {
-    if (node && node.textContent !== value) node.textContent = value
   }
 
   function commitParticleTraversalSpeed() {
@@ -690,15 +686,17 @@ export function createThemeSettingsOverlay({
     const phase = currentPersistence?.phase || 'idle'
     const revision = Number(currentPersistence?.revision) || 0
     const failed = phase === 'error'
-    error.hidden = !failed
+    if (error.hidden === failed) error.hidden = !failed
     if (phase === 'saved' && revision === renderedPersistenceRevision) return
     if (savedTimer !== undefined) window?.clearTimeout?.(savedTimer)
     savedTimer = undefined
-    status.hidden = phase !== 'saved' && phase !== 'saving'
-    status.textContent = phase === 'saved' ? '已保存' : phase === 'saving' ? '正在保存…' : ''
+    // Keep the live region in the header layout through save, ack and dismissal.
+    const visible = phase === 'saved' || phase === 'saving'
+    if (visible) setText(status, phase === 'saved' ? '已保存' : '正在保存…')
+    status.style.visibility = visible ? 'visible' : 'hidden'
     if (phase === 'saved') {
       renderedPersistenceRevision = revision
-      savedTimer = window?.setTimeout?.(() => { status.hidden = true; savedTimer = undefined }, reducedMotion() ? 500 : 1200)
+      savedTimer = window?.setTimeout?.(() => { status.style.visibility = 'hidden'; savedTimer = undefined }, reducedMotion() ? 500 : 1200)
     }
   }
 
@@ -707,24 +705,30 @@ export function createThemeSettingsOverlay({
     if (particleError) particleError.hidden = currentStatus?.particle?.phase !== 'error'
   }
 
-  function renderPreferences() {
-    const preferences = currentPreferences
-    if (!preferences) return
-    const emblemNote = panel.querySelector('[data-prts-emblem-baker-note]')
-    if (emblemNote) emblemNote.hidden = preferences?.conversationStyle !== 'deck-chat'
-    panel.querySelector('[data-prts-classic-options]').hidden = preferences?.conversationStyle === 'deck-chat'
-    panel.querySelector('[data-prts-baker-options]').hidden = preferences?.conversationStyle !== 'deck-chat'
-    panel.querySelector('[data-prts-avatars]').hidden = preferences?.conversationStyle !== 'deck-chat'
-    const customBackground = preferences.backgroundMode !== 'off'
-    panel.querySelector('[data-prts-background-hero-setting]').hidden = !customBackground
-    panel.querySelector('[data-prts-composer-glass-setting]').hidden = customBackground
-    panel.querySelector('[data-prts-composer-glass-required]').hidden = !customBackground
-    backgroundEditor.update(preferences)
-    renderState()
+  function renderSignals() {
+    const level = !currentPreferences.permissionSignal ? 'off' : currentPreferences.permissionSignalLight ? 'light' : 'standard'
+    setText(panel.querySelector('#prts-permissionSignalLevel-note'), level === 'off'
+      ? '切换至完全权限时不播放干扰。此项不改变权限。'
+      : '确认切换至完全权限约 0.25 秒后，' + (level === 'light'
+        ? '画面轻微错位一次。' : '画面短暂撕裂、分色，随后出现两次逐渐减弱的干扰。'))
+    for (const select of panel.querySelectorAll('[data-prts-signal-select]')) {
+      const key = select.dataset.prtsSignalSelect
+      select.value = key === 'permissionSignalLevel' ? level : String(currentPreferences[key] ?? DEFAULT_PREFERENCES[key])
+    }
+    for (const key of ['signalFrequency', 'signalMeanMinutes', 'signalCooldown']) {
+      panel.querySelector(`[data-prts-setting-row="${key}"]`).hidden = currentPreferences.signalMode === 'off'
+    }
+    renderSignalFrequency()
+    const { signalMeanMinutes, signalCooldown } = currentPreferences
+    setText(panel.querySelector('#prts-signalMeanMinutes-note'), signalMeanMinutes
+      ? '任务中可多次随机出现，' + (signalCooldown ? '冷却结束后' : '') + '平均等待 ' + signalMeanMinutes + ' 分钟。'
+      : '仅在每轮任务开始时判定一次。')
+    setText(panel.querySelector('#prts-signalCooldown-note'), signalCooldown
+      ? '从上次出现时计时，' + signalCooldown + ' 分钟内所有会话均不会出现。连续触发请选「不限」。'
+      : '不设冷却时间，连续任务也可触发。')
   }
 
-  function renderState() {
-    if (!panel || !currentPreferences) return
+  function renderCornerColors() {
     panel.querySelector('[data-prts-corner-modes]').hidden = currentPreferences.cornerColorLinked
     panel.querySelector('[data-prts-corner-sync]').setAttribute('aria-checked', String(currentPreferences.cornerColorLinked))
     for (const mode of panel.querySelectorAll('[data-prts-corner-mode]')) mode.setAttribute('aria-pressed', String(mode.dataset.prtsCornerMode === cornerEditMode))
@@ -735,39 +739,17 @@ export function createThemeSettingsOverlay({
     const customApplied = currentPreferences[cornerKey()] === currentPreferences[cornerCustomKey()]
     customButton.setAttribute('aria-pressed', String(customApplied))
     customButton.title = customApplied ? '自定义颜色已应用，点击编辑' : '选择自定义颜色'
-    customButton.querySelector('span').textContent = '自定义'
     for (const preset of panel.querySelectorAll('[data-prts-corner-preset]')) preset.setAttribute('aria-pressed', String(preset.dataset.prtsCornerPreset === currentPreferences[cornerKey()]))
-    for (const toggle of panel.querySelectorAll('[data-prts-setting-switch]')) {
-      const key = toggle.dataset.prtsSettingSwitch
-      const enabled = key === 'cursor' ? currentPreferences.cursor === 'prts'
-        : key === 'railDefaultHidden' ? currentPreferences[key] === true : currentPreferences[key] !== false
-      toggle.setAttribute('aria-checked', String(enabled))
-      toggle.classList.toggle('is-active', enabled)
-    }
-    for (const select of panel.querySelectorAll('[data-prts-signal-select]')) {
-      const key = select.dataset.prtsSignalSelect
-      select.value = String(currentPreferences[key] ?? DEFAULT_PREFERENCES[key])
-    }
-    for (const key of ['signalFrequency', 'signalCooldown']) {
-      panel.querySelector(`[data-prts-setting-row="${key}"]`).hidden = currentPreferences.signalMode === 'off'
-    }
-    renderSignalFrequency()
-    const interval = currentPreferences.signalCooldown || 1
-    setText(panel.querySelector('#prts-signalCooldown-note'),
-      '从上次出现时计时。同一任务会在 ' + interval + '–' + (interval + 1) + ' 分钟后再判定一次。')
-    const cursorSelect = panel.querySelector('[data-prts-cursor-mode]')
-    if (cursorSelect) cursorSelect.value = currentPreferences.cursor
-    const cursorDescription = panel.querySelector('[data-prts-cursor-description]')
-    if (cursorDescription) cursorDescription.textContent = CURSOR_DESCRIPTIONS[currentPreferences.cursor]
-    const replyLimitSelect = panel.querySelector('[data-prts-preview-reply-limit]')
-    if (replyLimitSelect) replyLimitSelect.value = String(currentPreferences.previewReplyLimit)
-    const replyLimitRow = panel.querySelector('[data-prts-setting-row="previewReplyLimit"]')
-    if (replyLimitRow) replyLimitRow.hidden = currentPreferences.previewOngoing === false
-    for (const details of panel.querySelectorAll('[data-prts-preview-details]')) details.hidden = currentPreferences[details.dataset.prtsPreviewDetails] === false
-    const previewOptions = panel.querySelector('[data-prts-preview-options]')
-    if (previewOptions) previewOptions.hidden = currentPreferences.sessionPreview === false
-    const sessionEffect = currentPreferences.sessionFlow === false ? 'off' : currentPreferences.sessionFlowStyle ?? DEFAULT_PREFERENCES.sessionFlowStyle
-    panel.querySelector('[data-prts-setting-row="sessionSandPalette"]').hidden = sessionEffect !== 'resonance'
+  }
+
+  function renderChoice(button, value) {
+    const selected = String(value) === button.dataset.prtsSettingValue
+    button.classList.toggle('is-selected', selected)
+    button.setAttribute('aria-pressed', String(selected))
+    if (button.getAttribute('role') === 'radio') button.setAttribute('aria-checked', String(selected))
+  }
+
+  function renderSandColors() {
     const sandMode = currentPreferences.sessionSandColorLinked ? currentPreferences.sessionSandColorSource : sandEditMode
     const sandSuffix = sandMode === 'light' ? 'Light' : ''
     const paletteKey = 'sessionSandPalette' + sandSuffix
@@ -775,12 +757,20 @@ export function createThemeSettingsOverlay({
     panel.querySelector('[data-prts-sand-modes]').hidden = currentPreferences.sessionSandColorLinked
     panel.querySelector('[data-prts-sand-sync]').setAttribute('aria-checked', String(currentPreferences.sessionSandColorLinked))
     for (const button of panel.querySelectorAll('[data-prts-sand-mode]')) button.setAttribute('aria-pressed', String(button.dataset.prtsSandMode === sandMode))
-    for (const button of panel.querySelectorAll('[data-prts-sand-presets] > button')) button.dataset.prtsSettingKey = paletteKey
+    for (const button of panel.querySelectorAll('[data-prts-sand-presets] > button')) {
+      button.dataset.prtsSettingKey = paletteKey
+      renderChoice(button, currentPreferences[paletteKey])
+    }
     const sandPicker = panel.querySelector('[data-prts-sand-custom]')
     const sandInput = sandPicker.querySelector('input')
     sandInput.dataset.prtsSettingKey = customKey
     sandInput.value = currentPreferences[customKey] ?? DEFAULT_PREFERENCES[customKey]
     sandPicker.querySelector('button')?.setAttribute('aria-pressed', String(currentPreferences[paletteKey] === 'custom'))
+  }
+
+  function renderSessionEffect() {
+    const sessionEffect = currentPreferences.sessionFlow === false ? 'off' : currentPreferences.sessionFlowStyle ?? DEFAULT_PREFERENCES.sessionFlowStyle
+    panel.querySelector('[data-prts-setting-row="sessionSandPalette"]').hidden = sessionEffect !== 'resonance'
     const sessionEffectSelect = panel.querySelector('[data-prts-session-effect]')
     if (sessionEffectSelect) sessionEffectSelect.value = sessionEffect
     for (const key of ['sessionGlow', 'sessionFlowPalette', 'sessionFlowColors', 'sessionFlowSpeed']) {
@@ -789,35 +779,73 @@ export function createThemeSettingsOverlay({
         || ((key === 'sessionGlow' || key === 'sessionFlowPalette') && sessionEffect !== 'flow')
         || (key === 'sessionFlowColors' && (sessionEffect !== 'flow' || activeSessionFlowPalette() !== 'custom'))
     }
-    const particleDetail = resolveParticleDetail(currentPreferences)
-    const detailSummary = panel.querySelector('[data-prts-advanced-summary]')
-    if (detailSummary) detailSummary.textContent = PARTICLE_OPTIONS.find(([value]) => value === particleDetail)?.[1] ?? '标准'
+  }
+
+  // Opening the workbench initializes every control. Later updates can include
+  // several keys (presets, imports or host sync), even on different tabs.
+  function renderPreferences(previous) {
+    const preferences = currentPreferences
+    if (!preferences) return
+    const changed = key => !previous || previous[key] !== preferences[key]
+    if (changed('conversationStyle')) {
+      const emblemNote = panel.querySelector('[data-prts-emblem-baker-note]')
+      if (emblemNote) emblemNote.hidden = preferences?.conversationStyle !== 'deck-chat'
+      panel.querySelector('[data-prts-classic-options]').hidden = preferences?.conversationStyle === 'deck-chat'
+      panel.querySelector('[data-prts-baker-options]').hidden = preferences?.conversationStyle !== 'deck-chat'
+      panel.querySelector('[data-prts-avatars]').hidden = preferences?.conversationStyle !== 'deck-chat'
+    }
+    if (changed('backgroundMode')) {
+      const customBackground = preferences.backgroundMode !== 'off'
+      panel.querySelector('[data-prts-background-hero-setting]').hidden = !customBackground
+      panel.querySelector('[data-prts-composer-glass-setting]').hidden = customBackground
+      panel.querySelector('[data-prts-composer-glass-required]').hidden = !customBackground
+    }
+    if (changed('conversationStyle') || PREFERENCE_GROUPS.background.some(changed)) backgroundEditor.update(preferences)
+    if (SIGNAL_KEYS.some(changed)) renderSignals()
+    if (Object.keys(CARD_HEIGHT_DEFAULTS).some(changed)) cardHeightEditor.update(preferences)
+    if (Object.keys(SPINE_COLOR_DEFAULTS).some(changed)) renderSpineColors(panel, preferences, spineEditMode)
+    if (['cornerColorLinked', 'cornerColorSource', cornerKey(), cornerCustomKey()].some(changed)) renderCornerColors()
+    if (changed('cursor')) {
+      const cursorSelect = panel.querySelector('[data-prts-cursor-mode]')
+      if (cursorSelect) cursorSelect.value = currentPreferences.cursor
+      const cursorDescription = panel.querySelector('[data-prts-cursor-description]')
+      setText(cursorDescription, CURSOR_DESCRIPTIONS[currentPreferences.cursor])
+    }
+    if (changed('previewReplyLimit')) panel.querySelector('[data-prts-preview-reply-limit]').value = String(preferences.previewReplyLimit)
+    if (changed('previewOngoing')) panel.querySelector('[data-prts-setting-row="previewReplyLimit"]').hidden = preferences.previewOngoing === false
+    if (changed('sessionPreview')) panel.querySelector('[data-prts-preview-options]').hidden = preferences.sessionPreview === false
+    for (const details of panel.querySelectorAll('[data-prts-preview-details]')) {
+      const key = details.dataset.prtsPreviewDetails
+      if (changed(key)) details.hidden = preferences[key] === false
+    }
+    if (['sessionFlow', 'sessionFlowStyle', 'sessionFlowPalette'].some(changed)) renderSessionEffect()
+    if (PREFERENCE_GROUPS.conversation.some(key => key.startsWith('sessionSand') && changed(key))) renderSandColors()
+    if (changed('sessionFlowPalette') || SESSION_FLOW_COLOR_CONTROLS.some(([key]) => changed(key))) renderSessionFlowColors()
+    if (changed('sessionFlowSpeed')) renderSessionFlowSpeed()
+    if (changed('particleTraversalSpeed')) renderParticleTraversal()
+    if (changed('motion') || changed('glass')) renderMediaState()
+    for (const toggle of panel.querySelectorAll('[data-prts-setting-switch]')) {
+      const key = toggle.dataset.prtsSettingSwitch
+      if (!changed(key)) continue
+      const enabled = key === 'cursor' ? currentPreferences.cursor === 'prts'
+        : key === 'railDefaultHidden' ? currentPreferences[key] === true : currentPreferences[key] !== false
+      toggle.setAttribute('aria-checked', String(enabled))
+      toggle.classList.toggle('is-active', enabled)
+    }
+    const detailChanged = changed('conversationParticleDensity') || changed('heroParticleDensity')
+    const particleDetail = detailChanged && resolveParticleDetail(preferences)
+    if (detailChanged) {
+      const detailSummary = panel.querySelector('[data-prts-advanced-summary]')
+      setText(detailSummary, PARTICLE_OPTIONS.find(([value]) => value === particleDetail)?.[1] ?? '标准')
+    }
     for (const button of panel.querySelectorAll('button[data-prts-setting-key]')) {
       const key = button.dataset.prtsSettingKey
-      if (key === 'signalFrequency') continue // Follows the slider during a drag.
-      const actual = key === 'particleDetail'
-        ? particleDetail
-        : key === 'sessionFlowPalette'
-          ? activeSessionFlowPalette()
-          : currentPreferences[key]
-      const selected = String(actual) === button.dataset.prtsSettingValue
-      button.classList.toggle('is-selected', selected)
-      button.setAttribute('aria-pressed', String(selected))
-      if (button.getAttribute('role') === 'radio') button.setAttribute('aria-checked', String(selected))
+      // These controls also track drafts or the selected day/night color mode.
+      if (key === 'signalFrequency' || key === 'sessionFlowPalette' || key.startsWith('sessionSandPalette')) continue
+      if (key === 'particleDetail') {
+        if (detailChanged) renderChoice(button, particleDetail)
+      } else if (changed(key)) renderChoice(button, preferences[key])
     }
-    renderSpineColors(panel, currentPreferences, spineEditMode)
-    cardHeightEditor.update(currentPreferences)
-    renderMediaState()
-    renderParticleError()
-    if (!particleTraversalSpeedDirty) particleTraversalSpeedDraft = normalizeParticleTraversalSpeed(currentPreferences.particleTraversalSpeed)
-    if (!sessionFlowSpeedDirty) sessionFlowSpeedDraft = normalizeSessionFlowSpeed(currentPreferences.sessionFlowSpeed)
-    for (const [key] of SESSION_FLOW_COLOR_CONTROLS) {
-      if (!sessionFlowColorDirty.has(key)) sessionFlowColorDrafts[key] = normalizeSessionFlowColor(currentPreferences[key])
-    }
-    renderParticleTraversal()
-    renderSessionFlowSpeed()
-    renderSessionFlowColors()
-    renderPersistence()
   }
 
   function markFeedback(target) {
@@ -867,7 +895,7 @@ export function createThemeSettingsOverlay({
     if (!target) return
     if (target.hasAttribute('data-prts-sand-mode')) {
       sandEditMode = target.dataset.prtsSandMode
-      renderState()
+      renderSandColors()
       return
     }
     if (target.hasAttribute('data-prts-sand-sync')) {
@@ -876,10 +904,10 @@ export function createThemeSettingsOverlay({
       return
     }
     if (target.hasAttribute('data-prts-spine-swatch')) { onPreferenceChange(target.dataset.prtsSpineKey, target.dataset.prtsSettingValue); return }
-    if (target.hasAttribute('data-prts-spine-mode')) { spineEditMode = target.dataset.prtsSpineMode; renderState(); return }
+    if (target.hasAttribute('data-prts-spine-mode')) { spineEditMode = target.dataset.prtsSpineMode; renderSpineColors(panel, currentPreferences, spineEditMode); return }
     if (target.hasAttribute('data-prts-spine-sync')) { if (currentPreferences.spineColorLinked) spineEditMode = currentPreferences.spineColorSource; onPreferenceChange('spineColorLink', currentPreferences.spineColorLinked ? false : spineEditMode); return }
     if (target.hasAttribute('data-prts-spine-reset')) { spineEditMode = document.documentElement.dataset.prtsScheme === 'light' ? 'light' : 'dark'; onPreferenceChange('spineColorsReset'); return }
-    if (target.hasAttribute('data-prts-corner-mode')) { onPreferencePreview(cornerKey(), currentPreferences[cornerKey()]); cornerEditMode = target.dataset.prtsCornerMode; renderState(); return }
+    if (target.hasAttribute('data-prts-corner-mode')) { onPreferencePreview(cornerKey(), currentPreferences[cornerKey()]); cornerEditMode = target.dataset.prtsCornerMode; renderCornerColors(); return }
     if (target.hasAttribute('data-prts-corner-sync')) { if (currentPreferences.cornerColorLinked) cornerEditMode = currentPreferences.cornerColorSource; onPreferenceChange('cornerColorLink', currentPreferences.cornerColorLinked ? false : cornerEditMode); return }
     if (target.hasAttribute('data-prts-color-cancel')) { closeColorEditor(true); return }
     if (target.hasAttribute('data-prts-color-apply')) {
@@ -907,10 +935,6 @@ export function createThemeSettingsOverlay({
     if (target.hasAttribute('data-prts-setting-switch')) {
       const key = target.dataset.prtsSettingSwitch
       const enabled = target.getAttribute('aria-checked') === 'true'
-      if (key === 'permissionSignal') {
-        stopPermissionSignal?.()
-        if (!enabled && !reducedMotion()) stopPermissionSignal = playPermissionSignal(target.closest('[data-prts-settings-section]'))
-      }
       onPreferenceChange(key, key === 'cursor' ? (enabled ? 'system' : 'prts') : !enabled)
       return
     }
@@ -1043,7 +1067,15 @@ export function createThemeSettingsOverlay({
     const target = event.target
     if (target?.matches?.('[data-prts-signal-select]')) {
       const key = target.dataset.prtsSignalSelect
-      if (event.type === 'change') onPreferenceChange(key, key === 'signalCooldown' ? Number(target.value) : target.value)
+      if (event.type !== 'change') return
+      if (key === 'permissionSignalLevel') {
+        stopPermissionSignal?.()
+        if (target.value !== 'off' && !reducedMotion()) {
+          stopPermissionSignal = playPermissionSignal(target.closest('[data-prts-settings-section]'), 'settings', target.value === 'light')
+        }
+      }
+      const numeric = key === 'signalCooldown' || key === 'signalMeanMinutes'
+      onPreferenceChange(key, numeric ? Number(target.value) : target.value)
       return
     }
     if (target?.matches?.('[data-prts-cursor-mode]')) { if (event.type === 'change') onPreferenceChange('cursor', target.value); return }
@@ -1092,7 +1124,8 @@ export function createThemeSettingsOverlay({
 
   return {
     update(preferences, status, persistenceState = currentPersistence) {
-      const controlsChanged = preferences !== currentPreferences
+      const previous = currentPreferences
+      const controlsChanged = preferences !== previous
       const particleChanged = status?.particle?.phase !== currentStatus?.particle?.phase
       const persistenceChanged = persistenceState?.revision !== currentPersistence?.revision
         || persistenceState?.phase !== currentPersistence?.phase
@@ -1101,11 +1134,9 @@ export function createThemeSettingsOverlay({
       currentPersistence = persistenceState ?? { phase: 'idle', revision: 0 }
       if (!isOpen) return
       if (!preferences.permissionSignal) stopPermissionSignal?.()
-      if (controlsChanged) renderPreferences()
-      else {
-        if (particleChanged) renderParticleError()
-        if (persistenceChanged) renderPersistence()
-      }
+      if (controlsChanged) renderPreferences(previous)
+      if (particleChanged) renderParticleError()
+      if (persistenceChanged) renderPersistence()
     },
     open: () => setOpen(true),
     close: () => setOpen(false),

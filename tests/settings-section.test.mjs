@@ -683,7 +683,7 @@ test('workbench uses inline reset confirmation and exposes persistence recovery'
   assert.equal(panel.hasAttribute('data-prts-dialog-fallback'), true)
   assert.equal(backdrop.hidden, false)
   assert.equal(document.querySelector('[data-prts-persistence-error]').hidden, false)
-  assert.equal(document.querySelector('[data-prts-persistence-status]').hidden, true)
+  assert.equal(document.querySelector('[data-prts-persistence-status]').style.visibility, 'hidden')
 
   const motionReduced = document.querySelector('[data-prts-setting-key="motion"][data-prts-setting-value="reduced"]')
   motionReduced.click()
@@ -698,7 +698,7 @@ test('workbench uses inline reset confirmation and exposes persistence recovery'
     document.querySelector(`[data-prts-pin-sample="${style}"]`).click()
     assert.deepEqual(calls.updates.at(-1), ['sessionPinStyle', style])
   }
-  for (const [key, initial, next] of [['signalMode', 'full', 'all'], ['signalCooldown', '30', 0]]) {
+  for (const [key, initial, next] of [['signalMode', 'full', 'all'], ['signalMeanMinutes', '30', 15], ['signalCooldown', '30', 0]]) {
     const menu = panel.querySelector(`select[data-prts-signal-select="${key}"]`)
     assert.equal(menu.value, initial)
     menu.value = String(next)
@@ -798,7 +798,7 @@ test('workbench keeps system overrides contextual and success feedback transient
   assert.equal(motionStatus.hidden, false)
   assert.equal(motionStatus.textContent, '系统已减少动态效果')
   assert.equal(document.querySelector('[data-prts-transparency-status]'), null)
-  assert.equal(document.querySelector('[data-prts-persistence-status]').hidden, false)
+  assert.equal(document.querySelector('[data-prts-persistence-status]').style.visibility, 'visible')
   assert.equal(document.querySelector('[data-prts-persistence-status]').textContent, '已保存')
 
   overlay.update({
@@ -813,7 +813,7 @@ test('workbench keeps system overrides contextual and success feedback transient
 
   assert.equal(document.querySelector('[data-prts-effective-motion]').hidden, true)
   assert.equal(document.querySelector('[data-prts-transparency-status]'), null)
-  assert.equal(document.querySelector('[data-prts-persistence-status]').hidden, true)
+  assert.equal(document.querySelector('[data-prts-persistence-status]').style.visibility, 'hidden')
   assert.equal(document.querySelector('[data-prts-persistence-error]').hidden, false)
   overlay.dispose()
 })
@@ -892,10 +892,28 @@ test('host preference changes leave unrelated controls, chat history and closed 
   document.querySelector('[data-prts-rail-brand]').click()
   const permission = panel.querySelector('[data-prts-setting-switch="aiToolsEnabled"]')
   assert.equal(permission.getAttribute('aria-checked'), 'false')
+  await new Promise(resolve => setImmediate(resolve))
+  panelWrites.length = 0
   permission.click()
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(permission.getAttribute('aria-checked'), 'true')
   assert.equal(state.value.aiToolsEnabled, true)
+  const touchedSections = () => [...new Set(panelWrites.map(record =>
+    record.target.closest('[data-prts-settings-section]')?.dataset.prtsSettingsSection).filter(Boolean))].sort()
+  assert.deepEqual(touchedSections(), ['ai-tools'])
+
+  // A single host revision can legitimately touch more than one tab.
+  panelWrites.length = 0
+  state = { ...state, revision: state.revision + 1, value: {
+    ...state.value, signalFrequency: 63, sessionCardHeight: 44, previewOngoing: false,
+  } }
+  listener()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(touchedSections(), ['assistance', 'easter-eggs', 'flow'])
+  assert.equal(panel.querySelector('[data-prts-signal-frequency]').textContent, '63%')
+  assert.equal(panel.querySelector('[data-prts-card-height-output="sessionCardHeight"]').textContent, '44px')
+  assert.equal(panel.querySelector('[data-prts-setting-row="previewReplyLimit"]').hidden, true)
+  assert.equal(panelWrites.some(record => record.type === 'childList'), false)
 })
 
 test('a ready disabled host overrides an enabled browser cache before asset startup', t => {

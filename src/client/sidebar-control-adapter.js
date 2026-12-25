@@ -1,3 +1,4 @@
+import { setText } from './set-text.js'
 import { createRunningMarker, createSessionStatusSignal } from './session-status-markers.js'
 import { createSessionCardReveal } from './session-card-reveal.js'
 import { deferSessionTime, playSessionUnpin, queueSessionPin } from './session-pin.js'
@@ -722,7 +723,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     trigger.append(createSessionStatusSignal(document, state))
     const count = document.createElement('span')
     count.setAttribute('data-prts-session-summary-count', '')
-    count.textContent = String(items.length)
+    setText(count, items.length)
     trigger.append(count)
     trigger.addEventListener('pointerenter', () => enterPreviewState(state))
     trigger.addEventListener('focus', () => {
@@ -834,7 +835,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     const entries = new Map()
     const update = items => {
       scheduleBounds()
-      count.textContent = String(items.length)
+      setText(count, items.length)
       trigger.setAttribute('aria-label', `${label} ${items.length}`)
       const ids = new Set(items.map(item => item.id))
       for (const [id, entry] of entries) {
@@ -849,12 +850,12 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         if (existing) {
           if (existing.item.title !== incoming.title) {
             stopTitles.get(existing.button)?.()
-            existing.button.querySelector('[data-prts-summary-title] > span').textContent = incoming.title
+            setText(existing.button.querySelector('[data-prts-summary-title] > span'), incoming.title)
           }
           Object.assign(existing.item, incoming)
           let detail = existing.button.querySelector('[data-prts-session-summary-item-status]')
           if (incoming.statusLabel && !detail) { detail = document.createElement('small'); detail.setAttribute('data-prts-session-summary-item-status',''); existing.button.append(detail) }
-          if (incoming.statusLabel) detail.textContent = incoming.statusLabel
+          if (incoming.statusLabel) setText(detail, incoming.statusLabel)
           else detail?.remove()
           existing.button.setAttribute('aria-label', incoming.statusLabel ? `${incoming.title}，${incoming.statusLabel}` : incoming.title)
           if (list.children[index] !== existing.button) list.insertBefore(existing.button, list.children[index] ?? null)

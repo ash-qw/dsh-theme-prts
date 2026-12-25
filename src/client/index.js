@@ -9,7 +9,7 @@ import { createComposerGlassSurface } from './composer-glass-surface.js'
 import { createAvatarStore } from './custom-avatar.js'
 import { registerEmblemToolPreview } from './emblem-tool-preview.js'
 import { createCustomEmblemStore } from './custom-emblem.js'
-import { DEFAULT_PREFERENCES, applySandColors, isSafeMode, resetPreferenceGroup, updatePreferenceValue } from './preferences.js'
+import { DEFAULT_PREFERENCES, SIGNAL_KEYS, applySandColors, isSafeMode, resetPreferenceGroup, updatePreferenceValue } from './preferences.js'
 import { createHostGeometryAdapter } from './host-geometry-adapter.js'
 import { createComposerGlassAdapter } from './composer-glass-adapter.js'
 import { createAssistantGlassAdapter } from './assistant-glass-adapter.js'
@@ -39,7 +39,7 @@ const PARTICLE_KEYS = new Set([
 ])
 const ASSISTANT_KEYS = new Set(['conversationStyle', 'bakerGroupAvatars', 'bakerLoading'])
 const NON_CSS_KEYS = new Set([
-  'permissionSignal', 'signalMode', 'signalCooldown', 'signalFrequency', 'aiToolsEnabled', 'bootAnimation', 'railDefaultHidden', 'composerGlass', 'conversationEmblem',
+  ...SIGNAL_KEYS, 'aiToolsEnabled', 'bootAnimation', 'railDefaultHidden', 'composerGlass', 'conversationEmblem',
   'heroParticleDensity', 'conversationParticleDensity', 'particleTraversalSpeed', 'heroContrast',
 ])
 const isPreviewKey = key => key === 'sessionPreview' || key.startsWith('preview')
@@ -407,7 +407,7 @@ export function applyPrtsPlugin(ctx, environment) {
     operations.update(preferences, status, settingsPersistence)
     if (changed.some(key => PARTICLE_KEYS.has(key))) particleField.update(preferences)
     if (changed.some(key => ASSISTANT_KEYS.has(key))) updateConversationStyle()
-    if (changed.some(key => ['motion', 'permissionSignal', 'signalMode', 'signalCooldown', 'signalFrequency'].includes(key))) signal.update(preferences)
+    if (changed.some(key => key === 'motion' || SIGNAL_KEYS.includes(key))) signal.update(preferences)
     if (changed.some(isPreviewKey)) sidebarControls.start(preferences)
     if (changed.includes('composerGlass') || changed.includes('backgroundMode')) updateComposerSurface()
   }

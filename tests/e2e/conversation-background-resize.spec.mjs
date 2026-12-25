@@ -82,3 +82,63 @@ for (const mode of ['split', 'full']) {
     expect([...pixels.subarray(0, 3)]).not.toEqual([...pixels.subarray(200 * 3, 200 * 3 + 3)])
   })
 }
+
+for (const mode of ['split', 'full']) {
+  test(`local edits and preview popovers do not repaint the viewport with ${mode} wallpaper`, async ({ page, context }) => {
+    const width = 1440, height = 970
+    await page.setViewportSize({ width, height })
+    await page.addInitScript(backgroundMode => {
+      localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ value: {
+        enabled: true, bootAnimation: false, motion: 'reduced', cursor: 'system',
+        railDefaultHidden: true, cardHeightMode: 'custom', backgroundMode,
+      } }))
+    }, mode)
+    const slot = mode === 'full' ? 'full' : 'conversation'
+    const id = '12345678-1234-1234-1234-123456789abc'
+    const image = await sharp({ create: { width: 80, height: 48, channels: 3, background: '#99cc33' } }).png().toBuffer()
+    await page.route('**/prts-theme-api/backgrounds/configuration', route => route.fulfill({ json: { revision: 1, [slot]: { id } } }))
+    await page.route('**/prts-theme-api/backgrounds/image/*', route => route.fulfill({ contentType: 'image/png', body: image }))
+    await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
+    const frame = page.locator('[data-prts-region="frame"]')
+    await expect(frame).toHaveCSS('background-image', new RegExp(id))
+    const cdp = await context.newCDPSession(page)
+    const fullPaints = []
+    cdp.on('LayerTree.layerPainted', ({ layerId, clip }) => {
+      if (clip.width >= width && clip.height >= height) fullPaints.push(layerId)
+    })
+    await cdp.send('LayerTree.enable')
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await page.evaluate(() => document.fonts.ready)
+    await settle()
+    fullPaints.length = 0
+    await page.locator('[data-prts-session-summary-trigger="ongoing"]').hover()
+    await page.locator('[data-prts-session-summary-item="fixture-session"]').hover()
+    await expect(page.locator('[data-prts-summary-reply]:visible')).toContainText('当前进度正常')
+    await settle()
+    expect(fullPaints).toEqual([])
+
+    await page.mouse.move(1200, 450)
+    await page.locator('[data-prts-rail-launcher]').click()
+    await page.locator('[data-prts-rail-brand]').click()
+    await page.locator('#prts-tab-flow').click()
+    await settle()
+    fullPaints.length = 0
+    const range = page.locator('[data-prts-card-height-key="sessionCardHeight"]')
+    for (const value of [34, 37, 42]) {
+      await range.evaluate((input, value) => {
+        input.value = value
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }, value)
+      await settle()
+    }
+    await range.dispatchEvent('change')
+    await expect(page.locator('[data-prts-persistence-status]')).toHaveText('已保存')
+    await settle()
+    expect(fullPaints).toEqual([])
+
+    // Positive control: actually changing the tint must repaint the wallpaper.
+    await page.evaluate(() => document.documentElement.style.setProperty('--prts-background-shade', '75%'))
+    await expect.poll(() => fullPaints.length).toBeGreaterThan(0)
+    await cdp.detach()
+  })
+}

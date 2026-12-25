@@ -1,3 +1,4 @@
+import { setText } from './set-text.js'
 import { colorEditorMarkup, renderColorEditor } from './color-editor.js'
 
 // Keep the existing form values/events as the model; render interactive UI in
@@ -109,7 +110,7 @@ export function mountPageControls({panel,window,onColorPreview=()=>{}}){
     const sync=()=>{
       button.disabled=control.disabled
       const text=isSelect?(selectedOption()?.textContent || ''):(control.dataset.prtsColorCaption || '')
-      if(caption.textContent!==text){caption.textContent=text;if(tipTarget===button)showTip(button,selectedOption()?.dataset.description)}
+      if(caption.textContent!==text){setText(caption,text);if(tipTarget===button)showTip(button,selectedOption()?.dataset.description)}
       if(!isSelect){button.classList.add('prts-page-color');button.style.setProperty('--sample',control.value);button.title=control.value.toUpperCase()}
     }
     // Host updates use .value assignments, which do not emit change events.

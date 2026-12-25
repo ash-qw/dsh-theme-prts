@@ -72,6 +72,14 @@ for (const scheme of ['dark', 'light']) for (const height of [900, 600]) {
     const workspace = page.locator('[data-prts-workspace-row]')
     const session = page.locator('[data-prts-session-row]')
     const surface = row => row.locator('> [data-prts-facility-spine] [data-prts-facility-layer="surface"]')
+    // The fallback pseudo-element is only styled while the vector is unavailable.
+    const fallbackColor = () => session.evaluate(row => {
+      const vector = row.hasAttribute('data-prts-spine-vector')
+      row.removeAttribute('data-prts-spine-vector')
+      const color = getComputedStyle(row, '::before').backgroundColor
+      row.toggleAttribute('data-prts-spine-vector', vector)
+      return color
+    })
     await expect(workspace).toHaveCSS('height', height <= 820 ? '32px' : '36px')
     await expect(surface(workspace)).toHaveCSS('fill', 'rgb(51, 204, 255)')
     await expect(surface(session)).toHaveCSS('fill', 'rgb(255, 204, 0)')
@@ -79,10 +87,10 @@ for (const scheme of ['dark', 'light']) for (const height of [900, 600]) {
     await expect(surface(session)).toHaveCSS('fill', 'rgb(204, 255, 102)')
     await session.hover()
     await expect(surface(session)).toHaveCSS('fill', 'rgb(204, 255, 102)')
-    await expect.poll(() => session.evaluate(row => getComputedStyle(row, '::before').backgroundColor)).toBe('rgb(204, 255, 102)')
+    await expect.poll(fallbackColor).toBe('rgb(204, 255, 102)')
     await session.evaluate(row => row.setAttribute('aria-selected', 'true'))
     await expect(surface(session)).toHaveCSS('fill', 'rgb(255, 204, 0)')
-    await expect.poll(() => session.evaluate(row => getComputedStyle(row, '::before').backgroundColor)).toBe('rgb(255, 204, 0)')
+    await expect.poll(fallbackColor).toBe('rgb(255, 204, 0)')
     await openColors(page)
     await page.locator('[data-prts-spine-reset]').click()
     await expect.poll(() => saved(page, 'sessionSpineColor')).toBe('auto')

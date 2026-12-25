@@ -1,3 +1,4 @@
+import { setText } from './set-text.js'
 import { themeMotionReduced } from './motion.js'
 import { createPreviewContentCache } from './preview-markdown.js'
 
@@ -233,7 +234,7 @@ function observePreviewQuestion(pending, label, validate) {
         timer.setAttribute('role', 'timer')
         label.after(timer)
       }
-      timer.textContent = Math.max(0, Math.ceil(ms / 1000)) + ' 秒后超时'
+      setText(timer, Math.max(0, Math.ceil(ms / 1000)) + ' 秒后超时')
     }
     validate()
   }
@@ -851,7 +852,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         : state === 'error' ? '执行失败 · 未查看'
         : state === 'done' ? '已完成 · 最后回复' : '最新 AI 回复'
       if (failedUnread && state !== 'error') statusLabel += ' · 有失败未读'
-      if (label.textContent !== statusLabel) label.textContent = statusLabel
+      setText(label, statusLabel)
       const accessibleLabel = title + '：' + statusLabel
       if (panel.getAttribute('aria-label') !== accessibleLabel) panel.setAttribute('aria-label', accessibleLabel)
       panel.toggleAttribute('data-prts-preview-question', question)

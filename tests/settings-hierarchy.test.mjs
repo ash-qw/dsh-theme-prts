@@ -27,7 +27,7 @@ test('all settings categories declare explicit group titles without promoting in
   assert.equal(eggs.querySelector('[data-prts-settings-group-title]').textContent, '来自过去的注视')
   assert.equal(interaction.querySelector('[data-prts-signal-settings]'), null)
   assert.deepEqual([...eggs.querySelectorAll('[data-prts-setting-row]')].map(row => row.dataset.prtsSettingRow),
-    ['signalMode', 'signalFrequency', 'signalCooldown', 'permissionSignal'])
+    ['signalMode', 'signalFrequency', 'signalMeanMinutes', 'signalCooldown', 'permissionSignalLevel'])
   const cards = panel.querySelector('#prts-page-flow')
   assert.equal(panel.querySelector('#prts-tab-flow').textContent, '侧栏卡片')
   assert.deepEqual([...cards.querySelectorAll('[data-prts-settings-group-title]')].map(title => title.textContent), ['卡片高度', '卡片侧脊配色', '会话置顶标记', '当前会话动效'])

@@ -15,8 +15,7 @@
   overflow: hidden;
 }
 :is([data-prts-click-ripple], [data-prts-ripple-interference])::backdrop {
-  background: transparent;
-  pointer-events: none;
+  display: none;
 }
 [data-prts-click-ripple] > span {
   position: absolute;

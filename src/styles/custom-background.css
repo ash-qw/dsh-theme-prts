@@ -1,6 +1,9 @@
 /* Viewport-aligned wallpaper. */
 html[data-dsh-prts] { --prts-background-wash: color-mix(in srgb, var(--prts-canvas) var(--prts-background-shade, 45%), transparent); }
-html[data-dsh-prts][data-prts-background-mode="full"][data-prts-background-full] :is([data-prts-region="frame"], [data-prts-nav-rail]) {
+html[data-dsh-prts][data-prts-background-mode="full"][data-prts-background-full] [data-prts-region="frame"] {
+background: var(--prts-background-full) var(--prts-protected-full-x, 50%) var(--prts-protected-full-y, 50%) / cover fixed;
+}
+html[data-dsh-prts][data-prts-background-mode="full"][data-prts-background-full] [data-prts-nav-rail] {
 background: linear-gradient(var(--prts-background-wash), var(--prts-background-wash)), var(--prts-background-full) var(--prts-protected-full-x, 50%) var(--prts-protected-full-y, 50%) / cover fixed;
 }
 html[data-dsh-prts][data-dsh-prts][data-prts-background-mode="full"][data-prts-background-full] :is([data-prts-region="sessions"], [data-prts-region="operation"]) { background: transparent; }
@@ -13,18 +16,22 @@ background:linear-gradient(var(--prts-background-wash),var(--prts-background-was
 }
 html[data-dsh-prts][data-prts-rail-mode="overlay"]:is([data-prts-background-mode="split"][data-prts-background-sidebar],[data-prts-background-mode="full"][data-prts-background-full]) [data-prts-nav-rail] { background: transparent; }
 html[data-dsh-prts][data-prts-background-mode="split"][data-prts-background-conversation] {
-& [data-prts-region="frame"] { background: linear-gradient(var(--prts-background-wash), var(--prts-background-wash)), var(--prts-background-conversation) var(--prts-protected-conversation-x, 50%) var(--prts-protected-conversation-y, 50%) / cover no-repeat; }
+& [data-prts-region="frame"] { background: var(--prts-background-conversation) var(--prts-protected-conversation-x, 50%) var(--prts-protected-conversation-y, 50%) / cover no-repeat; }
 & [data-prts-region="operation"] { background: transparent; }
 &:not([data-prts-background-sidebar]) [data-prts-region="sessions"] { background: transparent; }
 }
+html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"][data-prts-background-conversation]) {
+/* Tint the frame without rebuilding its wallpaper image. */
+& [data-prts-region="frame"] { box-shadow: inset 0 0 0 100vmax var(--prts-background-wash); }
+& [data-prts-ambient-layer] { display: none !important; }
 /* The native right dock paints an opaque tab host over the frame wallpaper. */
-html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="auxiliary"] { background: transparent; }
-html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="auxiliary"] :is([data-dockkit-host="dock"] > :first-child,[data-dockkit-empty]) {
+& [data-prts-region="auxiliary"] {
+background: transparent;
+& :is([data-dockkit-host="dock"] > :first-child,[data-dockkit-empty]) {
 position: relative;
 isolation: isolate;
 background: transparent;
-}
-html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="auxiliary"] :is([data-dockkit-host="dock"] > :first-child,[data-dockkit-empty])::before {
+&::before {
 content: "";
 position: absolute;
 inset: 0;
@@ -34,8 +41,9 @@ background: color-mix(in srgb, var(--prts-panel) var(--prts-right-sidebar-opacit
 -webkit-backdrop-filter: blur(var(--prts-right-sidebar-blur, 8px)) saturate(1.15);
 backdrop-filter: blur(var(--prts-right-sidebar-blur, 8px)) saturate(1.15);
 }
-html[data-dsh-prts][data-prts-background-mode="full"][data-prts-background-full] [data-prts-ambient-layer],
-html[data-dsh-prts][data-prts-background-mode="split"][data-prts-background-conversation] [data-prts-ambient-layer] { display: none !important; }
+}
+}
+}
 html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full], [data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="operation"] [data-conversation-composer-overlay]:has([data-trajectory-scroll]) {
   position: relative;
   isolation: isolate;

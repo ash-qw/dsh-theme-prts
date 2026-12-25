@@ -1,3 +1,5 @@
+import { setText } from './set-text.js'
+
 export const CARD_HEIGHT_SETTINGS = Object.freeze([
   ['workspaceCardHeight', '工作区卡片', '--prts-workspace-custom-height', 32, 48],
   ['sessionCardHeight', '会话卡片', '--prts-session-custom-height', 32, 48],
@@ -60,7 +62,7 @@ export function mountCardHeights({ panel, onPreferenceChange, onPreferencePrevie
       const key = input.dataset.prtsCardHeightKey
       const value = drafts.get(key) ?? normalizeCardHeight(key, preferences[key])
       if (input.value !== String(value)) input.value = String(value)
-      input.nextElementSibling.textContent = `${value}px`
+      setText(input.nextElementSibling, `${value}px`)
     }
   }
   function commit(key) {

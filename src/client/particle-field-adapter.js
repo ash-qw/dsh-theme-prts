@@ -1335,7 +1335,7 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
       const lightScheme = document.documentElement.dataset.prtsScheme === 'light'
       const contrast = heroContrastStrength()
       if (contrast > 0 && context.createRadialGradient) {
-        const origin = heroActive ? center : transition.fromCenter
+        const origin = heroActive ? activeLayout.center : transition.fromCenter
         const radius = (heroActive ? fieldSize : transition.fromSize) * .78
         const shade = lightScheme ? '248,250,252' : '7,14,22'
         const gradient = context.createRadialGradient(origin.x, origin.y, 0, origin.x, origin.y, radius)

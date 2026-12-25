@@ -195,6 +195,13 @@ html[data-dsh-prts] a {
   text-underline-offset: 3px;
 }
 
+/* These nonmodal popovers need no full-viewport backdrop. */
+html[data-dsh-prts] :is(
+  [data-prts-session-summary-popover], [data-prts-summary-reply],
+  [data-prts-body-target-frame], [data-prts-body-target-ghost],
+  .prts-page-popup, .prts-page-tooltip
+)::backdrop { display: none; }
+
 /* Keep the host application's control metrics intact. Only controls owned by
    the P.R.T.S. shell and settings overlay inherit theme typography and color. */
 html[data-dsh-prts] [data-prts-shell] :is(button, input, textarea, select),

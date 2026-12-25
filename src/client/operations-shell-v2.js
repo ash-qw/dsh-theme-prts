@@ -1,3 +1,4 @@
+import { setText } from './set-text.js'
 import { SCHEME_COMMIT_PROGRESS } from './theme-controller-v2.js'
 import { createThemeSettingsOverlay, themeSettingsMarkup } from './theme-settings-workbench.js'
 
@@ -6,12 +7,6 @@ const RAIL_HOLD_DELAY_MS = 350
 const RAIL_HOLD_MOVE_TOLERANCE = 8
 const RAIL_SWIPE_THRESHOLD = 32
 const RAIL_SWIPE_AXIS_RATIO = 1.25
-
-function setText(root, selector, value) {
-  const node = root?.querySelector(selector)
-  const next = String(value ?? '')
-  if (node && node.textContent !== next) node.textContent = next
-}
 
 function markup(emblem) {
   return `<div data-prts-shell data-plugin="dsh-theme-prts">
@@ -580,7 +575,7 @@ export function createOperationsShell({
       if (connectionIndicator.dataset.state !== connection) connectionIndicator.dataset.state = connection
       const label = `Harness 主机连接状态：${connectionLabel}`
       if (connectionIndicator.getAttribute('aria-label') !== label) connectionIndicator.setAttribute('aria-label', label)
-      setText(connectionIndicator, '[data-prts-connection-label]', connectionLabel)
+      setText(connectionIndicator.querySelector('[data-prts-connection-label]'), connectionLabel)
       // Mount and the host observers own conversation and scheme synchronization.
       settingsOverlay.update(preferences, status, persistenceState)
       return true
