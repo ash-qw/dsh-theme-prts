@@ -140,6 +140,30 @@ test('timeline scrolling skips idle cursor probes but follows a pressed hand bet
   state.dom.window.close()
 })
 
+test('sidebar scrolling skips idle hit tests without losing a pressed hand or affecting other trees', t => {
+  const { dom, document, adapter, fire } = setup()
+  t.after(() => { adapter.dispose(); dom.window.close() })
+  document.body.insertAdjacentHTML('beforeend', `
+    <aside data-prts-region="sessions"><div data-sidebar-scrollport>
+      <div data-sidebar-list-area><div role="tree"></div></div>
+    </div></aside><div id="other" role="tree"></div>`)
+  const tree = document.querySelector('aside [role="tree"]')
+  const first = document.querySelector('button')
+  const second = first.cloneNode(true)
+  tree.append(first, second)
+  let hits = 0
+  document.elementFromPoint = () => { hits++; return second }
+  fire('pointermove', { buttons: 0, clientX: 10, clientY: 20 }, first)
+  for (const area of [tree, tree.parentElement, tree.parentElement.parentElement]) fire('scroll', {}, area)
+  assert.equal(hits, 0)
+  fire('scroll', {}, document.querySelector('#other'))
+  assert.equal(hits, 1)
+  fire('pointerdown', { clientX: 10, clientY: 20 }, first)
+  fire('scroll', {}, tree)
+  assert.equal(hits, 2)
+  assert.ok(second.hasAttribute('data-prts-hand-active'))
+})
+
 test('conversation bodies never query caret positions or create character ranges', () => {
   for (const markup of [
     '<article data-chat-flow-kind="assistant-step"><div data-markdown>Response</div></article>',

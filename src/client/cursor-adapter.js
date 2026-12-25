@@ -18,6 +18,7 @@ export function createCursorAdapter({ document, window, assets }) {
   const heroTextSelector = '[data-phase="hero"] [class$="_titleGroup"]'
   const documentTextSelector = '[data-textpreview-body], [data-textpreview-plain], [data-document-markdown], [data-code-preview]'
   const reportScrollSelector = '.dsh-timeline .timeline-scroll'
+  const sidebarScrollSelector = '[data-prts-region="sessions"] :is([data-sidebar-list-area], [data-sidebar-scrollport], [role="tree"])'
   const controlSelector = 'a[href], button, summary, input, textarea, select, [contenteditable], [role="button"], [role="toolbar"], [role="tab"]'
   const interactiveSelector = 'a[href], button, summary, input, textarea, select, label, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="tab"], [role="treeitem"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="slider"], [role="spinbutton"], [data-prts-workspace-row], [data-prts-session-row], .dsh-partner-sidebar-row'
   const regionProbe = createTextRegionProbe({ document, window, onChange: refreshTextHit,
@@ -183,9 +184,10 @@ export function createCursorAdapter({ document, window, assets }) {
     else move({ ...lastPoint, refreshTarget: true })
   }
   function onScroll(event) {
-    // Report ticks ignore pointer events and cards are buttons. CSS already
-    // follows the pointer unless we own a temporary cursor or a pressed hand.
-    if (!handCursor && !textTarget && !resizeTarget && event.target?.matches?.(reportScrollSelector)) return
+    // Row cursors already follow CSS hit testing. Probing elementFromPoint
+    // here would force style and layout before the browser paints the scroll.
+    if (!handCursor && !textTarget && !resizeTarget
+      && event.target?.matches?.(reportScrollSelector + ', ' + sidebarScrollSelector)) return
     refreshTextHit()
   }
   let resizeTarget

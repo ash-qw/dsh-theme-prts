@@ -81,7 +81,15 @@ for (const [mode, create] of [['electric', createSessionElectricity], ['resonanc
       const grains = get('[data-prts-sand-frames]')
       assert.equal(grains.hidden, false)
       assert.equal(animations[0].frames.length, SAND_SHEET.frames + 1)
-      assert.equal(animations[0].frames.at(-1).maskPosition, animations[0].frames[0].maskPosition)
+      const { frames } = animations[0]
+      const rows = Math.ceil(SAND_SHEET.frames / SAND_SHEET.columns)
+      assert.equal(grains.style.width, `${SAND_SHEET.columns * 100}%`)
+      assert.equal(grains.style.height, `${rows * 100}%`)
+      assert.ok(frames.every(frame => frame.easing === 'steps(1, end)' && !('maskPosition' in frame)))
+      assert.equal(frames[0].transform, 'translate(0%, 0%)')
+      assert.equal(frames[SAND_SHEET.columns].transform, `translate(0%, ${-100 / rows}%)`)
+      assert.equal(new Set(frames.map(frame => frame.transform)).size, SAND_SHEET.frames)
+      assert.equal(frames.at(-1).transform, frames[0].transform)
       assert.equal(grains.parentElement.style.width, '176px')
     }
     effect.sync({ ...running, reduced: true })

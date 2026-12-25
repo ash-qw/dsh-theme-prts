@@ -150,7 +150,9 @@ export function createSessionLifelineAnimator({ document, window }) {
 
   function canAnimate() {
     return Boolean(
-      !scrolling && row?.isConnected
+      // The sand sheet moves on the compositor. Hiding and rebuilding it on
+      // every wheel burst costs more than keeping the visible sheet moving.
+      (!scrolling || effectFactory === createSessionResonance) && row?.isConnected
       && lifeline?.isConnected
       && !touchPointer?.matches
       && !row.hasAttribute('data-prts-session-touch')
@@ -208,7 +210,13 @@ export function createSessionLifelineAnimator({ document, window }) {
     return document?.documentElement?.dataset?.prtsMotion === 'reduced'
   }
 
+  // Scrolling moves rows under the pointer without granting them hover.
+  function rowHovered() {
+    return !touchPointer?.matches && !row?.hasAttribute('data-prts-session-touch') && Boolean(row?.hasAttribute('data-prts-row-hover'))
+  }
+
   function syncMotion() {
+    hovered = rowHovered()
     const settings = document?.documentElement?.dataset
     const factory = settings?.prtsSessionFlow === 'off' ? undefined : SESSION_PATH_EFFECTS.get(settings?.prtsSessionFlowStyle)
     if (factory !== effectFactory) {
@@ -237,21 +245,8 @@ export function createSessionLifelineAnimator({ document, window }) {
     }
   }
 
-  function onPointerEnter(event) {
-    hovered = !touchPointer?.matches && !row?.hasAttribute('data-prts-session-touch')
-      && event?.pointerType !== 'touch' && event?.pointerType !== 'pen'
-    syncMotion()
-  }
-
-  function onPointerLeave() {
-    hovered = false
-    syncMotion()
-  }
-
   function detachRow() {
     if (row) visibilityObserver?.unobserve(row)
-    row?.removeEventListener?.('pointerenter', onPointerEnter)
-    row?.removeEventListener?.('pointerleave', onPointerLeave)
     pathEffect?.dispose()
     pathEffect = undefined
   }
@@ -282,7 +277,9 @@ export function createSessionLifelineAnimator({ document, window }) {
       attachObservers()
       syncMotion()
     },
-    refreshMotion: syncMotion,
+    refreshMotion(changedRow = row) {
+      if (changedRow === row) syncMotion()
+    },
     setScrolling(value) {
       scrolling = value
       syncMotion()
@@ -297,15 +294,13 @@ export function createSessionLifelineAnimator({ document, window }) {
       row = nextRow
       lifeline = nextLifeline
       filaments = filamentNodes(lifeline)
-      hovered = !touchPointer?.matches && !row?.hasAttribute('data-prts-session-touch') && Boolean(row?.matches?.(':hover'))
+      hovered = rowHovered()
       // The pointer already hit this row. Start its effect on the selection
       // frame, before the first asynchronous intersection report.
       rowVisible = hovered || !visibilityObserver
       if (row) visibilityObserver?.observe(row)
       flowTime = STATIC_TIME
       strength = hovered ? 0 : 1
-      row?.addEventListener?.('pointerenter', onPointerEnter)
-      row?.addEventListener?.('pointerleave', onPointerLeave)
       render()
       syncMotion()
     },

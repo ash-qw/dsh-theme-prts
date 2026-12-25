@@ -34,8 +34,11 @@ test('the desktop edge tab slides in without resizing or intercepting the sideba
     outside: button.contains(document.elementFromPoint(18, y)),
   }), y)).toEqual({ width: 40, inside: true, outside: false })
   await expect(launcher.locator('[data-prts-rail-gesture-cue]')).toBeHidden()
+  const label = launcher.locator('span')
+  await expect(label).toHaveCSS('opacity', '0')
   await page.mouse.move(6, y)
   await expect.poll(right).toBe(40)
+  await expect(label).toHaveCSS('opacity', '1')
   await page.mouse.move(32, y)
   expect(await launcher.evaluate(button => button.matches(':hover'))).toBe(true)
   await page.mouse.move(65, y)

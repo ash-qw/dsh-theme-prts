@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test'
 import sharp from 'sharp'
+import { setTimeout as delay } from 'node:timers/promises'
 
 async function mount(page, scheme, motion, sessionFlow = true) {
   await page.emulateMedia({colorScheme:scheme, reducedMotion:'no-preference'})
@@ -265,6 +266,50 @@ test('electric strands interpolate through shape changes and the loop seam', asy
     })
   }))
   expect(interpolated).toEqual([true, true, true])
+})
+
+test('visible sand keeps the same animation across separate scroll bursts', async ({ page }) => {
+  await mount(page, 'dark', 'full')
+  const grains = page.locator('[data-prts-sand-frames]')
+  await expect(grains).toBeVisible()
+  const result = await grains.evaluate(async node => {
+    const tree = node.closest('[role="tree"]')
+    const animation = node.getAnimations()[0]
+    await animation.ready
+    const start = animation.currentTime
+    let changes = 0
+    const observer = new MutationObserver(records => { changes += records.length })
+    observer.observe(node, { attributes: true, attributeFilter: ['hidden'] })
+    for (let i = 0; i < 3; i++) {
+      tree.dispatchEvent(new Event('scroll'))
+      if (node.hidden || animation.playState !== 'running') return 'paused'
+      await new Promise(resolve => setTimeout(resolve, 160))
+    }
+    observer.disconnect()
+    return { changes, same: node.getAnimations()[0] === animation, advanced: animation.currentTime > start }
+  })
+  expect(result).toEqual({ changes: 0, same: true, advanced: true })
+})
+
+test('idle sand keeps moving without recalculating styles on each display frame', async ({ page, context }) => {
+  await mount(page, 'dark', 'full')
+  const grains = page.locator('[data-prts-sand-frames]')
+  const position = () => grains.evaluate(node => getComputedStyle(node).transform)
+  await expect(grains).toBeVisible()
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('Performance.enable')
+  const recalcs = async () => (await cdp.send('Performance.getMetrics')).metrics
+    .find(metric => metric.name === 'RecalcStyleCount').value
+  // Let the sidebar's entrance transitions finish before sampling idle frames.
+  await delay(1600)
+  const start = await position()
+  const before = await recalcs()
+  // Playwright page actions take trace snapshots that can force style resolution.
+  await delay(1200)
+  const count = (await recalcs()) - before
+  expect(await position()).not.toBe(start)
+  expect(count).toBeLessThanOrEqual(2)
+  await cdp.detach()
 })
 
 test('drum strikes raise a different crest over a moving sand bed and settle back into a fine line', async ({page}) => {

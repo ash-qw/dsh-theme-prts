@@ -104,8 +104,7 @@ test('mounts one ambient field and particle canvas, then removes every owned lay
   const ambient = dom.window.document.querySelector('[data-prts-ambient-layer]')
   const canvas = dom.window.document.querySelector('[data-prts-particle-layer]')
   assert.ok(ambient)
-  assert.ok(ambient.querySelector('[data-prts-ambient-glow]'))
-  assert.equal(ambient.querySelectorAll('[data-prts-ambient-edge]').length, 2)
+  assert.equal(ambient.childElementCount, 0, 'the static background needs no animated placeholders')
   assert.equal(canvas?.tagName, 'CANVAS')
   assert.equal(canvas.hasAttribute('data-prts-particle-ready'), true)
   assert.equal(adapter.inspect().firstFrameReady, true)
@@ -211,6 +210,10 @@ test('sleeps after the particle field visually settles and wakes for interaction
   assert.equal(adapter.inspect().sleeping, true)
   assert.equal(pendingFrames(), 0)
 
+  operation.dispatchEvent(new dom.window.MouseEvent('pointermove', { clientX: 1350, clientY: 18 }))
+  operation.dispatchEvent(new dom.window.MouseEvent('pointerleave'))
+  assert.equal(pendingFrames(), 0, 'crossing empty space on the way to the sidebar leaves the canvas asleep')
+
   operation.dispatchEvent(new dom.window.MouseEvent('pointermove', {
     clientX: 420,
     clientY: 320,
@@ -224,6 +227,42 @@ test('sleeps after the particle field visually settles and wakes for interaction
   operation.dispatchEvent(new dom.window.MouseEvent('pointerleave', { bubbles: true }))
   assert.equal(pendingFrames(), 1)
   adapter.dispose()
+})
+
+test('settling frames reuse the conversation anchor until the next scroll', () => {
+  const { dom, scroller, step, pendingFrames } = fixture()
+  const { window } = dom
+  let reads = 0, offset = 0, paints = 0, firstY
+  Object.defineProperty(scroller, 'scrollTop', { get() { reads++; return offset } })
+  window.CanvasRenderingContext2D = class {}
+  window.HTMLCanvasElement.prototype.getContext = () => ({
+    setTransform() {}, clearRect() { paints++; firstY = undefined }, beginPath() {},
+    arc(x, y) { firstY ??= y }, fill() {},
+  })
+  const adapter = createParticleFieldAdapter({ document: window.document, window, emblem: '<svg />', emblemMasks: masksFor() })
+  try {
+    adapter.update({ enabled: true, motion: 'full' })
+    for (let i = 0; i < 12; i++) step()
+    const startY = firstY
+    offset = 300
+    scroller.dispatchEvent(new window.Event('scroll'))
+    step()
+    const firstReads = reads
+    const firstPaint = paints
+    for (let i = 0; i < 12; i++) step()
+    assert.ok(paints > firstPaint)
+    assert.equal(reads, firstReads)
+    assert.ok(firstY < startY)
+    offset = 0
+    scroller.dispatchEvent(new window.Event('scroll'))
+    for (let i = 0; i < 100; i++) step()
+    assert.ok(reads > firstReads)
+    assert.ok(Math.abs(firstY - startY) < 0.5)
+    assert.equal(pendingFrames(), 0)
+  } finally {
+    adapter.dispose()
+    window.close()
+  }
 })
 
 test('pauses particle frames for a scheme transition and resumes them afterward', () => {

@@ -325,9 +325,17 @@ test("@refinement native sidebar controls and facility geometry remain host-comp
   const nativeSettings = page.locator("[data-slot=\"sidebar.settings\"] > button")
   await expect(nativeSettings).toBeVisible()
   await expect(nativeSettings).toBeEnabled()
+  // DSH swaps the folder and chevron in one 16px slot. The fixture uses plain text glyphs.
+  await page.addStyleTag({ content: `
+    .projectRow :is([data-prts-workspace-icon], [data-prts-workspace-disclosure]) { flex:none; width:16px; }
+    .projectRow [data-prts-workspace-disclosure], .projectRow:hover [data-prts-workspace-icon] { display:none; }
+    .projectRow [data-prts-workspace-icon], .projectRow:hover [data-prts-workspace-disclosure] { display:inline-flex; }
+  ` })
   await expect(page.locator("[data-prts-workspace-icon]")).toBeVisible()
   const workspaceTitleWidthBefore = await page.locator("[data-prts-workspace-row] [data-prts-row-title]").evaluate(node => node.getBoundingClientRect().width)
   await page.locator("[data-prts-workspace-row]").hover()
+  await expect(page.locator("[data-prts-workspace-icon]")).toBeHidden()
+  await expect(page.locator("[data-prts-workspace-disclosure]")).toBeVisible()
   await expect(page.locator("[data-prts-workspace-actions] button").first()).toHaveAttribute("data-prts-facility-vector", "")
   const workspaceFace = page.locator("[data-prts-workspace-row] [data-prts-facility-face]")
   const workspaceTexture = workspaceFace.locator("[data-prts-facility-layer=\"texture\"]")
@@ -340,7 +348,7 @@ test("@refinement native sidebar controls and facility geometry remain host-comp
   await expect(silhouetteNear).toHaveCSS("opacity", "0.52")
   await expect(silhouetteFar).toHaveCSS("opacity", "0.24")
   await expect(silhouetteNear).toHaveCSS("fill", "rgb(243, 246, 247)")
-  await expect(silhouetteNear).toHaveCSS("animation-play-state", "paused")
+  await expect(silhouetteNear).toHaveCSS("animation-name", "none")
   // The sidebar owns the live face and restores its silhouette on refresh.
   // Verify the alternative texture on a separate instance of the same SVG.
   const grid = await workspaceFace.evaluate(face => {
@@ -471,7 +479,7 @@ test("@refinement native sidebar controls and facility geometry remain host-comp
   await page.locator("[data-prts-workspace-row]").hover()
   await expect(page.locator("[data-prts-workspace-row] > [data-prts-row-projection]")).toHaveCount(0)
   await expect(silhouetteFar).toHaveCSS("animation-duration", "22.4s")
-  await expect(silhouetteNear).toHaveCSS("animation-name", "prts-silhouette-near-drift")
+  await expect(silhouetteNear).toHaveCSS("animation-name", "prts-silhouette-drift")
   await expect(silhouetteNear).toHaveCSS("animation-play-state", "running")
   await expect(page.locator("[data-prts-workspace-actions] button").first()).toHaveCSS("animation-name", "prts-facility-button-dock")
 

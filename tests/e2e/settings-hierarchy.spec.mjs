@@ -68,10 +68,11 @@ for (const width of [1440, 390]) for (const scheme of ['dark', 'light']) {
           })).toBe(true)
         }
         const running = tab.locator('[data-prts-running-marker]')
-        await expect(running.locator('[data-prts-running-orbit]')).toHaveCSS('animation-name', 'none')
+        await expect(running.locator('[data-prts-running-orbit]')).toBeHidden()
+        await expect(running.locator('circle')).toBeVisible()
         await expect(running.locator('circle')).toHaveCSS('stroke-dashoffset', '2.25px')
         const workspaceSignal = page.locator('[data-prts-session-summary-trigger="ongoing"] [data-prts-running-marker]').first()
-        await expect(workspaceSignal.locator('[data-prts-running-orbit]')).toHaveCSS('animation-name', 'prts-running-room-orbit')
+        await expect(workspaceSignal.locator('[data-prts-running-orbit]')).toHaveCSS('mask-image', /data:image\/webp/)
         expect(await running.evaluate(node => node.outerHTML)).toBe(await workspaceSignal.evaluate(node => node.outerHTML))
         expect(await tab.locator('[data-prts-session-summary-signal="done"]').evaluate(node => getComputedStyle(node, '::before').clipPath)).toContain('polygon(')
         await expect(tab.locator('[data-prts-session-summary-signal="warning"]')).toHaveCSS('width', '9px')

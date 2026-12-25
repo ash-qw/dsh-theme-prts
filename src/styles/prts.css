@@ -319,7 +319,9 @@ html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher] {
 }
 
 html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher] > span {
-  opacity: 0;
+  /* Keep :hover on the launcher itself. A :hover > span selector also
+     invalidates unrelated spans when sidebar rows pass under the mouse. */
+  opacity: var(--prts-launcher-label-opacity, 0);
   writing-mode: vertical-rl;
   transition: opacity 160ms ease;
 }
@@ -337,10 +339,10 @@ html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:foc
 
 @media (any-hover: hover) {
   html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:hover {
+    --prts-launcher-label-opacity: 1;
     transform: translate3d(0, -50%, 0);
     opacity: 1;
   }
-  html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher]:hover > span { opacity: 1; }
 }
 
 html[data-dsh-prts][data-prts-motion="reduced"] [data-prts-rail-launcher],
@@ -894,6 +896,16 @@ html[data-dsh-prts] [data-prts-region="sessions"] [data-slot="sidebar.workspaces
   overflow-x: hidden;
 }
 
+/* The expanded DSH sidebar hands wheel input from navigation to this list. */
+html[data-dsh-prts] [data-sidebar-scrollport] [data-sidebar-list-area] {
+  will-change: scroll-position;
+  /* Keep the raised selection below DSH's bottom fade. */
+  isolation: isolate;
+
+  /* Let Chromium update the custom scrollbar without recompositing all rows. */
+  & [role="tree"] { will-change: transform; }
+}
+
 /* Keep child counts local to the nested group. */
 html[data-dsh-prts] [data-slot="sidebar.workspaces"] :is([role="tree"], [role="group"]) {
   counter-reset: prts-session;
@@ -928,6 +940,15 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]) {
   isolation: isolate;
 }
 
+/* Bound painting and hit testing to each card. Allow the 34px button
+   entrance, the 6px spine travel and the insertion edges outside the row. */
+@supports (overflow-clip-margin: 40px) {
+  html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]) {
+    contain: paint;
+    overflow-clip-margin: 40px;
+  }
+}
+
 html[data-dsh-prts] [data-prts-session-row] {
   --prts-facility-height: var(--prts-session-height);
   container: prts-session-row / inline-size;
@@ -949,19 +970,21 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]) > * 
   }
 }
 
-html[data-dsh-prts] [data-prts-workspace-row]::before {
+/* Match the fallback only until the SVG is ready. Hidden pseudo-elements
+   otherwise get restyled across the entire list at each scroll hand-off. */
+html[data-dsh-prts] [data-prts-workspace-row]:not([data-prts-spine-vector])::before {
   background: var(--prts-workspace-spine-color, var(--prts-cyan)) !important;
 }
 
 html[data-dsh-prts] [data-prts-workspace-row][aria-expanded="true"],
-html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
+html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is([data-prts-row-hover], :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
   --prts-row-shift: var(--prts-row-spine-travel, var(--prts-spine-travel));
-  &::before, & > [data-prts-facility-spine] {
+  &:not([data-prts-spine-vector])::before, & > [data-prts-facility-spine] {
     transform: scaleX(var(--prts-row-spine-active, 1));
   }
 }
 
-html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])::before {
+html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):not([data-prts-spine-vector])::before {
   content: "";
   position: absolute;
   z-index: 2;
@@ -973,15 +996,17 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])::bef
   transition: transform 220ms var(--prts-ease-spring), background-color 160ms ease;
 }
 
-html[data-dsh-prts] [data-prts-session-row]:is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"]))::before {
+html[data-dsh-prts] [data-prts-session-row]:is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"])):not([data-prts-spine-vector])::before {
   background: var(--prts-current-session-spine-color, var(--prts-yellow));
 }
 
+/* Keep resting rows in the list's layer. Chromium promotes the moving
+   parts for the duration of their transform transitions. */
 html[data-dsh-prts] [data-prts-facility-face] {
   position: absolute;
   z-index: -1;
   inset: 0 0 0 5px;
-  transform: translate3d(var(--prts-row-shift), 0, 0);
+  transform: translateX(var(--prts-row-shift));
   transition: transform 220ms var(--prts-ease-spring), border-color 160ms ease, background-color 160ms ease;
   pointer-events: none;
 }
@@ -996,7 +1021,7 @@ html[data-dsh-prts] [data-prts-workspace-row] > span:not([data-prts-facility-fac
   position: relative;
   z-index: 3;
   min-width: 0;
-  transform: translate3d(var(--prts-row-shift), 0, 0);
+  transform: translateX(var(--prts-row-shift));
   transition: transform 220ms var(--prts-ease-spring), color 160ms ease;
 }
 
@@ -1030,6 +1055,9 @@ html[data-dsh-prts] [data-prts-session-number] {
 }
 
 html[data-dsh-prts] [data-prts-session-row]:is([data-prts-selection-target="true"], [aria-selected="true"]:not([data-prts-selection-target="false"])) {
+  /* Paint the active animation after the idle cards so it doesn't split
+     the scrolling list into two full-height layers. */
+  z-index: 1;
   & [data-prts-row-title] { font-weight: 700; }
   & [data-prts-session-number] { color: var(--prts-yellow); }
 }
@@ -1056,23 +1084,26 @@ html[data-dsh-prts] [data-prts-session-actions] {
   align-items: stretch !important;
   gap: 1px !important;
   margin: 0 !important;
-  transform: translate3d(var(--prts-row-shift), 0, 0);
+  transform: translateX(var(--prts-row-shift));
 }
 
-html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover:not(:where([data-prts-scrolling] *)), :focus-within:not(:focus:is([data-dsh-automatic-focus], :not(:focus-visible)), :has(:focus:not(:focus-visible))), [data-prts-row-menu-open]) :is([data-prts-workspace-actions], [data-prts-session-actions]) {
+html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):is([data-prts-row-hover], :focus-within:not(:focus:is([data-dsh-automatic-focus], :not(:focus-visible)), :has(:focus:not(:focus-visible))), [data-prts-row-menu-open]) :is([data-prts-workspace-actions], [data-prts-session-actions]) {
   display: inline-flex;
 }
 
 @media (hover: hover) {
-  html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])[data-dsh-automatic-focus]:focus:not(:hover, [data-prts-row-menu-open]) :is([data-prts-workspace-actions], [data-prts-session-actions]) {
+  html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])[data-dsh-automatic-focus]:focus:not([data-prts-row-hover], [data-prts-row-menu-open]) :is([data-prts-workspace-actions], [data-prts-session-actions]) {
     display: none;
   }
 
-  /* Keep DSH's resting controls while rows pass under the pointer. */
-  html[data-dsh-prts] [data-prts-scrolling] [role="treeitem"]:hover:not([data-prts-row-menu-open], :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible)) {
+  /* Keep native slots at rest until the row receives a settled hover.
+     Keying these rules to the scroll container restyles every row on the first wheel. */
+  html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]):not([data-prts-row-hover], [data-prts-row-menu-open], :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible)) {
     & :is([data-prts-workspace-actions], [data-prts-session-actions], [data-prts-workspace-disclosure]) { display: none; }
     & :is([data-prts-session-resting], [data-prts-workspace-icon]) { display: inline-flex; }
     & > [data-prts-session-time] { display: block; }
+    /* DSH switches to clip for its hover marquee, forcing a title layout. */
+    &[data-prts-session-row] [data-prts-row-title] { text-overflow: ellipsis; }
   }
 }
 
@@ -1108,7 +1139,7 @@ html[data-dsh-prts] :is([data-prts-workspace-actions], [data-prts-session-action
   color: var(--prts-yellow) !important;
 }
 
-html[data-dsh-prts]:not([data-prts-motion="reduced"]) :is([data-prts-workspace-row], [data-prts-session-row]):is(:hover:not(:where([data-prts-scrolling] *)), :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
+html[data-dsh-prts]:not([data-prts-motion="reduced"]) :is([data-prts-workspace-row], [data-prts-session-row]):is([data-prts-row-hover], :focus-visible:not([data-dsh-automatic-focus]), :has(:focus-visible), [data-prts-row-menu-open]) {
   & :is([data-prts-workspace-actions], [data-prts-session-actions]) button {
     animation: var(--prts-row-button-animation, prts-facility-button-dock 520ms both);
   }
@@ -1472,11 +1503,6 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"][data-prts-conversa
   opacity: .04;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"][data-prts-conversation-state="active"] [data-prts-ambient-glow],
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"][data-prts-conversation-state="active"] [data-prts-ambient-edge] {
-  display: none;
-}
-
 html[data-dsh-prts][data-prts-texture="restrained"] [data-prts-ambient-layer] {
   opacity: .56;
 }
@@ -1524,13 +1550,6 @@ html[data-dsh-prts] [data-prts-ambient-layer][data-prts-resizing] {
   opacity: .42;
   background: color-mix(in srgb, var(--prts-panel) 92%, var(--prts-canvas));
   transition: none;
-}
-
-html[data-dsh-prts] [data-prts-ambient-layer][data-prts-resizing] :is(
-  [data-prts-ambient-glow],
-  [data-prts-session-pickup]
-) {
-  animation-play-state: paused !important;
 }
 
 html[data-dsh-prts] :is(

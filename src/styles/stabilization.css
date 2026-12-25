@@ -152,7 +152,7 @@ html[data-dsh-prts] [data-prts-facility-face] {
   background: var(--prts-line-strong);
 }
 
-html[data-dsh-prts] [data-prts-facility-face]::after {
+html[data-dsh-prts] [data-prts-facility-face]:not([data-prts-facility-vector])::after {
   content: "";
   position: absolute;
   inset: 1px;

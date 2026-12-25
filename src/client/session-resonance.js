@@ -2,9 +2,11 @@ import { mountSessionPathEffect } from './session-path-effect.js'
 
 export const SAND_SHEET = Object.freeze({ width: 240, height: 32, columns: 12, frames: 360, fps: 24 })
 const sandRows = Math.ceil(SAND_SHEET.frames / SAND_SHEET.columns)
+// Translate the pre-masked sheet behind the single-frame clip. Animating
+// mask-position would invalidate style and repaint on every display tick.
 const sandFrames = Array.from({ length: SAND_SHEET.frames }, (_, frame) => ({
   offset: frame / SAND_SHEET.frames,
-  maskPosition: `${100 * (frame % SAND_SHEET.columns) / (SAND_SHEET.columns - 1)}% ${100 * Math.floor(frame / SAND_SHEET.columns) / (sandRows - 1)}%`,
+  transform: `translate(${-100 * (frame % SAND_SHEET.columns) / SAND_SHEET.columns}%, ${-100 * Math.floor(frame / SAND_SHEET.columns) / sandRows}%)`,
   easing: 'steps(1, end)',
 }))
 sandFrames.push({ ...sandFrames[0], offset: 1 })
@@ -17,7 +19,8 @@ export function createSessionResonance(lifeline, geometry) {
   group.hidden = true
   const grains = document.createElement('span')
   grains.setAttribute('data-prts-sand-frames', '')
-  grains.style.maskSize = `${SAND_SHEET.columns * 100}% ${sandRows * 100}%`
+  grains.style.width = `${SAND_SHEET.columns * 100}%`
+  grains.style.height = `${sandRows * 100}%`
   const bed = document.createElement('span')
   bed.setAttribute('data-prts-grain-bed', '')
   group.append(grains, bed)

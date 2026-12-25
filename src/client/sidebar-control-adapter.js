@@ -2,7 +2,7 @@ import { createRunningMarker, createSessionStatusSignal } from './session-status
 import { createSessionCardReveal } from './session-card-reveal.js'
 import { deferSessionTime, playSessionUnpin, queueSessionPin } from './session-pin.js'
 import { createSessionSummaryPreview, previewInteractionKind, scrollSummaryTitle } from './session-summary-preview.js'
-import { ensureFacilityGraphic, ensureFacilityTextureDefs, renderFacilityGraphic } from './facility-vector.js'
+import { ensureFacilityGraphic, ensureFacilityTextureDefs, ensurePickupBars, ensureSessionLifeline, renderFacilityGraphic } from './facility-vector.js'
 import { createSessionLifelineAnimator } from './session-lifeline.js'
 
 const OWNED_ATTRIBUTES = [
@@ -40,8 +40,8 @@ const OWNED_ATTRIBUTES = [
 ]
 
 const SESSION_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
-const ROW_HOVER_DELAY = 150
-const MAX_ROW_HOVER_DELAY = 450
+// Match the gap DSH uses to group wheel events into one gesture.
+const SCROLL_IDLE_MS = 100
 const LEAVING_PIN = '[data-prts-pin-pending="leaving"]'
 const SUMMARY_LABELS = Object.freeze({
   warning: '等待处理的会话',
@@ -147,6 +147,7 @@ function prepareRowDrag(event) {
   copy.style.width = '100%'
   copy.style.margin = '0'
   copy.removeAttribute('data-prts-selection-target')
+  copy.removeAttribute('data-prts-row-hover')
   copy.removeAttribute('data-prts-pickup-ready')
   const number = row.hasAttribute('data-prts-session-row') && draggedSessionNumber(row)
   if (number) copy.style.counterSet = `prts-session ${number}`
@@ -456,11 +457,22 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     const waiting = (getSessions && !subscribedSessions) || (getWorkspaces && !subscribedWorkspaces)
       || (getSessionStatus && !sessionStatus)
     if (waiting && sourceRetryTimer === undefined) {
-      sourceRetryTimer = window.setTimeout(() => { sourceRetryTimer = undefined; queueScan() }, 250)
+      sourceRetryTimer = window.setTimeout(retrySummarySources, 250)
     } else if (!waiting) {
       window.clearTimeout(sourceRetryTimer)
       sourceRetryTimer = undefined
     }
+  }
+  function retrySummarySources() {
+    sourceRetryTimer = undefined
+    // An optional host service may stay absent. Probe the stores without
+    // walking the whole sidebar every 250 ms while nothing has changed.
+    const previousSessions = subscribedSessions
+    const previousWorkspaces = subscribedWorkspaces
+    const previousStatus = sessionStatus
+    syncSummarySources()
+    if (previousSessions !== subscribedSessions || previousWorkspaces !== subscribedWorkspaces
+      || previousStatus !== sessionStatus) queueScan()
   }
   function onSummarySourceChange() {
     // Streaming activity often republishes unchanged title/status summaries.
@@ -531,7 +543,10 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       const selected = selectionTarget ? rowSessionId(row) === selectionTarget : current
       if (selectionTarget && (selected || current)) setSidebarAttribute(row, 'data-prts-selection-target', String(selected))
       else row.removeAttribute('data-prts-selection-target')
-      if (selected && (!active || row === cardPress?.row)) active = row
+      if (!selected) continue
+      ensurePickupBars(row.querySelector('[data-prts-session-pickup]'))
+      ensureSessionLifeline(row.querySelector('[data-prts-session-lifeline]'))
+      if (!active || row === cardPress?.row) active = row
     }
     lifelineAnimator.setTarget(active, active?.querySelector('[data-prts-session-lifeline]'))
   }
@@ -1056,33 +1071,30 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     scheduleVectors()
   }
 
-  let pickupRow, pickupTimer, pickupRoot
+  let hoverRow, pickupTimer, pickupRoot
   let scrollTimer, treePointer
-  let lastScrollAt = -Infinity, hoverDelay = ROW_HOVER_DELAY
+  let waitForMouse = false
 
   // DSH delegates row marquee and hover cards to bubbling pointer boundaries.
   // Give it one exit and one re-entry, keeping real click and drag targets intact.
-  function rowBoundary(type, relatedTarget) {
-    if (!treePointer?.target.isConnected) return
-    const { target, pointerId, clientX, clientY } = treePointer
+  function rowBoundary(type, pointer, relatedTarget) {
+    if (!pointer?.target.isConnected) return
+    const { target, pointerId, clientX, clientY } = pointer
     target.dispatchEvent(new window.PointerEvent(type, {
       bubbles: true, pointerType: 'mouse', pointerId, clientX, clientY, relatedTarget,
     }))
   }
-  function resumeRowHover() {
+  function finishScroll() {
     scrollTimer = undefined
     pickupRoot.removeAttribute('data-prts-scrolling')
     lifelineAnimator.setScrolling(false)
-    if (treePointer?.target.matches(':hover')) rowBoundary('pointerover', null)
   }
   function moveOverRows(event) {
-    // Scrolling can change the hit target without moving the mouse.
-    if (!treePointer || event.pointerType !== 'mouse' || event.buttons || (!event.movementX && !event.movementY)) return
-    lastScrollAt = -Infinity
-    if (scrollTimer === undefined) return
-    treePointer = event
-    window.clearTimeout(scrollTimer)
-    resumeRowHover()
+    // A stationary mouse can receive new targets as the list scrolls or rerenders.
+    if (!waitForMouse || scrollTimer !== undefined || event.pointerType !== 'mouse'
+      || event.buttons || (!event.movementX && !event.movementY) || !event.target.closest('[role="tree"]')) return
+    waitForMouse = false
+    rowBoundary('pointerover', event, null)
   }
   function scrollRows(event) {
     const pane = event.target
@@ -1092,55 +1104,64 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         || !pane.closest('[data-sidebar-list-area], [role="tree"]')) return
     } else if (!pane.matches('[data-sidebar-list-area], [data-sidebar-scrollport], [role="tree"]')
       && !pane.querySelector('[role="tree"]')) return
-    // Only a pause long enough to restore hover counts as a restart.
-    // Allow 100ms of variation in the observed rhythm, capped at 450ms.
-    const now = window.performance.now()
-    const gap = now - lastScrollAt
-    lastScrollAt = now
-    if (gap > MAX_ROW_HOVER_DELAY) hoverDelay = ROW_HOVER_DELAY
-    else if (gap >= ROW_HOVER_DELAY) hoverDelay = Math.min(MAX_ROW_HOVER_DELAY, Math.max(hoverDelay, 350, gap + 100))
     if (scrollTimer === undefined) {
-      rowBoundary('pointerout', pickupRoot)
-      clearPickup()
       pickupRoot.setAttribute('data-prts-scrolling', '')
       lifelineAnimator.setScrolling(true)
+      if (!waitForMouse) {
+        waitForMouse = true
+        // Leave the row inside DSH's column. The outer theme shell would
+        // trigger its pointerleave and fade the entire sidebar's scrollbars.
+        const list = treePointer?.target.closest('[data-sidebar-list-area], [data-slot="sidebar.workspaces"]')
+        rowBoundary('pointerout', treePointer, list)
+        clearRowHover()
+      }
     } else window.clearTimeout(scrollTimer)
-    scrollTimer = window.setTimeout(resumeRowHover, hoverDelay)
+    scrollTimer = window.setTimeout(finishScroll, SCROLL_IDLE_MS)
   }
 
-  function clearPickup() {
+  function clearRowHover() {
     if (pickupTimer !== undefined) window.clearTimeout(pickupTimer)
     pickupTimer = undefined
-    pickupRow?.removeAttribute('data-prts-pickup-ready')
-    pickupRow = undefined
+    if (!hoverRow) return
+    hoverRow.removeAttribute('data-prts-row-hover')
+    hoverRow.removeAttribute('data-prts-pickup-ready')
+    lifelineAnimator.refreshMotion(hoverRow)
+    hoverRow = undefined
   }
   function pickupOver(event) {
     treePointer = event.pointerType === 'mouse' && event.target.closest('[role="tree"]') ? event : undefined
-    if (scrollTimer !== undefined && treePointer) {
+    if (waitForMouse && treePointer) {
       event.stopPropagation()
       return
     }
     const touch = sessionPointerInput(event)
     if (touch) {
-      clearPickup()
+      clearRowHover()
       return
     }
-    const row = event.target.closest?.('[data-prts-session-row]')
-    if (row === pickupRow) return
-    clearPickup()
+    // Only the settled row drives theme selectors. Native :hover still follows
+    // real hit targets, but no longer invalidates the decorative SVG subtrees.
+    const row = event.target.closest?.('[data-prts-session-row], [data-prts-workspace-row]')
+    if (row === hoverRow) return
+    clearRowHover()
     if (!row) return
-    pickupRow = row
+    hoverRow = row
+    row.setAttribute('data-prts-row-hover', '')
+    lifelineAnimator.refreshMotion(row)
+    if (!row.hasAttribute('data-prts-session-row')) return
     pickupTimer = window.setTimeout(() => {
       pickupTimer = undefined
-      if (row.isConnected && pickupRow === row) row.setAttribute('data-prts-pickup-ready', '')
+      if (!row.isConnected || hoverRow !== row) return
+      ensurePickupBars(row.querySelector('[data-prts-session-pickup]'))
+      row.setAttribute('data-prts-pickup-ready', '')
     }, 100)
   }
   function pickupOut(event) {
     if (event.pointerType === 'mouse') {
-      if (scrollTimer !== undefined && treePointer && event.relatedTarget?.closest?.('[role="tree"]')) event.stopPropagation()
-      if (event.relatedTarget !== pickupRoot) treePointer = undefined
+      if (waitForMouse && event.target.closest('[role="tree"]') && event.relatedTarget?.closest?.('[role="tree"]')) event.stopPropagation()
+      treePointer = undefined
     }
-    if (pickupRow && !pickupRow.contains(event.relatedTarget)) clearPickup()
+    if (hoverRow && !hoverRow.contains(event.relatedTarget)) clearRowHover()
   }
   function sessionPointerInput(event) {
     const row = event.target.closest?.('[data-prts-session-row]')
@@ -1151,7 +1172,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   function pickupDown(event) {
     if (sessionPointerInput(event)) {
       treePointer = undefined
-      clearPickup()
+      clearRowHover()
     } else if (event.pointerType === 'mouse') beginCardPress(event)
   }
 
@@ -1165,7 +1186,12 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   }
 
   function adaptRow(row, kind) {
-    if (!owned.has(row) && row.hasAttribute('data-prts-session-row')) row.querySelector(LEAVING_PIN)?.remove()
+    if (!owned.has(row)) {
+      // Cloned rows copy transient attributes without their pointer or timer.
+      row.removeAttribute('data-prts-row-hover')
+      row.removeAttribute('data-prts-pickup-ready')
+      if (row.hasAttribute('data-prts-session-row')) row.querySelector(LEAVING_PIN)?.remove()
+    }
     const nodes = new Set()
     const vectors = new Set()
     const controls = resolveRowControls(row, kind)
@@ -1313,6 +1339,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     }
     syncSelection(root)
     syncVectorOwners(nextVectorOwners)
+    if (hoverRow && !nextRows.has(hoverRow)) clearRowHover()
     rowCache = nextRows
     pinStates = nextPins
     owned = next
@@ -1445,10 +1472,10 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       })
     },
     dispose() {
-      clearPickup()
+      clearRowHover()
       if (scrollTimer !== undefined) window.clearTimeout(scrollTimer)
       scrollTimer = treePointer = undefined
-      lastScrollAt = -Infinity
+      waitForMouse = false
       pickupRoot?.removeAttribute('data-prts-scrolling')
       pickupRoot?.removeEventListener('wheel', scrollRows)
       pickupRoot?.removeEventListener('scroll', scrollRows, true)

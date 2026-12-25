@@ -5,6 +5,8 @@ import { JSDOM } from 'jsdom'
 import {
   ensureFacilityGraphic,
   ensureFacilityTextureDefs,
+  ensurePickupBars,
+  ensureSessionLifeline,
   FACILITY_TEXTURES,
   renderFacilityGraphic,
 } from '../src/client/facility-vector.js'
@@ -74,6 +76,13 @@ test('session pickup supplements an existing vector with a clipped active filame
   ensureFacilityGraphic(document, owner, { kind: 'face', topNotch: true, sessionNotch: true, texture: 'pickup' })
   owner.setAttribute('data-prts-facility-texture', 'pickup')
   assert.equal(renderFacilityGraphic(owner, { width: 240, height: 38 }), true)
+  assert.ok(graphic.querySelector('[data-prts-session-pickup-baseline]'))
+  assert.equal(graphic.querySelector('[data-prts-session-pickup-bar]'), null)
+  assert.equal(graphic.querySelector('[data-prts-session-lifeline-filament]'), null)
+  for (let i = 0; i < 2; i++) {
+    ensurePickupBars(graphic.querySelector('[data-prts-session-pickup]'))
+    ensureSessionLifeline(graphic.querySelector('[data-prts-session-lifeline]'))
+  }
   const statusUnderlay = graphic.querySelector('[data-prts-session-status-underlay]')
   const idleIndicator = graphic.querySelector('[data-prts-session-idle-indicator]')
   const surface = graphic.querySelector('[data-prts-facility-layer="surface"]')
@@ -163,7 +172,8 @@ test('zero-sized vectors retain fallback and a recovered size activates it atomi
   const dom = new JSDOM('<!doctype html><html><body><div id="row"><span id="spine" data-prts-facility-spine="session"></span></div></body></html>')
   const { document } = dom.window
   const owner = document.querySelector('#spine')
-  ensureFacilityGraphic(document, owner, { kind: 'spine' })
+  const graphic = ensureFacilityGraphic(document, owner, { kind: 'spine' })
+  assert.deepEqual(Array.from(graphic.children, layer => layer.getAttribute('data-prts-facility-layer')), ['surface'])
   assert.equal(renderFacilityGraphic(owner, { width: 0, height: 38 }), false)
   assert.equal(owner.hasAttribute('data-prts-facility-vector'), false)
   assert.equal(owner.parentElement.hasAttribute('data-prts-spine-vector'), false)
@@ -179,6 +189,7 @@ test('width resizing preserves height-only decorations and initializes newly add
   const graphic = ensureFacilityGraphic(document, owner, { kind: 'face', texture: 'pickup', topNotch: true })
   renderFacilityGraphic(owner, { width: 240, height: 38 })
   const pickup = graphic.querySelector('[data-prts-session-pickup]')
+  ensurePickupBars(pickup)
   const observer = new MutationObserver(() => {})
   observer.observe(pickup, { attributes: true, subtree: true })
   renderFacilityGraphic(owner, { width: 300, height: 38 })

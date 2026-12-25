@@ -101,6 +101,16 @@ function appendSilhouetteScene(document, graphic) {
   const content = svgNode(document, 'g', { 'data-prts-silhouette-content': '' })
   for (const layer of ['far', 'near']) {
     const track = svgNode(document, 'g', { 'data-prts-silhouette-layer': layer })
+    const duration = layer === 'far' ? 22.4 : 6.4
+    track.style.animationDuration = duration + 's'
+    // Keep the last skyline position without retaining a paused animation.
+    let phase = 0
+    track.addEventListener('animationcancel', event => {
+      if (event.target !== track || event.animationName !== 'prts-silhouette-drift') return
+      phase = (phase + event.elapsedTime) % duration
+      track.style.transform = `translateX(${-SILHOUETTE_TRACK_WIDTH * phase / duration}px)`
+      track.style.animationDelay = `-${phase}s`
+    })
     for (const offset of [0, SILHOUETTE_TRACK_WIDTH]) {
       track.append(svgNode(document, 'path', {
         d: SILHOUETTE_PATHS[layer],
@@ -127,18 +137,6 @@ function appendSessionPickup(document, graphic) {
     'data-prts-session-lifeline': '',
     'clip-path': `url(#${clipId})`,
   })
-  for (const strand of ['back', 'core', 'front']) {
-    const filament = svgNode(document, 'g', {
-      'data-prts-session-lifeline-filament': strand,
-    })
-    for (const layer of ['halo', 'body', 'core']) {
-      filament.append(svgNode(document, 'path', {
-        'data-prts-session-lifeline-layer': layer,
-      }))
-    }
-    lifeline.append(filament)
-  }
-
   const pickup = svgNode(document, 'g', {
     'data-prts-session-pickup': '',
     'clip-path': `url(#${clipId})`,
@@ -150,26 +148,53 @@ function appendSessionPickup(document, graphic) {
     y1: '19',
     y2: '19',
   }))
+  graphic.insertBefore(defs, graphic.firstChild)
+  graphic.insertBefore(lifeline, graphic.querySelector('[data-prts-facility-layer="outline"]'))
+  graphic.insertBefore(pickup, graphic.querySelector('[data-prts-facility-layer="outline"]'))
+}
+
+// Keep the baseline ready for the first hover. The indicator and bars only
+// become visible after the dwell delay, or on a selected touch card.
+export function ensurePickupBars(pickup) {
+  if (!pickup || pickup.childElementCount > 1) return
+  const document = pickup.ownerDocument
+  const center = Number(pickup.firstElementChild.getAttribute('y1'))
   pickup.append(svgNode(document, 'circle', {
     'data-prts-session-pickup-indicator': '',
     cx: '56%',
-    cy: '19',
+    cy: String(center),
     r: '2.5',
   }))
   SESSION_PICKUP_HEIGHTS.forEach((height, index) => {
     pickup.append(svgNode(document, 'rect', {
       'data-prts-session-pickup-bar': '',
       x: `${76 + index * 2.15}%`,
-      y: String((38 - height) / 2),
+      y: String(Number((center - height / 2).toFixed(3))),
       width: '1.7',
       height: String(height),
       rx: '.4',
     }))
   })
+}
 
-  graphic.insertBefore(defs, graphic.firstChild)
-  graphic.insertBefore(lifeline, graphic.querySelector('[data-prts-facility-layer="outline"]'))
-  graphic.insertBefore(pickup, graphic.querySelector('[data-prts-facility-layer="outline"]'))
+// Only a selected card needs the three strands. Reuse the last observer
+// measurement so selecting an already rendered card never forces layout.
+export function ensureSessionLifeline(lifeline) {
+  if (!lifeline || lifeline.firstElementChild) return
+  const document = lifeline.ownerDocument
+  for (const strand of ['back', 'core', 'front']) {
+    const filament = svgNode(document, 'g', {
+      'data-prts-session-lifeline-filament': strand,
+    })
+    for (const layer of ['halo', 'body', 'core']) {
+      filament.append(svgNode(document, 'path', {
+        'data-prts-session-lifeline-layer': layer,
+      }))
+    }
+    lifeline.append(filament)
+  }
+  const state = renderStates.get(lifeline.parentElement)
+  if (state) configureSessionLifeline(lifeline, sessionLifelineGeometry(state.width, state.height))
 }
 
 function appendSessionStatusUnderlay(document, graphic) {
@@ -219,7 +244,9 @@ export function ensureFacilityGraphic(document, owner, { kind, topNotch = false,
       focusable: 'false',
       preserveAspectRatio: 'none',
     })
-    for (const layer of ['surface', 'texture', 'outline']) {
+    // Spines are a solid fill and never use the card texture or outline.
+    const layers = kind === 'spine' ? ['surface'] : ['surface', 'texture', 'outline']
+    for (const layer of layers) {
       const path = svgNode(document, 'path', { 'data-prts-facility-layer': layer })
       if (layer === 'outline') {
         path.setAttribute('fill', 'none')
@@ -304,10 +331,11 @@ export function renderFacilityGraphic(owner, { width, height } = {}) {
       bar.setAttribute('y', String(Number((center - barHeight / 2).toFixed(3))))
     }
   }
-  if (lifeline) {
+  if (lifeline?.firstElementChild) {
     configureSessionLifeline(lifeline, sessionLifelineGeometry(width, height))
   }
   state.size = size
+  state.width = width
   state.height = height
   owner.setAttribute('data-prts-facility-size', size)
   setReady(owner, true)

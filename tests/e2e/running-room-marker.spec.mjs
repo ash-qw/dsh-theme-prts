@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { expect, test } from '@playwright/test'
 
 const card = '[data-session-id="fixture-session"]'
@@ -21,7 +22,7 @@ async function mountSpanSpinner(page) {
   return row.locator('span[data-state]')
 }
 
-test('card and summary rings keep their composited animations across a selection change', async ({ page, context }) => {
+test('card and summary rings keep their composited masks across a selection change', async ({ page, context }) => {
   await mountSpanSpinner(page)
   const selectors = [card, trigger].map(root => root + ' [data-prts-running-orbit]')
   const cdp = await context.newCDPSession(page)
@@ -38,36 +39,63 @@ test('card and summary rings keep their composited animations across a selection
       if (!layer) return []
       const reasons = await cdp.send('LayerTree.compositingReasons', { layerId: layer.layerId }).catch(() => null)
       return reasons?.compositingReasonIds ?? []
-    }).toContain('ActiveTransformAnimation')
+    }).toContain('Trivial3DTransform')
   }
   await cdp.detach()
 
-  const animations = await page.evaluateHandle(selectors => selectors.map(selector => document.querySelector(selector).getAnimations()[0]), selectors)
+  const rings = await page.evaluateHandle(selectors => selectors.map(selector => document.querySelector(selector)), selectors)
   await page.locator(card).evaluate(row => {
     row.setAttribute('aria-selected', 'false')
     row.insertAdjacentHTML('afterend', '<div role="treeitem" aria-selected="true" data-row-key="session:other"><span class="title">Other session</span></div>')
   })
   await expect(page.locator('[data-row-key="session:other"]')).toHaveAttribute('data-prts-session-row', '')
-  expect(await page.evaluate(({ selectors, animations }) => selectors.every((selector, index) =>
-    document.querySelector(selector).getAnimations()[0] === animations[index] && animations[index].playState === 'running'
-  ), { selectors, animations })).toBe(true)
+  expect(await page.evaluate(({ selectors, rings }) => selectors.every((selector, index) =>
+    document.querySelector(selector) === rings[index] && rings[index].getAnimations().length === 0
+  ), { selectors, rings })).toBe(true)
 })
 
-test('only the segmented ring turns while the A stays fixed', async ({ page }) => {
-  const marker = page.locator(trigger + ' [data-prts-running-marker]')
-  const frames = await marker.evaluate(node => {
-    const orbit = node.querySelector('[data-prts-running-orbit]')
-    const letter = node.querySelector('text')
-    const animation = orbit.getAnimations()[0]
-    animation.pause()
-    return [0, 300, 600, 2400].map(ms => {
-      animation.currentTime = ms
-      const matrix = new DOMMatrix(getComputedStyle(orbit).transform)
-      return { angle: Math.round(Math.atan2(matrix.b, matrix.a) * 180 / Math.PI), letter: letter.getBoundingClientRect().toJSON() }
-    })
-  })
-  expect(frames.map(frame => frame.angle)).toEqual([0, 45, 90, 0])
-  for (const frame of frames) expect(frame.letter).toEqual(frames[0].letter)
+test('summary list rings only animate while visible and keep turning during a sidebar scroll', async ({ page }) => {
+  const summary = page.locator(trigger)
+  const item = page.locator('[data-prts-session-summary-popover="ongoing"] [data-prts-running-orbit]').first()
+  await expect(item).toHaveCSS('display', 'none')
+  await summary.hover()
+  await expect(item).toBeVisible()
+  await expect(item).toHaveCSS('mask-image', /data:image\/webp/)
+  await page.getByRole('tree').dispatchEvent('scroll', { bubbles: false })
+  await expect(item).toBeVisible()
+  await page.mouse.move(900, 600)
+  await expect(item).toHaveCSS('display', 'none')
+  await expect(summary.locator('[data-prts-running-orbit]')).toHaveCSS('mask-image', /data:image\/webp/)
+})
+
+test('under CPU throttling the ring pixels change while the A stays fixed', async ({ page, context }) => {
+  const cdp = await context.newCDPSession(page)
+  const orbit = page.locator(trigger + ' [data-prts-running-orbit]')
+  await expect(orbit).toBeVisible()
+  const { x, y, width, height } = await orbit.boundingBox()
+  const clip = { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
+  const sample = async () => {
+    const { data, info } = await sharp(await page.screenshot({ clip })).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const ring = [], center = []
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+      const radius = Math.hypot(x + .5 - info.width / 2, y + .5 - info.height / 2) / info.width
+      const i = (y * info.width + x) * info.channels
+      if (radius < .2) center.push(...data.subarray(i, i + 3))
+      if (radius > .35 && radius < .48) ring.push(...data.subarray(i, i + 3))
+    }
+    return { ring, center }
+  }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  try {
+    const first = await sample()
+    await expect.poll(async () => {
+      const next = await sample()
+      expect(next.center).toEqual(first.center)
+      return next.ring.filter((value, i) => Math.abs(value - first.ring[i]) > 20).length
+    }).toBeGreaterThan(10)
+  } finally {
+    await cdp.detach()
+  }
 })
 
 test('running room marker renders inside the native SVG and restores it when the state changes', async ({ page }) => {
@@ -75,12 +103,12 @@ test('running room marker renders inside the native SVG and restores it when the
   const marker = icon.locator('[data-prts-running-marker]')
   const orbit = marker.locator('[data-prts-running-orbit]')
   await expect(marker.locator('text')).toHaveText('A')
-  await expect(orbit).toHaveCSS('animation-name', 'prts-running-room-orbit')
+  await expect(orbit).toHaveCSS('mask-image', /data:image\/webp/)
   await expect(icon.locator(':scope > g:not([data-prts-running-marker])')).toBeHidden()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(orbit).toHaveCSS('animation-name', 'prts-running-room-orbit')
-  await expect(orbit).toHaveCSS('animation-duration', '2.4s')
-  await expect(page.locator(trigger + ' [data-prts-running-orbit]')).toHaveCSS('animation-name', 'prts-running-room-orbit')
+  await expect(orbit).toHaveCSS('mask-image', /data:image\/webp/)
+  await expect(orbit).toBeVisible()
+  await expect(page.locator(trigger + ' [data-prts-running-orbit]')).toHaveCSS('mask-image', /data:image\/webp/)
   await icon.evaluate(el => el.setAttribute('data-state', 'warning'))
   await expect(marker).toHaveCount(0)
   await expect(icon.locator(':scope > g')).toBeVisible()
@@ -90,7 +118,7 @@ test('running room marker renders inside the native SVG and restores it when the
 
 test('running room marker replaces the RC span spinner without changing its layout slot', async ({ page }) => {
   const spinner = await mountSpanSpinner(page)
-  await expect(spinner.locator('[data-prts-running-orbit]')).toHaveCSS('animation-name', 'prts-running-room-orbit')
+  await expect(spinner.locator('[data-prts-running-orbit]')).toHaveCSS('mask-image', /data:image\/webp/)
   await expect(spinner.locator('[data-native-rotor]')).toHaveCSS('display', 'none')
   await expect(spinner).toHaveCSS('width', '14px')
   await expect(spinner.locator(':scope > svg')).toHaveCSS('width', '20px')

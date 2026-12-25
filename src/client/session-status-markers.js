@@ -1,12 +1,11 @@
-// A foreignObject gives the ring its own CSS box in both native SVG and span
-// slots. Rotating this box keeps the A still without laying out SVG every frame.
+// The settings sample uses the static circle. Live markers share a tinted
+// image mask inside the native SVG coordinate system.
 const runningSignal = `<svg data-prts-session-summary-signal="ongoing" aria-hidden="true" viewBox="0 0 24 24">
   <g data-prts-running-marker>
     <text x="12" y="16">A</text>
+    <circle cx="12" cy="12" r="10" stroke-dasharray="4.5 11.208"></circle>
     <foreignObject width="24" height="24">
-      <svg data-prts-running-orbit viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="10" stroke-dasharray="4.5 11.208"></circle>
-      </svg>
+      <span data-prts-running-orbit></span>
     </foreignObject>
   </g>
 </svg>`

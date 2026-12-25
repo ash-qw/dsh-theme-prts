@@ -60,6 +60,12 @@ test('new sidebar cards use pre-paint observer sizes without reading layout', as
 
   reportSizes([{ target: face, contentRect: { width: 240.5, height: 42 } }])
   assert.equal(graphic.getAttribute('viewBox'), '0 0 240.5 42')
+  assert.equal(graphic.querySelectorAll('[data-prts-session-pickup-bar], [data-prts-session-lifeline-layer]').length, 0)
+  row.setAttribute('aria-selected', 'true')
+  await flush(window)
+  assert.equal(graphic.querySelectorAll('[data-prts-session-lifeline-layer]').length, 9)
+  assert.equal(graphic.querySelector('[data-prts-session-lifeline]').getAttribute('data-prts-lifeline-end'), '232.5')
+  assert.equal(graphic.querySelector('[data-prts-session-pickup-bar]').getAttribute('y'), '18.5')
   assert.equal(layoutReads, 0)
 })
 
@@ -610,6 +616,26 @@ test('preview subscriptions follow its own switch and reacquire services after r
   assert.deepEqual(counts(),[1,1,1])
   adapter.dispose()
   dom.window.close()
+})
+
+test('retrying an unavailable preview service does not rescan the sidebar', async t => {
+  const { window } = new JSDOM(`<aside data-prts-region="sessions">
+    <div data-slot="sidebar.workspaces"><div role="tree"></div></div>
+  </aside>`, { pretendToBeVisual: true })
+  const { document } = window
+  const root = document.querySelector('[data-slot="sidebar.workspaces"]')
+  let probes = 0
+  const adapter = createSidebarControlAdapter({
+    document, window, getWorkspaces() { probes++; return undefined },
+  })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start({ sessionPreview: true })
+  await flush(window)
+  const initial = probes
+  const query = t.mock.method(root, 'querySelectorAll')
+  await new Promise(resolve => window.setTimeout(resolve, 300))
+  assert.ok(probes > initial)
+  assert.equal(query.mock.callCount(), 0)
 })
 
 test('preview waits for missing services without needing a sidebar DOM mutation',async()=>{

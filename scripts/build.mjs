@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { signalEyeCss } from './signal-eye.mjs'
+import { buildRunningOrbit } from './session-running-orbit.mjs'
 import { buildSandSheet } from './session-sand-sheet.mjs'
 import { createRippleRefractionMap } from './ripple-refraction.mjs'
 import { compileThemeCss } from './compile-css.mjs'
@@ -182,8 +183,11 @@ const glassSurfaceCss = await readFile(resolve(root, 'src/vendor/react-bits/Glas
 const cssBeforeWorkbench = await compileThemeCss(`${rawCssText}\n${stabilizationCss}\n${refinementCss}`)
 const workbenchCss = await compileThemeCss(themeSettingsWorkbenchCss)
 const sessionPreviewCss = await compileThemeCss(await readFile(resolve(root, 'src/styles/session-preview.css'), 'utf8'))
-const sandSheet = await buildSandSheet()
-const cssAfterWorkbench = await compileThemeCss(`${facilityVectorCss.replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const [sandSheet, runningOrbit] = await Promise.all([buildSandSheet(), buildRunningOrbit()])
+const facilityCss = facilityVectorCss
+  .replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))
+  .replace('__PRTS_RUNNING_ORBIT__', `data:image/webp;base64,${runningOrbit.toString('base64')}`)
+const cssAfterWorkbench = await compileThemeCss(`${facilityCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
 const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
 const workbenchCssStart = cssBeforeWorkbench.length + 1
 const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]

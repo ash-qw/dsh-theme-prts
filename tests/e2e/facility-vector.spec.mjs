@@ -45,6 +45,7 @@ for (const scheme of ['dark', 'light']) {
     ` })
     const row = page.locator('[data-prts-workspace-row]')
     const face = row.locator('[data-prts-facility-face]')
+    await expect(face.locator('[data-prts-silhouette-layer="near"]')).toHaveCSS('opacity', '1')
     for (const viewportHeight of [820, 600, 821, 900, 820, 900]) {
       const height = viewportHeight <= 820 ? 32 : 36
       await page.setViewportSize({ width: 1440, height: viewportHeight })
@@ -69,6 +70,34 @@ for (const scheme of ['dark', 'light']) {
     }
   })
 }
+
+test('@facility-vector only paints missing vector fallbacks and one drag insertion edge', async ({ page }) => {
+  await enable(page)
+  await page.addStyleTag({ content: '.fixture_dropBefore::before { content: ""; }' })
+  const result = await page.locator('[data-prts-session-row]').evaluate(row => {
+    const face = row.querySelector('[data-prts-facility-face]')
+    const state = () => [
+      getComputedStyle(row, '::before').content,
+      getComputedStyle(face, '::after').content,
+      getComputedStyle(row, '::after').content,
+    ]
+    const ready = state()
+    row.removeAttribute('data-prts-spine-vector')
+    const missingSpine = state()
+    row.setAttribute('data-prts-spine-vector', '')
+    face.removeAttribute('data-prts-facility-vector')
+    const missingFace = state()
+    face.setAttribute('data-prts-facility-vector', '')
+    row.classList.add('fixture_dropBefore')
+    return { ready, missingSpine, missingFace, inserting: state() }
+  })
+  expect(result).toEqual({
+    ready: ['none', 'none', 'none'],
+    missingSpine: ['""', 'none', 'none'],
+    missingFace: ['none', '""', 'none'],
+    inserting: ['none', 'none', '""'],
+  })
+})
 
 test('@facility-vector keeps one closed path through native sidebar width changes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -106,27 +135,27 @@ test('@facility-vector keeps one closed path through native sidebar width change
   const nearLayer = row.locator('[data-prts-silhouette-layer="near"]')
   await expect(row.locator('[data-prts-row-projection]')).toHaveCount(0)
   await expect(row.locator('[data-prts-silhouette-layer]')).toHaveCount(2)
-  await expect(nearLayer).toHaveCSS('animation-play-state', 'paused')
+  await expect(nearLayer).toHaveCSS('animation-name', 'none')
   await expect(row.locator('[data-prts-silhouette-layer="far"]')).toHaveCSS('animation-duration', '22.4s')
 
   await page.locator('html').evaluate(node => { node.dataset.prtsMotion = 'full' })
+  await expect(nearLayer).toHaveCSS('animation-duration', '6.4s')
+  const offset = () => nearLayer.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).e)
+  let last = 0
+  for (let i = 0; i < 2; i++) {
+    await row.hover()
+    await expect(nearLayer).toHaveCSS('animation-name', 'prts-silhouette-drift')
+    await expect.poll(offset).toBeLessThan(last - 6)
+    const moving = await offset()
+    await page.mouse.move(900, 500)
+    await expect(nearLayer).toHaveCSS('animation-name', 'none')
+    await expect(nearLayer).toHaveCSS('will-change', 'auto')
+    await expect.poll(offset).toBeLessThanOrEqual(moving)
+    last = await offset()
+    await page.waitForTimeout(120)
+    expect(await offset()).toBe(last)
+  }
   await row.hover()
-  await expect(nearLayer).toHaveCSS('animation-play-state', 'running')
-  const runningStart = await nearLayer.evaluate(node => node.getAnimations()[0]?.currentTime ?? 0)
-  await page.waitForTimeout(120)
-  const runningEnd = await nearLayer.evaluate(node => node.getAnimations()[0]?.currentTime ?? 0)
-  expect(runningEnd).toBeGreaterThan(runningStart + 50)
-
-  await page.mouse.move(900, 500)
-  await expect(nearLayer).toHaveCSS('animation-play-state', 'paused')
-  const pausedStart = await nearLayer.evaluate(node => node.getAnimations()[0]?.currentTime ?? 0)
-  await page.waitForTimeout(120)
-  const pausedEnd = await nearLayer.evaluate(node => node.getAnimations()[0]?.currentTime ?? 0)
-  expect(Math.abs(pausedEnd - pausedStart)).toBeLessThan(20)
-  await row.hover()
-  await page.waitForTimeout(120)
-  const resumed = await nearLayer.evaluate(node => node.getAnimations()[0]?.currentTime ?? 0)
-  expect(resumed).toBeGreaterThan(pausedEnd + 50)
   const buttons = page.locator('[data-prts-workspace-actions] button')
   await expect(buttons).toHaveCount(2)
   await expect(buttons.first()).toHaveAttribute('data-prts-facility-vector', '')
@@ -398,7 +427,7 @@ for (const scheme of ['dark', 'light']) {
       await enable(page, scheme)
       await page.locator('[data-prts-workspace-row]').hover()
       const nearLayer = page.locator('[data-prts-workspace-row] [data-prts-silhouette-layer="near"]')
-      await expect(nearLayer).toHaveCSS('animation-play-state', 'paused')
+      await expect(nearLayer).toHaveCSS('animation-name', 'none')
       await expect(nearLayer).toHaveCSS('fill', scheme === 'light' ? 'rgb(63, 77, 86)' : 'rgb(243, 246, 247)')
       await expect(nearLayer).toHaveCSS('opacity', scheme === 'light' ? '0.5' : '0.52')
       await expect(page.locator('[data-prts-workspace-actions] button').first()).toHaveAttribute('data-prts-facility-vector', '')
@@ -461,7 +490,7 @@ test('@facility-vector running SVG markers restore native children when the stat
   await expect(spinner.locator('[data-prts-running-marker]')).toHaveCount(1)
   await expect(native).toHaveCSS('display', 'none')
   await expect(spinner).toHaveCSS('animation-name', 'none')
-  await expect(spinner.locator('[data-prts-running-orbit]')).toHaveCSS('animation-name', 'prts-running-room-orbit')
+  await expect(spinner.locator('[data-prts-running-orbit]')).toHaveCSS('mask-image', /data:image\/webp/)
   await spinner.evaluate(node => node.setAttribute('data-state', 'done'))
   await expect(spinner).not.toHaveAttribute('data-prts-running-surface')
   await expect(spinner.locator('[data-prts-running-marker]')).toHaveCount(0)

@@ -70,11 +70,17 @@ test('styles the host frame without taking ownership of the shared details colum
   assert.ok(Buffer.byteLength(css + addedCss) < 322 * 1024, 'core, preview, workspace and cursor styles must fit within 322 KiB')
 })
 
+test('entering scroll does not invalidate native slots across the entire sidebar', t => {
+  const { client: { cssText } } = loadBrowserModule(t)
+  // Chromium collects descendant invalidations from the compiled selectors.
+  assert.doesNotMatch(cssText, /\[data-prts-scrolling\]/)
+})
+
 test('restored card focus stays idle without hiding focused menu buttons or touching native focus', () => {
   assert.doesNotMatch(css, /\[data-prts-(?:workspace|session)-row\][^{]*:is\(:hover, :focus-visible, /)
   assert.match(css, /\[data-dsh-automatic-focus\]:focus-visible\s*\{\s*outline:\s*none !important;/)
-  assert.match(css, /@media \(hover: hover\)\s*\{\s*html\[data-dsh-prts\][^{]*\[data-dsh-automatic-focus\]:focus:not\(:hover, \[data-prts-row-menu-open\]\)[^{]*\[data-prts-session-actions\]\)\s*\{\s*display:\s*none;/)
-  assert.match(css, /\[data-dsh-automatic-focus\]:focus:not\(:hover, \[data-prts-row-menu-open\]\) \[data-prts-session-resting\]\s*\{\s*display:\s*inline-flex !important;/)
+  assert.match(css, /@media \(hover: hover\)\s*\{\s*html\[data-dsh-prts\][^{]*\[data-dsh-automatic-focus\]:focus:not\(\[data-prts-row-hover\], \[data-prts-row-menu-open\]\)[^{]*\[data-prts-session-actions\]\)\s*\{\s*display:\s*none;/)
+  assert.match(css, /\[data-dsh-automatic-focus\]:focus:not\(\[data-prts-row-hover\], \[data-prts-row-menu-open\]\) \[data-prts-session-resting\]\s*\{\s*display:\s*inline-flex !important;/)
   assert.doesNotMatch(css, /:has\(:focus-visible:not\(\[data-dsh-automatic-focus\]\)\)/)
 })
 
@@ -100,10 +106,10 @@ test('models the facility card as one notched face and one notched side spine', 
     '2px calc(50% + 3px)',
     'transform-origin: left center',
     'transform: scaleX(var(--prts-spine-rest))',
-    'transform: translate3d(var(--prts-row-shift), 0, 0)',
+    'transform: translateX(var(--prts-row-shift))',
   ])
-  assert.match(css, /\[data-prts-workspace-row\]::before\s*\{[^}]*background:\s*var\(--prts-workspace-spine-color, var\(--prts-cyan\)\)/s)
-  assert.match(css, /\[data-prts-session-row\]:is\(\[data-prts-selection-target="true"\], \[aria-selected="true"\]:not\(\[data-prts-selection-target="false"\]\)\)::before\s*\{[^}]*background:\s*var\(--prts-current-session-spine-color, var\(--prts-yellow\)\)/s)
+  assert.match(css, /\[data-prts-workspace-row\]:not\(\[data-prts-spine-vector\]\)::before\s*\{[^}]*background:\s*var\(--prts-workspace-spine-color, var\(--prts-cyan\)\)/s)
+  assert.match(css, /\[data-prts-session-row\]:is\(\[data-prts-selection-target="true"\], \[aria-selected="true"\]:not\(\[data-prts-selection-target="false"\]\)\):not\(\[data-prts-spine-vector\]\)::before\s*\{[^}]*background:\s*var\(--prts-current-session-spine-color, var\(--prts-yellow\)\)/s)
   assert.match(css, /background:\s*var\(--prts-session-spine-color, var\(--prts-line-strong\)\)/)
   assert.doesNotMatch(css, /\[aria-selected="true"\][^{]*\[data-prts-facility-face\][^{]*\{[^}]*yellow/s)
   assert.doesNotMatch(css, /\b(?:chassis|shoulder|bracket|foot|feet)\b/i)
@@ -111,17 +117,19 @@ test('models the facility card as one notched face and one notched side spine', 
 
 test('keeps the spine left edge fixed and moves the facility face to the right on expansion', () => {
   assert.match(css, /\[data-slot="sidebar\.workspaces"\] \[role="tree"\][^{]*\{[^}]*overflow-x:\s*hidden;/s)
-  assert.match(css, /\[data-prts-(?:workspace|session)-row\]::before\s*\{[\s\S]*?inset:\s*0 auto 0 0;[\s\S]*?width:\s*var\(--prts-spine-width\);[\s\S]*?transform-origin:\s*left center;/)
-  assert.match(css, /:is\(:hover:not\(:where\(\[data-prts-scrolling\] \*\)\), :focus-visible:not\(\[data-dsh-automatic-focus\]\), :has\(:focus-visible\), \[data-prts-row-menu-open\]\)\s*\{\s*--prts-row-shift:\s*var\(--prts-row-spine-travel, var\(--prts-spine-travel\)\);/)
+  assert.match(css, /\[data-prts-session-row\]\):not\(\[data-prts-spine-vector\]\)::before\s*\{[\s\S]*?inset:\s*0 auto 0 0;[\s\S]*?width:\s*var\(--prts-spine-width\);[\s\S]*?transform-origin:\s*left center;/)
+  assert.match(css, /:is\(\[data-prts-row-hover\], :focus-visible:not\(\[data-dsh-automatic-focus\]\), :has\(:focus-visible\), \[data-prts-row-menu-open\]\)\s*\{\s*--prts-row-shift:\s*var\(--prts-row-spine-travel, var\(--prts-spine-travel\)\);/)
   assert.doesNotMatch(css, /\[data-prts-(?:workspace|session)-row\][^{]*:is\(:hover, :focus-within, /)
   assert.match(css, /:focus-within:not\(:focus:is\(\[data-dsh-automatic-focus\], :not\(:focus-visible\)\), :has\(:focus:not\(:focus-visible\)\)\)/)
-  assert.match(css, /\[data-prts-facility-face\][^{]*\{[^}]*transform:\s*translate3d\(var\(--prts-row-shift\), 0, 0\)/s)
+  assert.match(css, /\[data-prts-facility-face\][^{]*\{[^}]*transform:\s*translateX\(var\(--prts-row-shift\)\)/s)
   assert.doesNotMatch(css, /\[data-prts-facility-face\][^{]*\{[^}]*transition:[^;]*(?:left|width|height)/s)
   assert.doesNotMatch(css, /\[data-prts-(?:workspace|session)-row\][^{]*\{[^}]*transition:[^;]*(?:left|width|height)/s)
   assert.match(css, /@property --prts-row-shift\s*\{\s*syntax:\s*"<length>";\s*inherits:\s*false;\s*initial-value:\s*0px;/)
   assert.doesNotMatch(css, /\[data-prts-facility-spine\][^{]*\{[^}]*transform:[^;]*!important/s)
   assert.match(css, /\[data-prts-workspace-row\] > \[data-prts-facility-spine\][^{]*\{[^}]*position:\s*absolute !important;[^}]*transform-origin:\s*left center;/s)
-  assert.match(css, /\[data-prts-workspace-row\]\[data-prts-spine-vector\]::before[^{]*\{[^}]*content:\s*none !important;/s)
+  assert.match(css, /\[data-prts-session-row\]\[data-prts-spine-vector\]\[class\*="_dropBefore"\]::before[^{]*\{[^}]*content:\s*none !important;/s)
+  assert.doesNotMatch(css, /\[data-prts-(?:facility-face|facility-vector)\]::after/)
+  assert.match(css, /\[data-prts-facility-face\]:not\(\[data-prts-facility-vector\]\)::after/)
 })
 
 test('keeps card and docked buttons equal-height and replaces vertical reveal with collision docking', () => {
@@ -150,9 +158,7 @@ test('draws complete layered contours without styling popup items', () => {
     '[data-prts-silhouette-layer="near"]',
     '--prts-silhouette-fill: #3f4d56',
     '--prts-silhouette-near-opacity: .52',
-    'animation-duration: 22.4s',
-    'animation-duration: 6.4s',
-    'animation-play-state: paused',
+    'animation-name: prts-silhouette-drift',
     '[data-produced-files-row] > button[type="button"]',
     'button:not([data-slot="conversation.input.attachments"] *):not([data-prts-glass-menu] *)',
     'inset: 1px',
@@ -463,7 +469,7 @@ test('preserves native composer metrics and uses continuous empty-session geomet
 
 test('keeps each expanded workspace spine open without promoting projection or actions', () => {
   assert.match(css, /\[data-prts-workspace-row\]\[aria-expanded="true"\][^{]*\{\s*--prts-row-shift:\s*var\(--prts-row-spine-travel, var\(--prts-spine-travel\)\);/s)
-  assert.match(css, /\[data-prts-workspace-row\]\[aria-expanded="true"\][^{]*\{[^}]*&::before, & > \[data-prts-facility-spine\]\s*\{\s*transform:\s*scaleX\(var\(--prts-row-spine-active, 1\)\);/s)
+  assert.match(css, /\[data-prts-workspace-row\]\[aria-expanded="true"\][^{]*\{[^}]*&:not\(\[data-prts-spine-vector\]\)::before, & > \[data-prts-facility-spine\]\s*\{\s*transform:\s*scaleX\(var\(--prts-row-spine-active, 1\)\);/s)
   assert.doesNotMatch(css, /\[data-prts-workspace-row\]\[aria-expanded="true"\][^{]*(?:\[data-prts-row-projection\]|\[data-prts-workspace-actions\])/s)
 })
 

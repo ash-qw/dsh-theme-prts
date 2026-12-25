@@ -704,7 +704,6 @@ test("keeps the particle field mounted while long conversations cross viewport b
   await openNativeTheme(page, { ...enabled, motion: 'system', conversationStyle: 'native', conversationEmblem: true })
 
   const surface = page.locator('[data-conversation-scroll]')
-  const glow = page.locator('[data-prts-ambient-glow]')
   await surface.evaluate(node => {
     node.style.height = '720px'
     node.style.overflowY = 'auto'
@@ -724,12 +723,23 @@ test("keeps the particle field mounted while long conversations cross viewport b
   const canvas = page.locator('[data-prts-particle-layer]')
   await expect(canvas).toHaveAttribute('data-prts-particle-ready', '')
   const original = await canvas.elementHandle()
-  const before = await glow.evaluate(node => node.style.transform)
+  const particlePosition = () => canvas.evaluate(node => {
+    const pixels = node.getContext('2d').getImageData(0, 0, node.width, node.height).data
+    let sum = 0, count = 0
+    for (let i = 3; i < pixels.length; i += 4) {
+      if (pixels[i] < 12) continue
+      sum += (i >> 2) % node.width
+      count++
+    }
+    return count ? sum / count : null
+  })
+  const before = await particlePosition()
+  expect(before).not.toBeNull()
   await surface.evaluate(node => { node.scrollTop = 900 })
   await expect.poll(() => surface.evaluate(node => node.scrollTop)).toBe(900)
   await expect(page.locator('[data-prts-ambient-layer]')).toBeVisible()
   await expect(canvas).toBeVisible()
-  await expect.poll(() => glow.evaluate(node => node.style.transform)).not.toBe(before)
+  await expect.poll(async () => Math.abs((await particlePosition() ?? before) - before)).toBeGreaterThan(20)
   await message.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await expect(message).toBeInViewport({ ratio: .95 })
   expect(await canvas.evaluate((node, first) => node === first, original)).toBe(true)

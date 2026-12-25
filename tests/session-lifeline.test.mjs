@@ -110,6 +110,10 @@ test('deforms a fixed filament only while the selected session is active and vis
   assert.deepEqual(filaments.map(filament => filament.getAttribute('d')), menuPaths, 'resuming does not reset the visible contour')
 
   row.dispatchEvent(new dom.window.Event('pointerenter'))
+  runFrame(90)
+  assert.equal(frames.size, 1, 'a pointer boundary alone does not grant hover')
+  row.setAttribute('data-prts-row-hover', '')
+  animator.refreshMotion(row)
   runFrame(100)
   runFrame(200)
   runFrame(320)
@@ -121,7 +125,8 @@ test('deforms a fixed filament only while the selected session is active and vis
     assert.ok(yCoordinates.every(value => value === 31))
   }
 
-  row.dispatchEvent(new dom.window.Event('pointerleave'))
+  row.removeAttribute('data-prts-row-hover')
+  animator.refreshMotion(row)
   assert.equal(frames.size, 1)
   runFrame(370)
   runFrame(470)

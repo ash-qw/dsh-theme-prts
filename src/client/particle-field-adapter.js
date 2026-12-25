@@ -14,7 +14,6 @@ const HYDRATION_THRESHOLD = 12
 const MESSAGE_SELECTOR = '[data-chat-flow-kind], [data-message-role]'
 const IDLE_SETTLE_FRAMES = 8
 const IDLE_SETTLE_SPEED = 0.02
-const IDLE_SETTLE_GLOW_DISTANCE = 0.15
 const HERO_MINIMUM_DENSITY = 'standard'
 const DENSITY_ORDER = Object.freeze(['sparse', 'light', 'standard', 'dense', 'ultra'])
 export const PARTICLE_DENSITY_PROFILES = Object.freeze({
@@ -309,17 +308,7 @@ function createAmbient(document) {
   layer.setAttribute('data-prts-ambient-layer', '')
   layer.setAttribute('aria-hidden', 'true')
 
-  const glow = document.createElement('span')
-  glow.setAttribute('data-prts-ambient-glow', '')
-  layer.appendChild(glow)
-
-  for (const side of ['left', 'right']) {
-    const edge = document.createElement('span')
-    edge.setAttribute('data-prts-ambient-edge', side)
-    layer.appendChild(edge)
-  }
-
-  return { layer, glow }
+  return layer
 }
 
 
@@ -337,7 +326,6 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
   let operation
   let scroller
   let ambient
-  let glow
   let canvas
   let context
   let mutationObserver
@@ -408,8 +396,8 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
   let hydrationStableFrames = 0
   let mutationBurstScore = 0
   let mutationBurstTimer
-  let glowX = 0
-  let glowY = 0
+  let settlingLayout
+  let idleBounds
   let idleStableFrames = 0
   let heroMarker
   let heroActive = false
@@ -1110,11 +1098,6 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     const changed = applyFieldSize(finalSize)
     if (changed && particles.length) snapParticlesToCurrentLayout()
     resizeCommits += changed ? 1 : 0
-    const { center } = currentLayout()
-    if (!glowX && !glowY) {
-      glowX = center.x
-      glowY = center.y
-    }
     resizeCommitFrame = requestResizeFrame(paintResizeCommit)
   }
 
@@ -1183,16 +1166,6 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
       enterResizeFreeze()
     }
     if (!resizing) return
-  }
-
-  function initializeFieldSize() {
-    const changed = applyFieldSize(readOperationSize())
-    const { center } = currentLayout()
-    if (!glowX && !glowY) {
-      glowX = center.x
-      glowY = center.y
-    }
-    return changed
   }
 
   function targetPosition(particle, frameGeometry) {
@@ -1334,7 +1307,7 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     const reducedMotion = motionReduced()
     const staticPhone = phoneStatic()
     const staticField = reducedMotion || staticPhone
-    const activeLayout = currentLayout()
+    const activeLayout = settlingLayout ?? currentLayout()
     let transitionLayout
     if (transition && !staticField) {
       const down = transition.direction > 0
@@ -1348,13 +1321,9 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
       }
     }
     const frameGeometry = { activeLayout, staticField, transitionLayout }
-    const { center, size: fieldSize } = activeLayout
-    const follow = paintOnly ? 0 : reducedMotion ? 1 : 0.035
-    glowX += (center.x - glowX) * follow
-    glowY += (center.y - glowY) * follow
-    if (glow) glow.style.transform = 'translate3d(calc(' + glowX.toFixed(2) + 'px - 50%), calc(' + glowY.toFixed(2) + 'px - 50%), 0)'
-    const glowDistance = Math.hypot(center.x - glowX, center.y - glowY)
+    const { size: fieldSize } = activeLayout
     let maximumVelocity = 0
+    let repelling = false
 
     if (context) {
       context.clearRect(0, 0, width, height)
@@ -1399,6 +1368,7 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
             const dy = particle.y - pointerY
             const distanceSquared = dx * dx + dy * dy
             if (distanceSquared < pointerRadius * pointerRadius && distanceSquared > 1) {
+              repelling = true
               const distance = Math.sqrt(distanceSquared)
               const force = Math.pow(1 - distance / pointerRadius, 2) * pointerForce
               particle.vx += dx / distance * force
@@ -1458,7 +1428,7 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     if (explicitMotion) {
       idleStableFrames = 0
     } else if (animatedField) {
-      if (maximumVelocity <= IDLE_SETTLE_SPEED && glowDistance <= IDLE_SETTLE_GLOW_DISTANCE) {
+      if (maximumVelocity <= IDLE_SETTLE_SPEED) {
         idleStableFrames += 1
       } else {
         idleStableFrames = 0
@@ -1466,15 +1436,34 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     } else {
       idleStableFrames = 0
     }
-    if (!disposed && (explicitMotion || (animatedField && idleStableFrames < IDLE_SETTLE_FRAMES))) scheduleFrame()
+    if (explicitMotion || (animatedField && idleStableFrames < IDLE_SETTLE_FRAMES)) {
+      // While a spring settles, only its particles move. A scroll, resize or
+      // other external wake-up invalidates the cached conversation anchor.
+      scheduleFrame(!explicitMotion && !heroActive ? activeLayout : undefined)
+    } else if (animatedField && !repelling) {
+      // Avoid waking the canvas when the mouse crosses empty space en route
+      // to the sidebar. Measure the actual footprint, including custom masks.
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+      for (const { x, y } of particles) {
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+      }
+      const reach = pointerRadiusForFieldSize(fieldSize)
+      idleBounds = { left: left - reach, right: right + reach, top: top - reach, bottom: bottom + reach }
+    }
   }
 
-  function scheduleFrame() {
+  function scheduleFrame(layout) {
+    settlingLayout = layout
+    idleBounds = undefined
     if (frame !== undefined || disposed || !canRenderFrame()) return
     frame = window.requestAnimationFrame?.(draw)
   }
 
   function cancelFrame() {
+    settlingLayout = idleBounds = undefined
     if (frame !== undefined) window.cancelAnimationFrame?.(frame)
     frame = undefined
   }
@@ -1542,8 +1531,6 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     transition = undefined
     transitionStartedAt = undefined
     pointerActive = false
-    glowX = 0
-    glowY = 0
     if (maskRecords.length) buildParticles()
   }
 
@@ -1629,12 +1616,15 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     pointerClientY = event.clientY
     pointerActive = true
     projectPointerFromClient()
+    if (idleBounds && (pointerX < idleBounds.left || pointerX > idleBounds.right
+      || pointerY < idleBounds.top || pointerY > idleBounds.bottom)) return
     scheduleFrame()
   }
 
   function onPointerLeave() {
+    if (!pointerActive) return
     pointerActive = false
-    scheduleFrame()
+    if (!idleBounds) scheduleFrame()
   }
 
   function cancelHydrationResume() {
@@ -1754,7 +1744,6 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     ambient?.remove()
     canvas?.remove()
     ambient = undefined
-    glow = undefined
     canvas = undefined
     context = undefined
     scroller = undefined
@@ -1811,16 +1800,14 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
     scroller = nextScroller
     if (!operation || !scroller) return
 
-    const created = createAmbient(document)
-    ambient = created.layer
-    glow = created.glow
+    ambient = createAmbient(document)
     canvas = document.createElement('canvas')
     canvas.setAttribute('data-prts-particle-layer', '')
     canvas.setAttribute('aria-label', phoneStatic() ? '静态阵营标识粒子画布' : '随对话滚动轮换阵营标识的粒子画布')
     canvas.style.visibility = 'hidden'
     if (typeof window.CanvasRenderingContext2D === 'function') context = canvas.getContext('2d')
     targetCache.clear()
-    initializeFieldSize()
+    applyFieldSize(readOperationSize())
     syncHeroState()
     canvas.hidden = !fieldEnabled()
     if (!heroActive) restoreTraversalFromScroll()

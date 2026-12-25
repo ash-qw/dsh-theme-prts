@@ -106,6 +106,7 @@ for (const structure of ['wrapped', 'direct']) for (const scheme of ['dark', 'li
       await page.keyboard.press('Tab')
       await expect(menu).toBeFocused()
       await expect(menu).toBeVisible()
+      if (kind === 'session') await expect(row.locator('> [data-prts-session-time]')).toHaveCSS('display', 'none')
       await menu.evaluate(button => button.addEventListener('click', () => {
         button.closest('[role="treeitem"]').classList.add('fixture_menuOpen')
       }, { once: true }))
