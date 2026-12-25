@@ -67,7 +67,7 @@ function settingButtons(key, label, options) {
       : key === 'bakerLoading'
       ? '<small data-prts-setting-note>每轮正文生成时显示三点动画，完成后显示全文；中断时保留已收到的内容</small>'
       : key === 'permissionSignal'
-      ? '<small data-prts-setting-note>确认切换至完全权限约 1 秒后，正文局部会短暂错位。此项独立生效，开启时本页也会播放一次。</small>'
+      ? '<small data-prts-setting-note>确认切换至完全权限约 0.25 秒后，整个页面会短暂撕裂、分色，再恢复清晰。之后还有两次较轻的干扰，间隔约一秒。开启此项时会演示一次整页干扰。</small>'
       : key === 'motion'
       ? '<small data-prts-setting-note>开启后，主题动效不再跟随系统。关闭后保留必要的状态反馈。</small>'
       : key === 'railDefaultHidden'

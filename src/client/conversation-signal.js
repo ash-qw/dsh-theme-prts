@@ -1,8 +1,9 @@
 import { LINES, DISCONNECT, renderCaption } from './signal-lines.js'
 import { isMotionReduced, MOTION_QUERY, themeMotionReduced } from './motion.js'
 import { planEyeMotion, applyEyeMotion } from './eye-performance.js'
-import { signalEye, signalFilters } from './signal-eye.js'
+import { signalEye } from './signal-eye.js'
 import { animateDrift } from './signal-corruption.js'
+import { signalFilters } from './signal-glitch.js'
 
 const MAIN = '[data-conversation-variant="main"][data-conversation-session]'
 const LAST_SIGNAL = 'dsh.ui.prts.lastSignal'
@@ -15,7 +16,7 @@ const EYE_CONTACT_MS = SIGNAL_DURATION_MS / 2
 const DROP_DURATION_MS = 1000
 const DISCONNECT_AT_MS = 6930
 const FULL_ACCESS = 'danger-full-access'
-const ACCESS_DELAY_MS = 1000
+const ACCESS_DELAY_MS = 250
 const SUPPRESS_SIGNAL = '(max-width: 640px), (pointer: coarse) and (max-height: 640px), (forced-colors: active)'
 
 // Keep the original odds: 80% below, 10% down each side.
@@ -162,7 +163,6 @@ function trackGazeBounds(window, main, layer) {
     const inset = [body.top - bounds.top, bounds.right - body.right, bounds.bottom - bottom, body.left - bounds.left]
     layer.style.setProperty('--prts-signal-inset', inset.map(px => Math.max(0, px) + 'px').join(' '))
     layer.style.setProperty('--prts-signal-top', Math.max(0, inset[0]) + 'px')
-    if (!frame) return
     if (caption) placeCaption(caption, frame, side)
     // Centre the mask on the resting pupil in transcript coordinates.
     const eye = frame.getBoundingClientRect()
@@ -181,32 +181,35 @@ function trackGazeBounds(window, main, layer) {
   return resize
 }
 
+// Only the full access effect and its settings preview use the top layer.
+function showPermissionScreen(node) {
+  node.setAttribute('data-prts-signal-screen', '')
+  node.setAttribute('aria-hidden', 'true')
+  if (!node.showPopover) return
+  node.setAttribute('popover', 'manual')
+  try { node.showPopover() } catch { node.removeAttribute('popover') }
+}
+
 // Share the optical effects with the eye without starting a scene or
 // touching its per-turn draw, cooldown, or last spoken line.
-export function playPermissionSignal(target, main) {
+export function playPermissionSignal(target, scope = 'settings') {
   const document = target.ownerDocument
   const window = document.defaultView
   if (document.hidden || themeMotionReduced(window) || window.matchMedia?.(SUPPRESS_SIGNAL)?.matches) return
-  const scope = main ? 'conversation' : 'settings'
-  const duration = main ? 1400 : 420
+  const duration = scope === 'conversation' ? 2350 : 420
   const prefix = 'prts-access-' + scope
   let layer = document.createElement('div')
   layer.dataset.prtsPermissionSignal = scope
-  layer.setAttribute('aria-hidden', 'true')
-  layer.style.setProperty('--prts-burst-time', duration + 'ms')
-  for (const effect of ['shift', 'fringe', 'tear', 'blocks']) {
-    layer.style.setProperty('--prts-burst-' + effect, 'url(#' + prefix + '-' + effect + ')')
-  }
-  layer.innerHTML = '<svg width="0" height="0" focusable="false"><defs>' + signalFilters(prefix) + '</defs></svg><div></div>'
+  layer.innerHTML = '<svg width="0" height="0" focusable="false"><defs>' + signalFilters(prefix, layer)
+    + '</defs></svg><div></div>'
   target.append(layer)
-  let bounds = main && trackGazeBounds(window, main, layer)
+  showPermissionScreen(layer)
   const timer = window.setTimeout(stop, duration)
   function stop() {
     if (!layer) return
     window.clearTimeout(timer)
-    bounds?.disconnect()
     layer.remove()
-    bounds = layer = undefined
+    layer = undefined
   }
   return stop
 }
@@ -394,7 +397,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
           // path covers the delay and the visible effect.
           const delay = window.setTimeout(() => {
             if (preferences.permissionSignal && activeConversation() && next.getSnapshot()?.currentValue === FULL_ACCESS) {
-              stopBurst = playPermissionSignal(operation, main)
+              stopBurst = playPermissionSignal(document.body, 'conversation')
             }
           }, ACCESS_DELAY_MS)
           stopBurst = () => window.clearTimeout(delay)

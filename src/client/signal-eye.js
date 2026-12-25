@@ -1,65 +1,12 @@
 import { corruptionDefs } from './signal-corruption.js'
-import { signalFilters as eyeFilters } from './signal-glitch.js'
-
-// An eye, a permission change and the settings panel can coexist.
-export function signalFilters(prefix) {
-  return `
-    <!-- Displace uneven bands and separate red from the other channels. -->
-    <filter id="${prefix}-shift" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feOffset in="SourceGraphic" dx=".006" y=".04" height=".09" result="top"/>
-      <feOffset in="SourceGraphic" dx="-.009" y=".31" height=".04" result="middle"/>
-      <feOffset in="SourceGraphic" dx=".011" y=".47" height=".052" result="iris"/>
-      <feOffset in="SourceGraphic" dx="-.007" y=".56" height=".024" result="rim"/>
-      <feOffset in="SourceGraphic" dx=".004" y=".68" height=".13" result="bottom"/>
-      <feMerge>
-        <feMergeNode in="SourceGraphic"/><feMergeNode in="top"/><feMergeNode in="middle"/>
-        <feMergeNode in="iris"/><feMergeNode in="rim"/><feMergeNode in="bottom"/>
-      </feMerge>
-    </filter>
-    <filter id="${prefix}-fringe" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feOffset in="SourceGraphic" dx="2"/>
-      <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode/></feMerge>
-      <feColorMatrix values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red"/>
-      <feColorMatrix in="SourceGraphic" values="0 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/>
-      <feBlend in2="red" mode="screen"/>
-    </filter>
-    <!-- Start each merge with the full sample so the first small fragment does not clip the rest. -->
-    <filter id="${prefix}-tear" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feOffset in="SourceGraphic" x=".17" y=".29" width=".59" height=".07" dx=".03" result="lip"/>
-      <feOffset in="SourceGraphic" x=".06" y=".36" width=".81" height=".24" dx="-.08" result="slice"/>
-      <feOffset in="SourceGraphic" x=".23" y=".6" width=".57" height=".05" dx="-.05" result="edge"/>
-      <feOffset in="SourceGraphic" x=".34" y=".68" width=".3" height=".04" dx=".025" result="tail"/>
-      <feMerge>
-        <feMergeNode in="SourceGraphic"/>
-        <feMergeNode in="lip"/><feMergeNode in="slice"/><feMergeNode in="edge"/><feMergeNode in="tail"/>
-      </feMerge>
-    </filter>
-    <filter id="${prefix}-blocks" primitiveUnits="objectBoundingBox" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feComponentTransfer in="SourceGraphic" result="reduced">
-        <feFuncR type="discrete" tableValues=".04 .14 .28 .43 .57 .71 .86 1"/>
-        <feFuncG type="discrete" tableValues=".04 .14 .28 .43 .57 .71 .86 1"/>
-        <feFuncB type="discrete" tableValues=".04 .14 .28 .43 .57 .71 .86 1"/>
-      </feComponentTransfer>
-      <feOffset in="reduced" x=".32" y=".4" width=".09" height=".2" dx=".035" dy="-.06" result="a"/>
-      <feOffset in="reduced" x=".41" y=".2" width=".13" height=".4" dx="-.03" result="b"/>
-      <feOffset in="reduced" x=".54" y=".2" width=".045" height=".2" dx=".02" dy=".08" result="c"/>
-      <feOffset in="reduced" x=".45" y=".6" width=".13" height=".2" dx=".035" dy="-.08" result="d"/>
-      <feOffset in="reduced" x=".58" y=".4" width=".09" height=".2" dx="-.04" result="e"/>
-      <feOffset in="reduced" x=".62" y=".2" width=".05" height=".2" dx=".04" dy=".04" result="f"/>
-      <feMerge>
-        <feMergeNode in="SourceGraphic"/>
-        <feMergeNode in="a"/><feMergeNode in="b"/><feMergeNode in="c"/>
-        <feMergeNode in="d"/><feMergeNode in="e"/><feMergeNode in="f"/>
-      </feMerge>
-    </filter>`
-}
+import { signalFilters } from './signal-glitch.js'
 
 // Isolate the eye on the viewer's right in 60_i25. The moving lid masks a
 // full, round iris. The static fallback matches the open pose in scripts/signal-eye.mjs.
 export function signalEye(relay, loss = false) {
   return `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-hidden="true" focusable="false">
   <defs>
-    ${eyeFilters('prts-signal')}
+    ${signalFilters('prts-signal')}
     ${corruptionDefs(relay, loss)}
     <!-- Cool skylight on the convex surface, warm light through the fibres. -->
     <linearGradient id="prts-crystal" gradientUnits="userSpaceOnUse" x1="261" y1="66" x2="289" y2="234">

@@ -412,8 +412,8 @@ test('does not rescan popup ancestors for positioning changes or unrelated appli
   dom.window.close()
 })
 
-test('does not observe animated theme corner or click ripple popovers', async () => {
-  const dom = new JSDOM('<body><div data-prts-body-target-frame popover="manual" aria-hidden="true"></div><div data-prts-body-target-ghost popover="manual" aria-hidden="true"></div><span data-prts-click-ripple popover="manual" aria-hidden="true"><span></span></span><canvas data-prts-ripple-interference popover="manual" aria-hidden="true"></canvas></body>')
+test('does not observe decorative signal, corner or click ripple popovers', async () => {
+  const dom = new JSDOM('<body><div data-prts-signal-screen popover="manual" aria-hidden="true"></div><div data-prts-body-target-frame popover="manual" aria-hidden="true"></div><div data-prts-body-target-ghost popover="manual" aria-hidden="true"></div><span data-prts-click-ripple popover="manual" aria-hidden="true"><span></span></span><canvas data-prts-ripple-interference popover="manual" aria-hidden="true"></canvas></body>')
   const observed = []
   const Observer = dom.window.MutationObserver
   dom.window.MutationObserver = class extends Observer {

@@ -1,89 +1,61 @@
-/* The settings switch keeps its short, immediate feedback. In a conversation
-   sample two smaller parts of the transcript, never the entire viewport. */
+/* A manual popover samples the whole window, even above the modal settings
+   panel. Reset the user agent's popover box and keep both layers inert. */
 html[data-dsh-prts] [data-prts-permission-signal] {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 100;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  z-index: 2147483647;
   pointer-events: none;
   user-select: none;
-  overflow: hidden;
+  &::backdrop { background: transparent; pointer-events: none; }
+}
+
+/* The same sampled surface loses sync, breaks into packets and settles.
+   Release the backdrop between hits, including both quiet echo intervals. */
+html[data-dsh-prts] [data-prts-permission-signal] {
   & > svg { position: absolute; }
   & > div {
     position: absolute;
-    inset: var(--prts-signal-inset, 0);
-    overflow: clip;
-  }
-  & > div::before, & > div::after {
-    content: "";
-    position: absolute;
     inset: 0;
-    animation: prts-access-shift var(--prts-burst-time) steps(1) both;
+    background: none center / 100% 100% no-repeat;
+    animation: prts-access-break 360ms steps(1) both, var(--prts-access-echo, none);
   }
-  & > div::after {
-    width: 72%;
-    height: 28%;
-    animation-name: prts-access-tear;
-  }
-  &[data-prts-permission-signal="conversation"] > div::before {
-    width: min(60%, 640px);
-    height: 28%;
-    /* Tint the widest displacement so a sparse transcript still registers
-       the break. The strip follows the shift filter's 47%–52.2% band. */
-    background: linear-gradient(90deg, transparent 8%, #62bdda26 8% 37%, #62bdda12 37% 82%, transparent 82%)
-      0 49.6% / 100% 5.2% no-repeat;
-    backdrop-filter: var(--prts-burst-shift);
-    animation-name: prts-access-bands;
-  }
-  &[data-prts-permission-signal="conversation"] > div::after {
-    width: min(42%, 460px);
-    height: 22%;
-    background: linear-gradient(90deg, transparent 19%, #b585b71c 19% 63%, #62bdda26 63% 74%, transparent 74%)
-      0 32.3% / 100% 4% no-repeat;
-    backdrop-filter: var(--prts-burst-shift) var(--prts-burst-fringe);
-    animation-name: prts-access-echo;
+  &[data-prts-permission-signal="conversation"] {
+    --prts-access-echo: prts-access-echo 95ms steps(1) 1050ms, prts-access-tail 75ms steps(1) 2130ms;
   }
   @media (forced-colors: active) {
     display: none;
   }
 }
 html[data-prts-motion="reduced"] [data-prts-permission-signal] { display: none; }
-/* Limit the largest horizontal offset to about 7px. Stagger the peaks so
-   the two samples never hit at full strength together. */
-@keyframes prts-access-bands {
-  0%  { left: 10%; top: 13%; opacity: .32; }
-  3%  { opacity: .62; }
-  10%, 37%, 64%, 91%, 100% { opacity: 0; }
-  25% { left: 38%; top: 54%; opacity: .7; }
-  32% { opacity: .35; }
-  54% { left: 21%; top: 35%; opacity: .64; }
-  60% { opacity: .32; }
-  81% { left: 7%; top: 70%; opacity: .52; }
-  87% { opacity: .24; }
+
+@keyframes prts-access-break {
+  0% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .62; }
+  12% { backdrop-filter: var(--prts-burst-tear); background-image: var(--prts-noise-tear); opacity: 1; }
+  33% { backdrop-filter: var(--prts-burst-blocks); background-image: var(--prts-noise-blocks); opacity: .96; }
+  51% { backdrop-filter: none; background-image: none; opacity: 0; }
+  63% { backdrop-filter: var(--prts-burst-tear); background-image: var(--prts-noise-tear); opacity: .53; }
+  76% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .36; }
+  90% { backdrop-filter: none; opacity: .16; }
+  100% { backdrop-filter: none; background-image: none; opacity: 0; }
 }
 @keyframes prts-access-echo {
-  0%, 18%, 44%, 71%, 97%, 100% { opacity: 0; }
-  10% { left: 55%; top: 66%; opacity: .4; }
-  32% { left: 9%; top: 4%; opacity: .5; }
-  39% { opacity: .22; }
-  60% { left: 54%; top: 21%; opacity: .46; }
-  67% { opacity: .2; }
-  89% { left: 43%; top: 46%; opacity: .32; }
+  0% { backdrop-filter: var(--prts-burst-blocks); background-image: var(--prts-noise-blocks); opacity: .31; }
+  58% { backdrop-filter: none; opacity: .17; }
+  100% { backdrop-filter: none; background-image: none; opacity: 0; }
 }
-@keyframes prts-access-shift {
-  0%, 46% { backdrop-filter: var(--prts-burst-shift) var(--prts-burst-fringe); opacity: .76; }
-  8%, 53% { backdrop-filter: var(--prts-burst-fringe); opacity: .48; }
-  18% { backdrop-filter: var(--prts-burst-shift); opacity: .85; }
-  26%, 64% { backdrop-filter: var(--prts-burst-fringe); opacity: .18; }
-  78% { backdrop-filter: var(--prts-burst-shift); opacity: .28; }
-  85%, 100% { backdrop-filter: none; opacity: 0; }
-}
-@keyframes prts-access-tear {
-  0% { translate: 4% 24%; backdrop-filter: var(--prts-burst-tear); opacity: .91; }
-  12% { translate: 32% 136%; backdrop-filter: var(--prts-burst-blocks); opacity: 1; }
-  22%, 57%, 89%, 100% { backdrop-filter: none; opacity: 0; }
-  42% { translate: 25% 186%; backdrop-filter: var(--prts-burst-tear); opacity: .84; }
-  51% { translate: 17% 180%; backdrop-filter: var(--prts-burst-tear); opacity: .57; }
-  76% { translate: 7% 84%; backdrop-filter: var(--prts-burst-blocks); opacity: .62; }
+@keyframes prts-access-tail {
+  0% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .22; }
+  60% { backdrop-filter: none; opacity: .12; }
+  100% { backdrop-filter: none; background-image: none; opacity: 0; }
 }
 
 /* The particle canvas stays mounted so its position survives an interruption. */

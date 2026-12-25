@@ -66,6 +66,7 @@ for (const width of [390, 1440]) test('signal controls persist without preview o
   await page.getByRole('option', { name: '关闭', exact: true }).click()
   await expect(mode).toHaveText('关闭')
   await expect(panel.getByRole('switch', { name: '完全权限信号干扰' })).toBeChecked()
+  await expect(panel.getByText(/确认切换至完全权限/)).toContainText('0.25 秒')
   await expect(slider).toBeHidden()
   await expect(cooldown).toBeHidden()
   await mode.press('Enter')
@@ -110,9 +111,13 @@ for (const width of [390, 1440]) test('signal controls persist without preview o
   expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
 })
 
-test('full access and its independent switch distort only the transcript or the active settings page', async ({ page }) => {
+test('full access and the settings preview distort the viewport without taking focus', async ({ page }) => {
+  test.setTimeout(45_000)
   await page.clock.install()
   await mount(page, { signalMode: 'off' })
+  // The simulated clock only controls JS. Keep the short CSS echoes
+  // seekable even when the first GPU frame takes longer than the burst.
+  await page.addStyleTag({ content: '[data-prts-permission-signal] > div { animation-play-state: paused !important }' })
   await page.evaluate(() => {
     const main = document.querySelector('[data-slot="conversation"]')
     main.dataset.conversationVariant = 'main'
@@ -127,66 +132,106 @@ test('full access and its independent switch distort only the transcript or the 
   const burst = page.locator('[data-prts-permission-signal]')
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 250))
   await expect(burst).toHaveCount(0)
+  const draft = page.locator('[data-composer-seat] textarea')
+  await draft.fill('draft')
+  await draft.press('End')
   await change('danger-full-access')
-  await page.clock.runFor(999)
+  await page.clock.runFor(249)
   expect(await burst.count()).toBe(0)
   await page.clock.runFor(1)
   await expect(burst).toHaveAttribute('data-prts-permission-signal', 'conversation')
   await expect(burst).toHaveCSS('pointer-events', 'none')
-  const sample = await burst.evaluate(node => {
-    const animations = node.getAnimations({ subtree: true })
-    for (const a of animations) a.pause()
-    const area = node.querySelector('div')
-    const scroll = document.querySelector('[data-conversation-scroll]').getBoundingClientRect()
-    const composer = document.querySelector('[data-composer-seat]').getBoundingClientRect()
-    const rect = area.getBoundingClientRect()
-    const sampleAt = (ms, pseudo) => {
-      for (const a of animations) a.currentTime = ms
-      const style = getComputedStyle(area, pseudo)
-      return {
-        x: parseFloat(style.left) / rect.width, y: parseFloat(style.top) / rect.height,
-        width: parseFloat(style.width), height: parseFloat(style.height) / rect.height,
-        opacity: Number(style.opacity), filter: style.backdropFilter,
-      }
-    }
-    return {
-      top: Math.abs(rect.top - scroll.top), bottom: Math.abs(rect.bottom - Math.min(scroll.bottom, composer.top)),
-      bands: [80, 390, 780, 1160].map(ms => sampleAt(ms, '::before')),
-      echoes: [165, 490, 860, 1290].map(ms => sampleAt(ms, '::after')),
-      pauses: [280, 670, 1040, 1380].map(ms => sampleAt(ms, '::before').opacity + sampleAt(ms, '::after').opacity),
-    }
-  })
-  expect(sample.top).toBeLessThan(1)
-  expect(sample.bottom).toBeLessThan(1)
-  expect(sample.pauses).toEqual([0, 0, 0, 0])
-  for (const patch of [...sample.bands, ...sample.echoes]) {
-    expect(patch.width).toBeLessThanOrEqual(640)
-    expect(patch.height).toBeLessThan(.3)
-    expect(patch.opacity).toBeGreaterThanOrEqual(.3)
-    expect(patch.opacity).toBeLessThanOrEqual(.7)
-    expect(patch.filter).toContain('prts-access-conversation-shift')
-  }
-  for (const [i, echo] of sample.echoes.entries()) {
-    expect(echo.filter).toContain('prts-access-conversation-fringe')
-    expect(Math.abs(echo.x - sample.bands[i].x)).toBeGreaterThan(.25)
-  }
-  expect(new Set(sample.bands.map(band => band.y)).size).toBe(4)
-  // A flat wallpaper has no edges for the displacement filter to move.
-  // Check the visible fragment and its limited footprint on an empty chat.
   const area = burst.locator('div')
-  const clip = await area.boundingBox()
-  const pixelsAt = async ms => {
-    await burst.evaluate((node, ms) => {
-      for (const a of node.getAnimations({ subtree: true })) a.currentTime = ms
-    }, ms)
-    return sharp(await page.screenshot({ clip, style: '[data-prts-permission-signal] > div { background: #1b1f25 !important; }' })).raw().toBuffer()
+  const viewport = { x: 0, y: 0, ...page.viewportSize() }
+  expect(await area.boundingBox()).toEqual(viewport)
+  const frames = await area.evaluate(node => {
+    node.burstAnimations = node.getAnimations()
+    for (const a of node.burstAnimations) a.pause()
+    const frames = []
+    for (let ms = 0; ms < 2350; ms += 10) {
+      for (const a of node.burstAnimations) a.currentTime = ms
+      const style = getComputedStyle(node)
+      frames.push({ ms, opacity: Number(style.opacity), filter: style.backdropFilter, noise: style.backgroundImage !== 'none' })
+    }
+    return frames
+  })
+  await area.evaluate(node => { for (const a of node.burstAnimations) a.currentTime = 70 })
+  await expect(draft).toBeFocused()
+  await page.keyboard.type('test')
+  await expect(draft).toHaveValue('drafttest')
+  for (const { ms, opacity, filter, noise } of frames) {
+    const firstEcho = ms >= 1050 && ms < 1145
+    const lastEcho = ms >= 2130 && ms < 2205
+    if (ms < 184 || (ms >= 227 && ms < 360) || firstEcho || lastEcho) {
+      expect(opacity, 'interference at ' + ms + 'ms').toBeGreaterThan(0)
+      expect(noise).toBe(true)
+      if (firstEcho || lastEcho) expect(opacity).toBeLessThanOrEqual(firstEcho ? .32 : .23)
+    } else {
+      expect({ opacity, filter, noise }).toEqual({ opacity: 0, filter: 'none', noise: false })
+    }
   }
-  const clear = await pixelsAt(280)
-  const peak = await pixelsAt(390)
-  const changed = peak.filter((v, i) => Math.abs(v - clear[i]) > 6).length / peak.length
-  expect(changed).toBeGreaterThan(.001)
-  expect(changed).toBeLessThan(.02)
-  await page.clock.fastForward(1400)
+  for (const [ms, kind] of [[0, 'shift'], [70, 'tear'], [140, 'blocks'], [240, 'tear'], [290, 'shift'], [1060, 'blocks'], [2140, 'shift']]) {
+    expect(frames[ms / 10].filter).toContain('prts-access-conversation-' + kind)
+  }
+  const clip = await area.boundingBox()
+  const pixelsAt = async (ms, background, hideNoise = false) => {
+    await area.evaluate((node, ms) => {
+      for (const a of node.burstAnimations) a.currentTime = ms
+    }, ms)
+    const style = `body::after { content: ""; position: fixed; inset: 0; z-index: 2147483647;
+        background: ${background} !important; pointer-events: none; }
+      ${hideNoise ? '[data-prts-permission-signal] > div { background: none !important; }' : ''}`
+    return sharp(await page.screenshot({ clip, style })).raw().toBuffer()
+  }
+  // Remove the painted noise and sample two vertical lines. Its three
+  // channel centres must actually move apart in both directions. An empty
+  // feImage or a uniform translation of the whole layer cannot pass.
+  const probe = 'linear-gradient(90deg, #111 9%, white 9% 11%, #111 11% 49%, white 49% 51%, #111 51%)'
+  const peak = await pixelsAt(70, probe, true)
+  const width = Math.round(clip.width)
+  const rows = { left: 0, right: 0, clear: 0, split: 0, sidebar: 0, header: 0, composer: 0 }
+  for (let y = 0; y < Math.floor(clip.height); y++) {
+    const centers = [0, 1, 2].map(c => {
+      let sum = 0, count = 0
+      for (let x = Math.floor(width * .4); x < width * .6; x++) {
+        if (peak[(y * width + x) * 3 + c] > 150) { sum += x; count++ }
+      }
+      return sum / count - width / 2
+    })
+    if (peak[(y * width + Math.round(width * .1)) * 3 + 1] < 100) rows.sidebar++
+    if (Math.abs(centers[1]) > 10 && y < clip.height * .04) rows.header++
+    if (Math.abs(centers[1]) > 10 && y > clip.height * .91) rows.composer++
+    if (centers[1] < -10) rows.left++
+    if (centers[1] > 10) rows.right++
+    if (centers.every(x => Math.abs(x) < 2)) rows.clear++
+    if (Math.abs(centers[0] - centers[2]) > 3) rows.split++
+  }
+  expect(rows.sidebar).toBeGreaterThan(80)
+  expect(rows.header).toBeGreaterThan(8)
+  expect(rows.composer).toBeGreaterThan(10)
+  expect(rows.left).toBeGreaterThan(20)
+  expect(rows.right).toBeGreaterThan(20)
+  expect(rows.clear).toBeGreaterThan(clip.height * .4)
+  expect(rows.split).toBeGreaterThan(40)
+  // A solid wallpaper has no edges to displace. Both echoes and the
+  // main tear must retain visible, sparse interference in either palette.
+  for (const [scheme, background] of [['light', '#f0f3f5'], ['dark', '#1b1f25']]) {
+    await page.evaluate(value => window.__PRTS_FIXTURE_RUNTIME__.theme.setTheme(value), scheme)
+    const clear = await pixelsAt(400, background)
+    for (const ms of [70, 1060, 2140]) {
+      const pixels = await pixelsAt(ms, background)
+      let cyan = 0, red = 0
+      for (let i = 0; i < pixels.length; i += 3) {
+        const tint = (pixels[i + 2] - clear[i + 2]) - (pixels[i] - clear[i])
+        if (tint > 12) cyan++
+        if (tint < -12) red++
+      }
+      expect(cyan).toBeGreaterThan(100)
+      expect(red).toBeGreaterThan(100)
+      expect((cyan + red) * 3 / pixels.length).toBeLessThan(.07)
+    }
+  }
+  await page.clock.fastForward(2350)
   await expect(burst).toHaveCount(0)
   await change('danger-full-access')
   await page.clock.fastForward(1000)
@@ -205,6 +250,17 @@ test('full access and its independent switch distort only the transcript or the 
   await expect(toggle).toBeChecked()
   await expect(page.locator('#prts-page-easter-eggs [data-prts-permission-signal="settings"]')).toHaveCount(1)
   await expect(burst).toHaveCSS('pointer-events', 'none')
+  const preview = await burst.locator('div').evaluate(node => {
+    const animations = node.getAnimations()
+    for (const a of animations) { a.pause(); a.currentTime = 70 }
+    return [animations.length, getComputedStyle(node).backdropFilter]
+  })
+  expect(await area.boundingBox()).toEqual(viewport)
+  await expect(toggle).toBeFocused()
+  await expect(burst).toHaveAttribute('popover', 'manual')
+  expect(await burst.evaluate(node => node.matches(':popover-open'))).toBe(true)
+  expect(preview[0]).toBe(1)
+  expect(preview[1]).toContain('prts-access-settings-tear')
   await page.clock.fastForward(450)
   await expect(burst).toHaveCount(0)
   await expect(page.locator('[data-prts-conversation-signal]')).toHaveCount(0)
