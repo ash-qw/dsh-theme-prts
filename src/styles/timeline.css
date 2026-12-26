@@ -2,6 +2,7 @@
    Its configuration form also uses .dsh-timeline, but has no task tree. */
 @media not (forced-colors: active) {
   html[data-dsh-prts] :is(.timeline-dock, .dsh-timeline:not(.timeline-settings)) {
+    --route-cycle: 4.5s;
     --prts-route-fork: url("__PRTS_TIMELINE_FORK__");
     --prts-route-surface: #14232d;
     --prts-route-plate: #11242e;
@@ -78,6 +79,9 @@
     --route-line: 5px;
     --route-work: 3px;
     --route-idle: 2px;
+    --route-step: 7px;
+    --route-chevrons: linear-gradient(45deg, transparent 42%, black 45% 55%, transparent 58%) right top / var(--route-step) 50% repeat-x,
+      linear-gradient(-45deg, transparent 42%, black 45% 55%, transparent 58%) right bottom / var(--route-step) 50% repeat-x;
     position: relative;
     border: 0;
     border-radius: 0;
@@ -140,20 +144,18 @@
       transform: translate(50%, -50%) rotate(45deg);
     }
     &[aria-valuenow="0"]::before, &[aria-valuenow="100"]::after { display: none; }
-    & > :is([data-part="done"], span:only-child) {
+    & > :is([data-part="done"], span:only-child)::after {
+      /* The native single-fill flow effect uses this same pseudo-element. */
+      animation: none;
       z-index: 2;
-      &::after {
-        /* The native single-fill flow effect uses this same pseudo-element. */
-        animation: none;
-        inset-inline-end: 0;
-        width: 11px;
-        height: 11px;
-        transform: translate(50%, -50%) rotate(45deg);
-        border: 1px solid var(--prts-route-done);
-        background: var(--prts-route-center);
-        box-shadow: inset 0 0 0 2px var(--prts-route-plate), 0 0 0 2px var(--prts-route-plate),
-          0 0 8px color-mix(in srgb, var(--prts-route-done) 32%, transparent);
-      }
+      inset-inline-end: 0;
+      width: 11px;
+      height: 11px;
+      transform: translate(50%, -50%) rotate(45deg);
+      border: 1px solid var(--prts-route-done);
+      background: var(--prts-route-center);
+      box-shadow: inset 0 0 0 2px var(--prts-route-plate), 0 0 0 2px var(--prts-route-plate),
+        0 0 8px color-mix(in srgb, var(--prts-route-done) var(--route-glow, 32%), transparent);
     }
   }
 
@@ -343,13 +345,13 @@
         }
         & > li:last-child::before { display: none; }
         & > li > .timeline-task::before {
-          content: "";
           position: absolute;
           inset: 0 auto 50% calc(14px - var(--indent));
+          pointer-events: none;
+          content: "";
           width: calc(var(--indent) - 8px);
           border-inline-start: 1px solid var(--timeline-line);
           border-bottom: 1px solid var(--timeline-line);
-          pointer-events: none;
         }
         & > li:first-child > .timeline-task::before { top: -14px; }
       }
@@ -385,6 +387,7 @@
         --route-line: 3px;
         --route-work: 2px;
         --route-idle: 1px;
+        --route-step: 5px;
         width: 44px;
         height: 10px;
       }
@@ -440,12 +443,112 @@
   }
 }
 @media (forced-colors: none) {
+  /* DSH supplies the flow flag and weighted widths. Use the spans themselves
+     so the pulse always passes through the actual completion marker. */
   html[data-dsh-prts]:not([data-prts-motion="reduced"]) :is(.timeline-dock, .timeline-overall)
-    .timeline-progress[data-status="active"] > :is([data-part="done"], span:only-child)::after {
-    animation: prts-route-breathe 2.4s ease-in-out infinite;
+    .timeline-progress[data-status="active"]:is(:not([data-segmented]), :has(> [data-flow="true"])) {
+    --route-beam: prts-route-solo;
+    --route-arrival: 2.16s;
+    --route-start: 0s;
+    &:has(> [data-part="active"][data-tip="true"]) {
+      --route-beam: prts-route-flow;
+      --route-arrival: 1.26s;
+    }
+    /* With no filled stroke yet, start directly at the diamond. */
+    &[aria-valuenow="0"] {
+      --route-start: calc(0s - var(--route-arrival));
+    }
+    /* Keep the fill stationary. The beam scales inside its weighted span
+       without clipping the diamond or repainting a moving background. */
+    & > :is([data-part="done"], span:only-child) {
+      --route-fill: color-mix(in srgb, var(--prts-route-done) 80%, var(--prts-route-plate));
+      background: linear-gradient(var(--route-fill), var(--route-fill)) center / 100% var(--route-line) no-repeat;
+      &::before {
+        background: linear-gradient(112deg, transparent calc(100% - 58px),
+          var(--prts-route-done) calc(100% - 26px), white calc(100% - 8px),
+          transparent calc(100% - 8px) calc(100% - 6px), white calc(100% - 6px));
+        transform-origin: left;
+        animation: var(--route-beam) var(--route-cycle) linear var(--route-start) infinite;
+      }
+      &::after {
+        --route-glow: 52%;
+        animation: prts-route-pulse var(--route-cycle) ease-out calc(var(--route-start) + var(--route-arrival)) infinite;
+      }
+    }
+    & > [data-part="active"][data-tip="true"] {
+      overflow: hidden;
+      &::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        height: 10px;
+        pointer-events: none;
+        background: linear-gradient(to left, var(--prts-route-ink) 0 7px, var(--prts-route-active) 7px 14px,
+          color-mix(in srgb, var(--prts-route-active) 58%, transparent) 14px 21px, transparent 21px);
+        mask: var(--route-chevrons);
+        animation: prts-route-forward var(--route-cycle) linear var(--route-start) infinite;
+      }
+    }
+  }
+
+  /* Follow the deepest visible running row. A collapsed group takes over
+     from its children without moving or replacing the disclosure control. */
+  html[data-dsh-prts]:not([data-prts-motion="reduced"]) .dsh-timeline .timeline-task-tree
+    .timeline-task[data-status="active"]:has(> :is(.timeline-leaf, .timeline-disclosure[aria-expanded="false"])) {
+    & > :is(.timeline-leaf, .timeline-disclosure) {
+      position: relative;
+      color: var(--timeline-status);
+      &::after {
+        content: "";
+        position: absolute;
+        width: 13px;
+        height: 13px;
+        border: 1px solid currentColor;
+        pointer-events: none;
+        animation: prts-route-node var(--route-cycle) ease-out infinite;
+      }
+    }
+    /* Clip the short arrows to DSH's done + active range or single fill. */
+    & .timeline-progress[data-status="active"] > :is(.timeline-progress-highlight[data-flow="true"], span:only-child) {
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      &::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        height: 7px;
+        pointer-events: none;
+        background: linear-gradient(to left, var(--prts-route-ink) 0 5px, var(--prts-route-active) 5px 10px, transparent 10px);
+        mask: var(--route-chevrons);
+        animation: prts-route-forward var(--route-cycle) linear infinite;
+      }
+    }
   }
 }
-@keyframes prts-route-breathe {
-  0%, 100% { opacity: .8; }
-  50% { opacity: 1; }
+/* Keep the original 3s choreography and hold the final pose for another
+   1.5s. The beam still reaches the diamond at 1.26s (28%) or 2.16s (48%). */
+@keyframes prts-route-node {
+  0%, 22.667% { transform: rotate(45deg) scale(.8); opacity: 0; }
+  28% { transform: rotate(45deg) scale(1); opacity: 1; }
+  45.333%, 100% { transform: rotate(45deg) scale(1.5); opacity: 0; }
+}
+@keyframes prts-route-flow {
+  from { transform: scaleX(0); opacity: 1; }
+  28% { transform: scaleX(1); opacity: 1; }
+  37.333%, to { transform: scaleX(1); opacity: 0; }
+}
+@keyframes prts-route-solo {
+  from { transform: scaleX(0); opacity: 1; }
+  48% { transform: scaleX(1); opacity: 1; }
+  60%, to { transform: scaleX(1); opacity: 0; }
+}
+@keyframes prts-route-pulse {
+  0%, 15.333%, 100% { transform: translate(50%, -50%) rotate(45deg) scale(1); }
+  2.667% { transform: translate(50%, -50%) rotate(45deg) scale(1.22); }
+}
+@keyframes prts-route-forward {
+  0%, 28% { transform: translateX(-100%); opacity: 0; }
+  34.667%, 56% { opacity: 1; }
+  64%, 100% { transform: translateX(0); opacity: 0; }
 }

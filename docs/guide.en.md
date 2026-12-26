@@ -18,7 +18,7 @@ By default, only the first visible reply in a turn shows an avatar. If DSH is se
 
 The optional loading animation hides incoming Baker text behind three dots until the reply finishes or is interrupted. It is off by default.
 
-**Timeline.** Click the progress bar above the composer to open or close the task tree. The double diamond marks the percentage completed. With segmented progress on, teal shows completed work, blue shows work in progress, gray dashes show pending work, and orange stripes show blocked work. Hover over a segment to see its tasks.
+**Timeline.** Click the progress bar above the composer to open or close the task tree. The double diamond marks the percentage completed. With segmented progress on, teal shows completed work, blue shows work in progress, gray dashes show pending work, and orange stripes show blocked work. Hover over a segment to see its tasks. While work is active, a light travels to the diamond above the composer and in the task tree overview. The diamond pulses as the light arrives, then arrows travel along the blue section. The diamond moves only when the completed percentage changes. In the task tree, the branch lines stay still. The running task’s diamond pulses, then arrows move across its progress bar. Collapse the branch to see the same cue on the parent task. Each cycle runs for about 3 seconds, then pauses for 1.5 seconds before repeating.
 
 **Goals.** Set a goal with `/goal` to see a small card above the composer. Blue means ongoing, amber means inactive, gray means paused, and red-orange means blocked. Hover over a blocked goal to see why. Use the buttons on the right to edit, clear, pause, or resume the goal.
 

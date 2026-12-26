@@ -29,9 +29,9 @@ async function mount(page, scheme, width) {
     .timeline-progress>span {position:relative;display:block;height:100%;background:#483}
     .timeline-progress[data-segmented] {position:relative;display:flex;isolation:isolate}
     .timeline-progress[data-segmented]>[data-part] {flex:none;min-width:0;overflow:hidden}
-    .timeline-progress[data-segmented]>.timeline-progress-highlight {position:absolute;inset:0 auto 0 0;pointer-events:none;background:none}
+    .timeline-progress[data-segmented]>.timeline-progress-highlight {position:absolute;inset:0 auto 0 0;overflow:hidden;pointer-events:none;background:none}
     :is(.timeline-overview,.timeline-dock) :is(.timeline-progress:not([data-segmented])[data-status=active]>span,.timeline-progress>[data-flow=true])::after {
-      content:"";position:absolute;inset:0;animation:timeline-flow 3s linear infinite
+      content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent,#fff6,transparent);transform:translateX(-100%);animation:timeline-flow 3s linear infinite
     }
     @keyframes timeline-flow {from {transform:translateX(-100%)} to {transform:translateX(100%)}}
     .timeline-dock .timeline-progress,.timeline-overall .timeline-progress {height:8px;min-width:24px}
@@ -361,6 +361,159 @@ test('timeline keeps the completion marker for endpoint and single-part progress
   await expect(page.locator('.timeline-settings')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
+// Guard against moving the continuous effects back onto the main thread
+// with animated backgrounds, shadows, outlines or clips.
+async function expectCompositorProperties(page) {
+  const properties = await page.evaluate(() => {
+    const metadata = ['offset', 'computedOffset', 'easing', 'composite']
+    const keys = document.getAnimations().filter(a => a.animationName?.startsWith('prts-route-'))
+      .flatMap(a => a.effect.getKeyframes().flatMap(frame => Object.keys(frame)))
+    return [...new Set(keys.filter(key => !metadata.includes(key)))].sort()
+  })
+  expect(properties).toEqual(['opacity', 'transform'])
+}
+
+// Seek every route effect together, including the delayed diamond pulse.
+async function expectRouteRest(page) {
+  const samples = await page.evaluate(() => {
+    const effects = document.getAnimations().filter(a => a.animationName?.startsWith('prts-route-'))
+    return [3000, 3750, 4499, 5100, 6150].map(time => {
+      for (const animation of effects) animation.currentTime = time
+      return effects.map(({ effect }) => {
+        const style = getComputedStyle(effect.target, effect.pseudoElement)
+        return [style.transform, style.opacity]
+      })
+    })
+  })
+  const [start, middle, end, nextBeam, nextArrows] = samples
+  expect(middle).toEqual(start)
+  expect(end).toEqual(start)
+  expect(nextBeam).not.toEqual(start)
+  expect(nextArrows).not.toEqual(start)
+}
+
+for (const [scheme, width] of [['dark', 1440], ['light', 320]]) {
+  test(`timeline passes the light from the fixed diamond to the active segment (${scheme}, ${width})`, async ({ page }) => {
+    await mount(page, scheme, width)
+    const bars = page.locator(':is(.timeline-dock, .timeline-overall) .timeline-progress')
+    const animations = () => bars.evaluateAll(nodes => nodes.map(bar =>
+      bar.getAnimations({ subtree: true }).map(a => a.animationName).sort()))
+    const stopped = [[], []]
+    await expect(bars).toHaveCount(2)
+    expect(await animations()).toEqual(stopped)
+    await configure(page, 'motion', 'system')
+    const sequence = ['prts-route-flow', 'prts-route-forward', 'prts-route-pulse']
+    await expect.poll(animations).toEqual([sequence, sequence])
+    await expectCompositorProperties(page)
+    await expectRouteRest(page)
+    // Sample a single cycle synchronously so timing assertions don't depend on frame rate.
+    const sample = times => bars.evaluateAll((nodes, times) => nodes.map(bar => {
+      const done = bar.firstElementChild
+      const active = bar.querySelector('[data-part=active]')
+      const effects = bar.getAnimations({ subtree: true })
+      return times.map(time => {
+        for (const animation of effects) animation.currentTime = time
+        const marker = new DOMMatrix(getComputedStyle(done, '::after').transform)
+        const arrows = active && getComputedStyle(active, '::after')
+        return {
+          beam: new DOMMatrix(getComputedStyle(done, '::before').transform).a,
+          center: [marker.e, marker.f], scale: Math.hypot(marker.a, marker.b),
+          arrows: arrows?.transform, opacity: Number(arrows?.opacity),
+        }
+      })
+    }), times)
+    for (const [start, hit, launch, end] of await sample([600, 1380, 1650, 2350])) {
+      expect(start.beam).toBeLessThan(hit.beam)
+      expect(hit.scale).toBeGreaterThan(start.scale)
+      expect([hit.center, launch.center, end.center]).toEqual(Array(3).fill(start.center))
+      expect(start.opacity).toBe(0)
+      expect(launch.opacity).toBe(1)
+      expect(launch.arrows).not.toBe(end.arrows)
+    }
+    for (const active of await bars.locator('[data-part=active]').all()) {
+      await expect(active).toHaveCSS('overflow', 'hidden')
+      expect(await active.evaluate(el => getComputedStyle(el, '::after').pointerEvents)).toBe('none')
+    }
+    await bars.locator('[data-flow]').evaluateAll(nodes => nodes.forEach(node => delete node.dataset.flow))
+    expect(await animations()).toEqual(stopped)
+    await bars.evaluateAll(nodes => nodes.forEach(bar => {
+      delete bar.dataset.segmented
+      bar.innerHTML = '<span style="width:16.6667%"></span>'
+    }))
+    await expectCompositorProperties(page)
+    await expectRouteRest(page)
+    for (const [start, hit] of await sample([600, 2280])) {
+      expect(start.beam).toBeLessThan(hit.beam)
+      expect(hit.scale).toBeGreaterThan(start.scale)
+      expect(hit.center).toEqual(start.center)
+      expect(hit.arrows).toBeUndefined()
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(animations).toEqual(stopped)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect(page.locator('html')).toHaveAttribute('data-prts-motion', 'system')
+    for (const status of ['paused', 'blocked', 'pending', 'done']) {
+      await bars.evaluateAll((nodes, status) => nodes.forEach(bar => { bar.dataset.status = status }), status)
+      expect(await animations()).toEqual(stopped)
+    }
+  })
+
+  test(`timeline highlights the running task or its collapsed group (${scheme}, ${width})`, async ({ page }) => {
+    await mount(page, scheme, width)
+    const group = page.locator('.timeline-task:has(> .timeline-disclosure)')
+    const leaf = page.locator('.timeline-task:has(> .timeline-leaf[data-status=active])')
+    const disclosure = group.locator('.timeline-disclosure')
+    const bar = leaf.getByRole('progressbar')
+    const effects = rows => rows.evaluateAll(nodes => nodes.flatMap(row => row.getAnimations({ subtree: true })
+      .map(a => a.animationName).filter(name => name?.startsWith('prts-route-'))).sort())
+    const rows = page.locator('.timeline-task')
+    const running = ['prts-route-forward', 'prts-route-node']
+    expect(await effects(rows)).toEqual([])
+    const before = await bar.boundingBox()
+    await configure(page, 'motion', 'system')
+    await expect.poll(() => effects(leaf)).toEqual(running)
+    expect(await effects(rows)).toEqual(running)
+    expect(await leaf.evaluate(row => {
+      const connector = getComputedStyle(row, '::before')
+      return {
+        content: connector.content,
+        vertical: connector.borderInlineStartStyle,
+        horizontal: connector.borderBottomStyle,
+        animation: connector.animationName,
+      }
+    })).toEqual({ content: '""', vertical: 'solid', horizontal: 'solid', animation: 'none' })
+    expect(await bar.boundingBox()).toEqual(before)
+    const highlight = bar.locator('.timeline-progress-highlight')
+    await expect(highlight).toHaveCSS('overflow', 'hidden')
+    await expect(highlight).toHaveCSS('pointer-events', 'none')
+    expect((await highlight.boundingBox()).width).toBeCloseTo(before.width / 2, 1)
+    expect(await bar.evaluate(node => [...node.querySelectorAll('[data-part]')].map(part => {
+      const rect = part.getBoundingClientRect()
+      return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.dataset.part
+    }))).toEqual(['done', 'active', 'pending', 'blocked'])
+    await disclosure.click()
+    await expect(leaf).toBeHidden()
+    expect(await effects(group)).toEqual(running)
+    await disclosure.press('Enter')
+    await expect(leaf).toBeVisible()
+    expect(await effects(group)).toEqual([])
+    await bar.evaluate(node => {
+      delete node.dataset.segmented
+      node.innerHTML = '<span style="width:25%"></span>'
+    })
+    expect(await effects(leaf)).toEqual(running)
+    await leaf.evaluate(node => { node.dataset.status = 'paused' })
+    expect(await effects(rows)).toEqual([])
+    await leaf.evaluate(node => { node.dataset.status = 'active' })
+    await page.emulateMedia({ forcedColors: 'active' })
+    await expect.poll(() => effects(rows)).toEqual([])
+    await page.emulateMedia({ forcedColors: 'none' })
+    await expect.poll(() => effects(leaf)).toEqual(running)
+    await configure(page, 'enabled', false)
+    await expect.poll(() => effects(rows)).toEqual([])
+  })
+}
+
 test('timeline follows sidebar wallpaper, glass, reduced motion and forced colors', async ({ page }) => {
   await mount(page, 'dark', 1440)
   const progress = page.locator('.timeline-dock .timeline-progress')
@@ -370,7 +523,7 @@ test('timeline follows sidebar wallpaper, glass, reduced motion and forced color
   await configure(page, 'glass', 'off')
   await expect.poll(filter).toBe('none')
   await configure(page, 'motion', 'system')
-  await expect.poll(async () => (await marker(progress)).animation).toBe('prts-route-breathe')
+  await expect.poll(async () => (await marker(progress)).animation).toBe('prts-route-pulse')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   expect((await marker(progress)).animation).toBe('none')
   const panel = page.locator('.dsh-timeline')
