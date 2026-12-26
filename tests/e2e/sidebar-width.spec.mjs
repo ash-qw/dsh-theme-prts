@@ -11,9 +11,10 @@ test('sidebar contents follow the native width below 286px and keep hovered acti
     expect((await region.boundingBox()).width).toBe(width)
     expect((await root.boundingBox()).width).toBeLessThanOrEqual(width)
     expect((await root.boundingBox()).width).toBeGreaterThan(width-2)
-    for(const name of ['Workspace actions','Session actions']){
-      const button=page.getByRole('button',{name,exact:true})
-      await button.locator('xpath=ancestor::*[@role="treeitem"]').hover()
+    for(const kind of ['workspace','session']){
+      const row=region.locator(`[data-prts-${kind}-row]`)
+      await row.hover()
+      const button=row.getByRole('button',{name:kind==='workspace'?'Workspace actions':'Session actions',exact:true})
       await expect.poll(()=>button.evaluate(e=>{
         const r=e.getBoundingClientRect(),container=e.closest('[data-prts-region="sessions"]').getBoundingClientRect()
         return r.left>=container.left&&r.right<=container.right

@@ -63,3 +63,59 @@ for (const protectedRegion of [false, true]) {
     expect(result.previousWidth).toEqual(['9px', 'important'])
   })
 }
+
+test('switching sessions with different right docks keeps the sidebar wallpaper painted', async ({ page, context }) => {
+  const id = '12345678-1234-1234-1234-123456789abc'
+  await page.addInitScript(() => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ value: {
+    enabled: true, bootAnimation: false, motion: 'reduced', cursor: 'system',
+    backgroundMode: 'split', railDefaultHidden: true,
+  } })))
+  await page.route('**/prts-theme-api/backgrounds/configuration', route => route.fulfill({ json: {
+    revision: 1, sidebar: { id, width: 500, height: 1000, region: { x: .2, y: .1, width: .6, height: .8 } },
+  } }))
+  await page.route('**/prts-theme-api/backgrounds/image/*', route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="1000"><rect width="500" height="1000" fill="teal"/></svg>',
+  }))
+  const cdp = await context.newCDPSession(page)
+  let layers = []
+  cdp.on('LayerTree.layerTreeDidChange', event => { if (event.layers) layers = event.layers })
+  await cdp.send('LayerTree.enable')
+  await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
+  const sidebar = page.locator('[data-prts-region="sessions"]')
+  await expect(sidebar).toHaveCSS('background-image', new RegExp(id))
+  await sidebar.locator('[data-session-id="fixture-session"]').evaluate(row => row.insertAdjacentHTML('afterend',
+    '<div role="treeitem" class="sessionRow" aria-selected="false" data-row-key="session:other"><span class="title">Other</span></div>'))
+  await expect(sidebar.locator('[data-prts-session-row]')).toHaveCount(2)
+
+  const { root } = await cdp.send('DOM.getDocument')
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-prts-region="sessions"]' })
+  const { node } = await cdp.send('DOM.describeNode', { nodeId })
+  const wallpaperLayer = () => layers.find(item => item.backendNodeId === node.backendNodeId && item.drawsContent)
+  await expect.poll(() => wallpaperLayer()?.layerId).toBeTruthy()
+  const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await page.evaluate(() => document.fonts.ready)
+  await settle()
+  const initial = wallpaperLayer()
+  const paints = []
+  cdp.on('LayerTree.layerPainted', ({ layerId, clip }) => {
+    if (layerId === initial.layerId) paints.push(clip)
+  })
+  for (const open of [true, false, true, false]) {
+    await sidebar.evaluate((sidebar, open) => {
+      const frame = sidebar.closest('[data-prts-region="frame"]')
+      frame.style.gridTemplateColumns = `280px minmax(0px,1fr) ${open ? 540 : 0}px`
+      // Also force inherited style recalculation without changing the wallpaper geometry.
+      frame.style.setProperty('--session-dock-width', open ? '540px' : '0px')
+      sidebar.querySelectorAll('[data-prts-session-row]').forEach((row, index) => {
+        row.setAttribute('aria-selected', String(index === Number(open)))
+      })
+    }, open)
+    await settle()
+    expect(wallpaperLayer()?.layerId).toBe(initial.layerId)
+    expect(paints).toEqual([])
+  }
+  // A real change to the shade must still reach the same layer.
+  await page.evaluate(() => document.documentElement.style.setProperty('--prts-background-shade', '75%'))
+  await expect.poll(() => paints.length).toBeGreaterThan(0)
+  await cdp.detach()
+})

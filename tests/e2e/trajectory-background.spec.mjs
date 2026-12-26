@@ -149,7 +149,9 @@ test('trajectory blurs real wallpaper pixels while keeping foreground graphics a
   await mountTrajectory(page, 'dark', 1440)
   await setBackground(page, 'full')
   await page.evaluate(() => {
-    document.querySelector('[data-prts-region="frame"]').style.background = 'repeating-linear-gradient(90deg, #ff0000 0px 4px, #0000ff 4px 8px)'
+    // Measure the contrast lost to blur alone, without the default 45% tint.
+    document.documentElement.style.setProperty('--prts-background-shade', '0%')
+    document.documentElement.style.setProperty('--prts-background-full', 'repeating-linear-gradient(90deg, #ff0000 0px 4px, #0000ff 4px 8px)')
     const marker = document.createElement('div')
     marker.setAttribute('data-trajectory-foreground', '')
     marker.style.cssText = 'position:fixed;right:10px;bottom:10px;width:24px;height:10px;z-index:10;background:repeating-linear-gradient(90deg,#ff0000 0px 4px,#0000ff 4px 8px)'

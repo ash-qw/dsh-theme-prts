@@ -200,7 +200,7 @@ test('the page plate actually softens wallpaper without filtering page content',
   await mountPage(page)
   await setBackground(page, 'full')
   await page.evaluate(() => {
-    document.querySelector('[data-prts-region="frame"]').style.background = 'repeating-linear-gradient(90deg, #ff0000 0px 4px, #0000ff 4px 8px)'
+    document.documentElement.style.setProperty('--prts-background-full', 'repeating-linear-gradient(90deg, #ff0000 0px 4px, #0000ff 4px 8px)')
     document.querySelector('[data-slot="main"]').style.visibility = 'hidden'
   })
   const operation = page.locator('[data-prts-region="operation"]')

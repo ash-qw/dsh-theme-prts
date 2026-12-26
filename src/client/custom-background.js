@@ -16,9 +16,10 @@ export function createBackgroundStore({ window, document }) {
   // across edits, including changes to the crop, shade and sidebar dimensions.
   function syncWallpaper() {
     const rules = []
-    for (const [mode, slot] of [['split', 'conversation'], ['full', 'full']]) {
+    for (const [mode, slot] of [['split', 'conversation'], ['full', 'full'], ['split', 'sidebar']]) {
+      const target = slot === 'sidebar' ? '[data-prts-region="sessions"]' : '[data-prts-region="frame"]::after'
       const url = backgroundImageUrl(state[slot])
-      if (url) rules.push(`html:root[data-dsh-prts][data-prts-background-mode="${mode}"][data-prts-background-${slot}] [data-prts-region="frame"] { background-image: url("${url}"); }`)
+      if (url) rules.push(`html:root[data-dsh-prts][data-prts-background-mode="${mode}"][data-prts-background-${slot}] ${target} { background-image: url("${url}"); }`)
     }
     if (!rules.length) {
       wallpaper?.remove()

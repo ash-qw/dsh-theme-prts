@@ -26,9 +26,9 @@ for (const host of ['macOS 0.2.1', 'macOS 0.2.2', 'web']) {
         const rail = page.locator('[data-prts-nav-rail]')
         const frame = page.locator('[data-prts-region="frame"]')
         const operation = page.locator('[data-prts-region="operation"]')
-        const backgroundImage = locator => locator.evaluate(node => getComputedStyle(node).backgroundImage)
+        const backgroundImage = (locator, pseudo = null) => locator.evaluate((node, pseudo) => getComputedStyle(node, pseudo).backgroundImage, pseudo)
         const assertWallpaper = async () => {
-          expect(await backgroundImage(frame)).toContain(frameImage)
+          expect(await backgroundImage(frame, '::after')).toContain(frameImage)
           await expect(sidebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
           await expect(operation).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
           if (mode === 'split') {
@@ -54,7 +54,7 @@ for (const host of ['macOS 0.2.1', 'macOS 0.2.2', 'web']) {
           await page.evaluate(() => document.documentElement.removeAttribute('data-prts-background-sidebar'))
           await expect(sidebar).toHaveCSS('background-image', 'none')
           await expect(sidebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-          expect(await backgroundImage(frame)).toContain(frameImage)
+          expect(await backgroundImage(frame, '::after')).toContain(frameImage)
         }
         await page.evaluate(() => document.documentElement.dataset.prtsBackgroundMode = 'none')
         await expect(sidebar).toHaveCSS('background-color', host === 'web' ? 'rgb(30, 31, 32)' : scheme === 'dark' ? 'rgb(20, 21, 22)' : 'rgb(50, 51, 52)')

@@ -17,7 +17,7 @@ for (const protectedRegion of [false, true]) {
       </body></html>` }))
     await page.goto('/conversation-resize-fixture')
     const frame = page.locator('[data-prts-region="frame"]')
-    expect(await frame.evaluate(node => getComputedStyle(node).backgroundImage)).toContain('data:image/png')
+    expect(await frame.evaluate(node => getComputedStyle(node, '::after').backgroundImage)).toContain('data:image/png')
     const sidebar = page.locator('[data-prts-region="sessions"]')
     await expect(sidebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     expect(await sidebar.evaluate(node => getComputedStyle(node, '::before').backdropFilter)).toContain('blur(')
@@ -67,7 +67,7 @@ for (const mode of ['split', 'full']) {
       </body></html>` }))
     await page.goto('/right-dock-background-fixture')
     const frame = page.locator('[data-prts-region="frame"]')
-    expect(await frame.evaluate(node => getComputedStyle(node).backgroundImage)).toContain('data:image/png')
+    expect(await frame.evaluate(node => getComputedStyle(node, '::after').backgroundImage)).toContain('data:image/png')
     const dock = page.locator('.native-tab-host')
     await expect(page.locator('[data-prts-region="auxiliary"]')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(dock).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -83,24 +83,71 @@ for (const mode of ['split', 'full']) {
   })
 }
 
+async function mountWallpaper(page, mode) {
+  const width = 1440, height = 970
+  await page.setViewportSize({ width, height })
+  await page.addInitScript(backgroundMode => {
+    localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ value: {
+      enabled: true, bootAnimation: false, motion: 'reduced', cursor: 'system',
+      railDefaultHidden: true, cardHeightMode: 'custom', backgroundMode,
+    } }))
+  }, mode)
+  const slot = mode === 'full' ? 'full' : 'conversation'
+  const id = '12345678-1234-1234-1234-123456789abc'
+  const image = await sharp({ create: { width: 80, height: 48, channels: 3, background: '#99cc33' } }).png().toBuffer()
+  await page.route('**/prts-theme-api/backgrounds/configuration', route => route.fulfill({ json: { revision: 1, [slot]: { id } } }))
+  await page.route('**/prts-theme-api/backgrounds/image/*', route => route.fulfill({ contentType: 'image/png', body: image }))
+  await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
+  const frame = page.locator('[data-prts-region="frame"]')
+  await expect.poll(() => frame.evaluate(node => getComputedStyle(node, '::after').backgroundImage)).toContain(id)
+  await page.evaluate(() => document.fonts.ready)
+  return { frame, width, height }
+}
+
 for (const mode of ['split', 'full']) {
+  test(`opening and closing the right dock reuses the ${mode} wallpaper layer`, async ({ page, context }) => {
+    const cdp = await context.newCDPSession(page)
+    let layers = []
+    cdp.on('LayerTree.layerTreeDidChange', event => { if (event.layers) layers = event.layers })
+    await cdp.send('LayerTree.enable')
+    const { frame } = await mountWallpaper(page, mode)
+    const { root } = await cdp.send('DOM.getDocument')
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-prts-region="frame"]' })
+    const { node } = await cdp.send('DOM.describeNode', { nodeId, depth: 1 })
+    const wallpaper = node.pseudoElements.find(element => element.pseudoType === 'after')
+    const layer = () => layers.find(item => item.backendNodeId === wallpaper.backendNodeId && item.drawsContent)
+    await expect.poll(() => layer()?.layerId).toBeTruthy()
+    await frame.evaluate(node => {
+      node.style.transition = 'grid-template-columns 180ms linear'
+      const dock = node.querySelector('[data-prts-region="auxiliary"]')
+      dock.style.width = 'auto'
+      dock.innerHTML = '<div data-dockkit-empty style="height:100%"></div>'
+    })
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await settle()
+    const initial = layer()
+    const paints = []
+    cdp.on('LayerTree.layerPainted', ({ layerId, clip }) => {
+      if (layerId === initial.layerId) paints.push(clip)
+    })
+    for (const width of [540, 0]) {
+      await frame.evaluate(async (node, width) => {
+        node.style.gridTemplateColumns = `280px minmax(0px,1fr) ${width}px`
+        const transition = node.getAnimations().find(animation => animation.transitionProperty === 'grid-template-columns')
+        await transition.finished
+      }, width)
+      await settle()
+      expect(layer()?.layerId).toBe(initial.layerId)
+      expect(paints).toEqual([])
+    }
+    // Verify the measured layer responds to an actual wallpaper edit.
+    await page.evaluate(() => document.documentElement.style.setProperty('--prts-background-shade', '75%'))
+    await expect.poll(() => paints.length).toBeGreaterThan(0)
+    await cdp.detach()
+  })
+
   test(`local edits and preview popovers do not repaint the viewport with ${mode} wallpaper`, async ({ page, context }) => {
-    const width = 1440, height = 970
-    await page.setViewportSize({ width, height })
-    await page.addInitScript(backgroundMode => {
-      localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ value: {
-        enabled: true, bootAnimation: false, motion: 'reduced', cursor: 'system',
-        railDefaultHidden: true, cardHeightMode: 'custom', backgroundMode,
-      } }))
-    }, mode)
-    const slot = mode === 'full' ? 'full' : 'conversation'
-    const id = '12345678-1234-1234-1234-123456789abc'
-    const image = await sharp({ create: { width: 80, height: 48, channels: 3, background: '#99cc33' } }).png().toBuffer()
-    await page.route('**/prts-theme-api/backgrounds/configuration', route => route.fulfill({ json: { revision: 1, [slot]: { id } } }))
-    await page.route('**/prts-theme-api/backgrounds/image/*', route => route.fulfill({ contentType: 'image/png', body: image }))
-    await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
-    const frame = page.locator('[data-prts-region="frame"]')
-    await expect(frame).toHaveCSS('background-image', new RegExp(id))
+    const { width, height } = await mountWallpaper(page, mode)
     const cdp = await context.newCDPSession(page)
     const fullPaints = []
     cdp.on('LayerTree.layerPainted', ({ layerId, clip }) => {
@@ -108,7 +155,6 @@ for (const mode of ['split', 'full']) {
     })
     await cdp.send('LayerTree.enable')
     const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    await page.evaluate(() => document.fonts.ready)
     await settle()
     fullPaints.length = 0
     await page.locator('[data-prts-session-summary-trigger="ongoing"]').hover()

@@ -72,7 +72,10 @@ test('background store only exposes safe image URLs and removes styles on dispos
   await store.refresh()
   const root=dom.window.document.documentElement
   assert.equal(root.hasAttribute('data-prts-background-full'),false)
-  assert.equal(dom.window.document.querySelector('[data-prts-wallpaper]'), null)
+  const rules = dom.window.document.querySelector('[data-prts-wallpaper]').sheet.cssRules
+  assert.equal(rules.length, 1)
+  assert.match(rules[0].selectorText, /\[data-prts-region="sessions"\]/)
+  assert.equal(rules[0].style.getPropertyValue('background-image'), 'url("/prts-theme-api/backgrounds/image/12345678-1234-1234-1234-123456789abc")')
   assert.equal(root.hasAttribute('data-prts-background-sidebar'),true)
   store.dispose();assert.equal(root.hasAttribute('data-prts-background-sidebar'),false);dom.window.close()
 })
