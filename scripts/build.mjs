@@ -127,6 +127,7 @@ const refinementCss = rawRefinementCss
   .replace('/* __PRTS_CONTACT_LIGHT__ */', await pinShadows('#020409'))
 
 const menuCardCss = applyMenuLettering(rawMenuCardCss)
+const accessConfirmationCss = await readFile(resolve(root, 'src/styles/access-confirmation.css'), 'utf8')
 const missionDispatchCss = await readFile(resolve(root, 'src/styles/mission-dispatch.css'), 'utf8')
 const engineeringRecordCss = await readFile(resolve(root, 'src/styles/engineering-record.css'), 'utf8')
 const taskRegisterCss = (await readFile(resolve(root, 'src/styles/task-register.css'), 'utf8'))
@@ -187,7 +188,7 @@ const [sandSheet, runningOrbit] = await Promise.all([buildSandSheet(), buildRunn
 const facilityCss = facilityVectorCss
   .replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))
   .replace('__PRTS_RUNNING_ORBIT__', `data:image/webp;base64,${runningOrbit.toString('base64')}`)
-const cssAfterWorkbench = await compileThemeCss(`${facilityCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const cssAfterWorkbench = await compileThemeCss(`${facilityCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${accessConfirmationCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
 const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
 const workbenchCssStart = cssBeforeWorkbench.length + 1
 const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]

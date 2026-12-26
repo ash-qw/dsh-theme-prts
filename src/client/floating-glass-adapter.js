@@ -8,6 +8,7 @@ const FLOATING_GLASS_OWNED_ATTRIBUTES = [
   'data-prts-floating-scrim',
   'data-prts-floating-nested',
   'data-prts-floating-preserved',
+  'data-prts-access-confirmation',
 ]
 const NATIVE_SETTINGS_DECORATION_SELECTOR = '[data-prts-settings-page], [data-prts-settings-jacket]'
 const FLOATING_GLASS_OWNED_SELECTOR = FLOATING_GLASS_OWNED_ATTRIBUTES.map(attribute => `[${attribute}]`).join(', ')
@@ -73,6 +74,20 @@ function floatingHasCompleteCustomMaterial(window, node) {
   return radius >= 10 && hasDepth
 }
 
+// The session picker and the default-permission setting share this title and
+// risk list. Auto review uses the same native controls with different copy.
+const ACCESS_RISKS = new Map([
+  ['确认启用完全权限？', '敏感操作、文件修改或外部命令'],
+  ['Enable Full access?', 'sensitive operations, file changes, or external commands'],
+  ['フルアクセスを有効にしますか？', '機密操作・ファイル変更・外部コマンド'],
+  ['¿Habilitar acceso completo?', 'operaciones confidenciales, cambios de archivos o comandos externos'],
+  ["Activer l'accès complet ?", 'opérations sensibles, des modifications de fichiers ou des commandes externes'],
+  ['Vollzugriff aktivieren?', 'vertraulicher Vorgänge, Dateiänderungen oder externer Befehle'],
+  ['Включить полный доступ?', 'конфиденциальные операции, изменение файлов или внешние команды'],
+  ['Ativar acesso total?', 'operações confidenciais, alterações de arquivos ou comandos externos'],
+])
+const ACCESS_HIGHLIGHT = 'prts-access-risk'
+
 const FLOATING_GLASS_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]'
 const FLOATING_GLASS_DANGER_SELECTOR = '[class*="_danger_"], [class*="_deleteAction"], [data-variant="danger"], [data-danger="true"]'
 const FLOATING_GLASS_CONTENT_SELECTOR = [FLOATING_GLASS_ITEM_SELECTOR, FLOATING_GLASS_DANGER_SELECTOR].join(', ')
@@ -84,6 +99,7 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
   let active = false
   const owned = new Set()
   const contentObservers = new Map()
+  const accessRanges = new Map()
   let classified = new WeakSet()
 
   function own(node, attribute, value = '') {
@@ -97,6 +113,34 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
       node.removeAttribute(attribute)
       if (!node.matches(FLOATING_GLASS_OWNED_SELECTOR)) owned.delete(node)
     }
+  }
+
+  function releaseAccessRisk(dialog) {
+    const range = accessRanges.get(dialog)
+    if (!range) return
+    accessRanges.delete(dialog)
+    const highlights = window.CSS.highlights
+    const risk = highlights.get(ACCESS_HIGHLIGHT)
+    if (risk?.delete(range) && !risk.size) highlights.delete(ACCESS_HIGHLIGHT)
+  }
+
+  function updateAccessDialog(dialog) {
+    releaseAccessRisk(dialog)
+    const phrase = ACCESS_RISKS.get(dialog.getAttribute('aria-label')?.replaceAll('\u00a0', ' '))
+    const input = phrase && dialog.querySelector(':scope > div:first-child > div > p + label input[type="checkbox"]')
+    update(dialog, 'data-prts-access-confirmation', !!input)
+    // Keep the host's text node intact, including on browsers without Highlights.
+    const text = input?.closest('label').previousElementSibling.firstChild
+    if (!window.CSS?.highlights || !window.Highlight || text?.nodeType !== 3) return
+    const start = text.data.indexOf(phrase)
+    if (start < 0) return
+    const range = document.createRange()
+    range.setStart(text, start)
+    range.setEnd(text, start + phrase.length)
+    const highlights = window.CSS.highlights
+    if (!highlights.has(ACCESS_HIGHLIGHT)) highlights.set(ACCESS_HIGHLIGHT, new window.Highlight())
+    highlights.get(ACCESS_HIGHLIGHT).add(range)
+    accessRanges.set(dialog, range)
   }
 
   function preserveThirdParty(node) {
@@ -123,6 +167,7 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
     own(node, 'data-prts-floating-kind', kind)
     if (parentPopup) own(node, 'data-prts-floating-nested')
     if (kind === 'dialog') {
+      updateAccessDialog(node)
       settingsShell.update(node)
       const scrim = node.parentElement?.matches?.('[role="presentation"]') ? node.parentElement : null
       if (scrim) own(scrim, 'data-prts-floating-scrim')
@@ -156,6 +201,7 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
     const candidates = [node, ...node.querySelectorAll(`${FLOATING_GLASS_OWNED_SELECTOR}, ${FLOATING_GLASS_POPUP_SELECTOR}`)]
     for (const candidate of candidates) {
       classified.delete(candidate)
+      releaseAccessRisk(candidate)
       if (!owned.has(candidate)) continue
       for (const attribute of FLOATING_GLASS_OWNED_ATTRIBUTES) candidate.removeAttribute(attribute)
       owned.delete(candidate)
@@ -188,7 +234,9 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
         }
         if (record.type === 'attributes') {
           const target = record.target
-          if (record.attributeName === 'style') {
+          if (record.attributeName === 'aria-label') {
+            if (target.dataset.prtsFloatingGlass === 'dialog') updateAccessDialog(target)
+          } else if (record.attributeName === 'style') {
             if (!classified.has(target) && target.matches(FLOATING_GLASS_POPUP_SELECTOR) && floatingVisible(target)) classifyTree(target)
           } else if ((target.matches(FLOATING_GLASS_POPUP_SELECTOR) && !classified.has(target))
             || record.attributeName === 'hidden' || record.attributeName === 'aria-hidden') {
@@ -207,13 +255,14 @@ export function createFloatingGlassAdapter({ document, window, emblemImage }) {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['role', 'aria-modal', 'hidden', 'aria-hidden', 'class', 'data-variant', 'data-danger', 'style', 'aria-current', 'data-shortcut-modal'],
+      attributeFilter: ['role', 'aria-modal', 'aria-label', 'hidden', 'aria-hidden', 'class', 'data-variant', 'data-danger', 'style', 'aria-current', 'data-shortcut-modal'],
     })
     contentObservers.set(node, contentObserver)
   }
 
   function clear() {
     settingsShell.dispose()
+    for (const dialog of accessRanges.keys()) releaseAccessRisk(dialog)
     for (const node of owned) {
       for (const attribute of FLOATING_GLASS_OWNED_ATTRIBUTES) node.removeAttribute(attribute)
     }

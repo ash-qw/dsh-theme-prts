@@ -433,3 +433,61 @@ test('does not observe decorative signal, corner or click ripple popovers', asyn
   adapter.dispose()
   dom.window.close()
 })
+
+test('only full access highlights native risk text and releases it on reuse, removal and disposal', async () => {
+  const dom = new JSDOM(`
+    <div role="presentation"><div role="dialog" aria-modal="true" aria-label="确认启用完全权限？">
+      <div>
+        <div><h2>确认启用完全权限？</h2></div>
+        <div>
+          <p>包括敏感操作、文件修改或外部命令。</p>
+          <label><span><input type="checkbox"></span><span>我已了解风险</span></label>
+        </div>
+      </div>
+      <div><button>取消</button><button disabled>启用完全权限</button></div>
+    </div></div>
+  `)
+  const { window } = dom
+  const { document } = window
+  const dialog = document.querySelector('[role="dialog"]')
+  const original = dialog.innerHTML
+  const adapter = createFloatingGlassAdapter({ document, window })
+  const marker = 'data-prts-access-confirmation'
+  try {
+    adapter.start()
+    assert.ok(dialog.hasAttribute(marker)) // CSS Highlights are optional
+    assert.equal(dialog.innerHTML, original)
+    adapter.dispose()
+    assert.ok(!dialog.hasAttribute(marker))
+
+    window.CSS = { highlights: new Map() }
+    window.Highlight = Set
+    const highlights = window.CSS.highlights
+    const phrases = () => [...highlights.get('prts-access-risk')].map(String)
+    adapter.start()
+    assert.deepEqual(phrases(), ['敏感操作、文件修改或外部命令'])
+    assert.equal(dialog.innerHTML, original)
+    dialog.setAttribute('aria-label', '确认启用自动审查（实验）？')
+    await flush(window)
+    assert.ok(!dialog.hasAttribute(marker))
+    assert.equal(highlights.size, 0)
+
+    dialog.setAttribute('aria-label', 'Enable Full access?')
+    dialog.querySelector('p').textContent = 'Including sensitive operations, file changes, or external commands.'
+    await flush(window)
+    assert.deepEqual(phrases(), ['sensitive operations, file changes, or external commands'])
+    const portal = dialog.parentElement
+    portal.remove()
+    await flush(window)
+    assert.equal(highlights.size, 0)
+    assert.ok(!dialog.hasAttribute(marker))
+    document.body.append(portal)
+    await flush(window)
+    assert.ok(dialog.hasAttribute(marker))
+    adapter.dispose()
+    assert.equal(highlights.size, 0)
+  } finally {
+    adapter.dispose()
+    window.close()
+  }
+})

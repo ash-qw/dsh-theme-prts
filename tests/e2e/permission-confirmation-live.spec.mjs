@@ -36,14 +36,17 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 390]) {
     const dialog = page.getByRole('dialog', { name: '确认启用完全权限？', exact: true })
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveAttribute('data-prts-floating-glass', 'dialog')
+    await expect(dialog).toHaveAttribute('data-prts-access-confirmation', '')
+    expect(await dialog.evaluate(node => getComputedStyle(node, '::after').maskPosition)).toContain('-72px')
+    expect(await page.evaluate(() => [...CSS.highlights.get('prts-access-risk')][0].toString())).toBe('敏感操作、文件修改或外部命令')
     const checkbox = dialog.getByRole('checkbox')
     await expect(checkbox).not.toHaveAttribute('data-prts-floating-input')
     await expect(checkbox).toHaveCSS('height', '14px')
     await expect(checkbox).toHaveCSS('width', '14px')
     const geometry = await checkbox.evaluate(node => {
       const input = node.getBoundingClientRect()
-      const label = node.nextElementSibling.getBoundingClientRect()
-      return { horizontal: label.left - input.right, vertical: input.top - label.top }
+      const label = node.closest('label').lastElementChild.getBoundingClientRect()
+      return { horizontal: label.left - input.right, vertical: input.top + input.height / 2 - label.top - label.height / 2 }
     })
     expect(geometry.horizontal).toBeGreaterThanOrEqual(4)
     expect(Math.abs(geometry.vertical)).toBeLessThanOrEqual(4)
@@ -51,6 +54,7 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 390]) {
     await expect(confirm).toBeDisabled()
     await checkbox.check()
     await expect(confirm).toBeEnabled()
+    await expect(confirm).toHaveCSS('background-color', 'rgb(240, 200, 0)')
     await checkbox.uncheck()
     await expect(confirm).toBeDisabled()
     const bounds = await dialog.boundingBox()
@@ -59,6 +63,7 @@ for (const scheme of ['dark', 'light']) for (const width of [1440, 390]) {
     await dialog.screenshot({ path: testInfo.outputPath('permission-confirmation.png') })
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
     await expect(dialog).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => CSS.highlights.has('prts-access-risk'))).toBe(false)
     if (width === 390) {
       const openSidebar = page.getByRole('button', { name: '打开侧边栏', exact: true })
       if (await openSidebar.isVisible()) await openSidebar.click()

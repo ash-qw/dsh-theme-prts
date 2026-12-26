@@ -1,0 +1,138 @@
+/* Reuse the permission menu's lettering on the native risk confirmation. */
+html[data-dsh-prts] [data-prts-access-confirmation] {
+  --access-text: #bec8cd;
+  --access-dim: #9ba7ad;
+  --access-line: #323e44;
+  --access-edge: #46535a;
+  --access-inset: #1a2126;
+  --access-disabled: #30393e;
+  --access-mark: var(--prts-yellow);
+  --access-padding: clamp(12px, 6vw, 22px);
+  padding: 25px 0 18px;
+  gap: 18px;
+  border-color: var(--access-edge) !important;
+  border-radius: var(--prts-radius-card) !important;
+  background:
+    linear-gradient(106deg, transparent 6.3px, var(--prts-yellow) 7px) right top / 65px 24px no-repeat,
+    repeating-linear-gradient(-60deg, #85909899 0 2px, transparent 2px 5px) right 75px top 8px / 36px 8px no-repeat,
+    linear-gradient(var(--access-inset) 24px, var(--access-line) 24px 25px, var(--prts-panel) 25px) !important;
+  box-shadow: 0 14px 22px #0003 !important;
+
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    height: 24px;
+    pointer-events: none;
+  }
+
+  &::before {
+    left: 12px;
+    width: 90px;
+    background: var(--access-text);
+    mask: var(--prts-menu-card-header-mask) no-repeat;
+  }
+
+  &::after {
+    right: 0;
+    width: 65px;
+    background: var(--prts-yellow-ink);
+    mask: var(--prts-menu-card-caption-mask) 0 -72px / 65px 192px no-repeat;
+  }
+
+  & > div:first-child > div { padding: 0 var(--access-padding); }
+  & > div:first-child > div:first-child { padding-block: 17px 12px; }
+  & h2 {
+    align-items: center;
+    gap: 10px;
+    color: inherit;
+    font: 700 17px/26px var(--prts-body);
+  }
+  & h2 > svg { margin: 0; color: var(--access-mark); }
+  & h2 + button {
+    height: 26px;
+    margin-right: -7px;
+    color: var(--access-dim);
+  }
+
+  & p {
+    color: var(--access-text);
+    font: 400 14px/23px var(--prts-body);
+    text-wrap: pretty;
+  }
+
+  & p::highlight(prts-access-risk) { color: var(--access-mark); }
+
+  & label {
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border: 1px solid var(--access-line);
+    background: var(--access-inset);
+    color: var(--access-text);
+    font: 400 13px/21px var(--prts-body);
+    overflow-wrap: anywhere;
+  }
+
+  & label > :first-child { margin-top: 0; }
+  & input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #89979d;
+    border-radius: 1px;
+    background: transparent;
+  }
+  & input:checked { background: var(--prts-yellow); border-color: var(--prts-yellow); }
+  & input:checked + [aria-hidden="true"] { color: var(--prts-yellow-ink); }
+  & label:has(:checked) {
+    border-color: color-mix(in srgb, var(--access-mark) 45%, var(--access-line));
+    background: color-mix(in srgb, var(--prts-yellow) 6%, var(--prts-panel));
+    color: inherit;
+  }
+
+  & > div:last-child {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 0 var(--access-padding);
+  }
+
+  & > div:last-child > button {
+    min-width: min(78px, 100%);
+    max-width: 100%;
+    height: auto;
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 1px solid #526168;
+    box-shadow: none;
+    border-radius: 2px;
+    background: transparent;
+    color: inherit;
+    font: 600 14px/22px var(--prts-body);
+    white-space: normal;
+    overflow-wrap: anywhere;
+
+    &:hover:enabled { background: var(--access-inset); }
+    &:last-child {
+      min-width: min(136px, 100%);
+      border-color: transparent;
+      background: var(--prts-yellow);
+      color: var(--prts-yellow-ink);
+      &:hover:enabled { background: color-mix(in srgb, var(--prts-yellow) 82%, white); }
+    }
+    &:disabled {
+      background: var(--access-disabled);
+      color: var(--access-dim);
+      opacity: 1;
+    }
+  }
+}
+
+html[data-dsh-prts][data-prts-scheme="light"] [data-prts-access-confirmation] {
+  --access-text: #43525a;
+  --access-dim: #58676f;
+  --access-line: #cad2d5;
+  --access-edge: #95a3aa;
+  --access-inset: #e9eef0;
+  --access-disabled: #d9e0e3;
+  --access-mark: #805800;
+}
