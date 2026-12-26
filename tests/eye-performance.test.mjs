@@ -48,6 +48,29 @@ test('a browser rejecting a keyframe leaves the original scene intact', () => {
   assert.equal(current, frames)
 })
 
+test('a damaged edge limits RGB sampling to its rows and keeps the final composite full size', () => {
+  for (const seed of [4, 105, 1012, 65737]) {
+    const { defs, frames } = driftPlan(9000, 9000, false, seed)
+    const filters = [...defs.matchAll(/<filter id="prts-(chroma|drift)-[^"]+"[^>]*>(.*?)<\/filter>/gs)]
+    assert.equal(filters.length, 2 * frames.filter(f => f.filter !== 'none').length)
+    for (const [, kind, body] of filters) {
+      const offsets = [...body.matchAll(/<feOffset x="(-?\d+)" y="(-?\d+)" width="(\d+)" height="(\d+)"/g)]
+      assert.equal(offsets.length, kind === 'chroma' ? 2 : 3)
+      const [, region, encoded] = body.match(/<feImage (.*?) href="data:image\/svg\+xml,([^"]+)"/)
+      const [, left, top, width, height] = offsets[0]
+      assert.equal(region, offsets[0][0].slice('<feOffset '.length))
+      assert.ok(decodeURIComponent(encoded).includes(
+        `width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}"`))
+      for (const [, x, y, w, h] of offsets) {
+        assert.ok(w * h > 0 && w * h < 640 * 300 / 2)
+        assert.ok(+x <= 0 || +x + +w >= 640)
+        assert.ok(+y < 300 && +y + +h > 0)
+      }
+      assert.match(body, kind === 'chroma' ? /<feComposite in="SourceGraphic" in2="fringe" operator="over"/ : /<feMerge>/)
+    }
+  }
+})
+
 test('a blink interrupts both the missing rows and their colour traces without rerolling later damage', () => {
   for (const kind of ['single', 'slow', 'half', 'double']) {
     for (let seed = 0; seed < 32; seed++) {
@@ -124,6 +147,33 @@ test('specific lines change focus, blink, pupil response and the final close', (
 })
 
 import { eyePose } from '../scripts/signal-eye.mjs'
+
+test('intermediate lid poses blend their fill or stroke alpha with the contour', () => {
+  const plan = planEyeMotion({ kind: 'still', random: () => .5 })
+  const times = [0, 1380, 2850, 3470, 4500, 4750, 6030, 6480, 7560, 9000]
+  for (const [part, alpha] of [['crease', 'fillOpacity'], ['fold', 'strokeOpacity']]) {
+    const original = times.map(ms => ({
+      offset: ms / 9000, d: 'path("M0 0L1 1")', [alpha]: String(ms / 9000),
+    }))
+    let result
+    const effect = {
+      getTiming: () => ({ duration: 9000 }),
+      getKeyframes: () => original,
+      setKeyframes: frames => { result = frames },
+    }
+    applyEyeMotion({ getAnimations: () => [{ animationName: 'prts-eye-' + part, effect }] }, plan)
+    const [time, to, fraction, from] = plan.lids.find(([, , amount]) => amount > 0 && amount < 1)
+    const frame = result.find(f => f.offset === time / 9000)
+    assert.ok(Math.abs(frame[alpha] - (from + (to - from) * fraction) / 9000) < 1e-6)
+    assert.equal(frame.opacity, undefined)
+    // The first two poses share a path but fade the paint. The smile holds
+    // the same path and paint from 6480 to 6520 before the cheek relaxes.
+    assert.notEqual(result[0].easing, 'step-end')
+    assert.equal(result.find(f => f.offset === 6480 / 9000).easing, 'step-end')
+    assert.equal(result.find(f => f.offset === 6520 / 9000).easing, 'ease-in-out')
+    assert.equal(original.find(f => f.offset === 6480 / 9000).easing, undefined)
+  }
+})
 
 test('fan roots stay on the authored lid and only the tips settle after contact', () => {
   const open = eyePose(), closed = eyePose({open:0}), raised = eyePose({lift:7})

@@ -1,19 +1,29 @@
 import { separate } from './signal-glitch.js'
 
-function stencil(cuts, opacity = 1, rule = 'nonzero') {
-  const image = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" shape-rendering="crispEdges"><path fill-rule="${rule}" fill-opacity="${opacity}" d="${cuts}"/></svg>`)
-  return `<feImage x="0" y="0" width="640" height="300" href="data:image/svg+xml,${image}" result="cuts"/>`
+// Rasterize only the damaged rows. The viewBox keeps the original drawing
+// coordinates, and feImage places the small stencil back over those rows.
+function stencilArea(x, y, width, height) {
+  return {
+    region: `x="${x}" y="${y}" width="${width}" height="${height}"`,
+    viewport: `width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}"`,
+  }
+}
+
+function stencil(cuts, opacity, rule, area = stencilArea(0, 0, 640, 300)) {
+  const image = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${area.viewport} shape-rendering="crispEdges"><path fill-rule="${rule}" fill-opacity="${opacity}" d="${cuts}"/></svg>`)
+  return `<feImage ${area.region} href="data:image/svg+xml,${image}" result="cuts"/>`
 }
 
 // Work in the eye's 640 × 300 drawing space. Only lift ink that exists in
 // the current pose, so the same stencil follows a blink or a moving lash.
-function edgeFilter(id, cuts, dx, dy, opacity, split = 0) {
-  const channels = split ? separate(i => `<feOffset in="SourceGraphic" dx="${(i - 1) * split}"/>`) : ''
+function edgeFilter(id, cuts, dx, dy, opacity, split = 0, area) {
+  const region = area?.region ?? ''
+  const channels = split ? separate(i => `<feOffset ${region} in="SourceGraphic" dx="${(i - 1) * split}"/>`) : ''
   return `<filter id="prts-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="640" height="300" color-interpolation-filters="sRGB">
-    ${stencil(cuts, opacity)}
+    ${stencil(cuts, opacity, 'nonzero', area)}
     <feComposite in="SourceGraphic" in2="cuts" operator="out" result="intact"/>
     ${channels}
-    <feComposite ${split ? '' : 'in="SourceGraphic"'} in2="cuts" operator="in"/>
+    <feComposite ${region} ${split ? '' : 'in="SourceGraphic"'} in2="cuts" operator="in"/>
     <feComponentTransfer result="chips"><feFuncA type="linear" slope="${split ? .87 : .68}"/></feComponentTransfer>
     <feOffset in="chips" dx="${dx}" dy="${dy}" result="drift"/>
     <feMerge><feMergeNode in="intact"/><feMergeNode in="drift"/></feMerge>
@@ -22,18 +32,19 @@ function edgeFilter(id, cuts, dx, dy, opacity, split = 0) {
 
 // Sample the already torn picture. Let the two colour traces reach only
 // into missing rows, so the background stays visible through deeper cuts.
-function chromaFilter(id, gap, side, power) {
+function chromaFilter(id, gap, side, power, area) {
+  const { region } = area
   // Vary which channel leads without taking another random draw.
   const dx = side * (power % 2 ? 1 : -1) * (4 + Math.round(power / 20))
   const dy = power % 4 < 2 ? -1 : 1
   return `<filter id="prts-chroma-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="640" height="300" color-interpolation-filters="sRGB">
-    ${stencil(gap, 1, 'evenodd')}
-    <feOffset in="SourceGraphic" dx="${dx}" dy="${dy}"/>
+    ${stencil(gap, 1, 'evenodd', area)}
+    <feOffset ${region} in="SourceGraphic" dx="${dx}" dy="${dy}"/>
     <feColorMatrix values=".16 0 0 0 0  0 1.2 0 0 .13  0 0 1.3 0 .18  0 0 0 .83 0" result="cyan"/>
-    <feOffset in="SourceGraphic" dx="${-dx}" dy="${-dy}"/>
+    <feOffset ${region} in="SourceGraphic" dx="${-dx}" dy="${-dy}"/>
     <feColorMatrix values="1.3 0 0 0 .21  0 .2 0 0 0  0 0 1.1 0 .14  0 0 0 .77 0"/>
     <feBlend in2="cyan" mode="screen"/>
-    <feComposite in2="cuts" operator="in" result="fringe"/>
+    <feComposite ${region} in2="cuts" operator="in" result="fringe"/>
     <feComposite in="SourceGraphic" in2="fringe" operator="over"/>
   </filter>`
 }
@@ -132,14 +143,15 @@ export function driftPlan(duration, lossAt, relay, seed, beats = [], lossDuratio
   colour(0)
   schedule(2200, 4310, true)
   // Leave the diamond pulse and the entire crossover to their own cues.
-  schedule(4800, relay ? 5360 : 7750, false)
+  const fadeOut = duration - 1250
+  schedule(4800, relay ? 5360 : fadeOut, false)
   if (relay) {
     // Follow the alternating outer/inner cuts at the two ends of the relay.
     for (const [start, end, side] of [[5360,5420,1], [5420,5500,-1], [5500,5580,1],
       [6100,6170,-1], [6170,6260,1], [6260,6330,-1]]) {
       bursts.push({ start, peakEnd: end - 18, end, side, power: 85, rows: side > 0 ? outerCut.rows : innerCut.rows })
     }
-    schedule(6360, 7750, false)
+    schedule(6360, fadeOut, false)
   } else if (lossAt < duration) {
     // The brief clean read and the final iris fragment stay undisturbed.
     const at = fraction => lossAt + fraction * lossDuration
@@ -155,7 +167,7 @@ export function driftPlan(duration, lossAt, relay, seed, beats = [], lossDuratio
 
 // A break may travel inward, then lose individual rows at different
 // depths. Hold it in picture coordinates as the gaze passes through it.
-function carryBreak(side, centre, rows, pick) {
+function carryBreak(side, centre, rows, pick, include) {
   let gap = '', chips = ''
   let crossing
   let y = Math.round(centre * .22 + pick(108, 160) * .78)
@@ -184,6 +196,7 @@ function carryBreak(side, centre, rows, pick) {
     // the missing rows even when most of the iris is still in sync.
     const inner = tip - side * pick(4, 29)
     chips += `M${inner} ${y - 1}H${x}v${h + 3}H${inner}Z`
+    include(inner, y - 1, h + 3)
     y += h + pick(0, 4)
   }
   return { gap, chips, crossing }
@@ -199,6 +212,14 @@ function damagedEdge({ id, side, centre, power, searching, relapse }, pick, pick
   const reach = 32 + power
   let gap = '', mend = '', residual = '', chips = ''
   const rows = []
+  // Only the damaged rows feed the colour and displacement passes. Keep
+  // the final composite full size so everything outside the cut passes through.
+  let top = 300, bottom = 0, reachX = outside
+  function include(x, y, height) {
+    top = Math.min(top, y)
+    bottom = Math.max(bottom, y + height)
+    reachX = left ? Math.max(reachX, x) : Math.min(reachX, x)
+  }
   const strip = (x, y, height) => `M${outside} ${y}H${x}v${height}H${outside}Z`
   const radius = pick(16, 29) + Math.round(power * .21)
   let y = centre - radius
@@ -226,20 +247,22 @@ function damagedEdge({ id, side, centre, power, searching, relapse }, pick, pick
     const width = Math.min(pick(18, 55), Math.abs(limit - x) + 12)
     const inner = x - side * (width - 12)
     chips += `M${inner} ${y}h${side * width}v${height}H${inner}Z`
+    include(inner, y, height)
     y += height + (core ? pick(0, 2) : pick(3, 13))
   }
   let crossing
   if (through) {
-    const tear = carryBreak(side, centre, rows, pickTear)
+    const tear = carryBreak(side, centre, rows, pickTear, include)
     gap += tear.gap
     chips += tear.chips
     if (power >= 62) crossing = tear.crossing
   }
   const clip = (phase, holes) => `<clipPath id="prts-${phase}-${id}"><path clip-rule="evenodd" d="M0 0H640V300H0Z${holes}"/></clipPath>`
+  const area = stencilArea(Math.min(outside, reachX) - 2, top - 2, Math.abs(outside - reachX) + 4, bottom - top + 4)
   const defs = clip('gap', gap) + clip('mend', mend)
     + (relapse ? clip('relapse', residual) : '')
-    + chromaFilter(id, gap, side, power)
-    + edgeFilter('drift-' + id, chips, side * pick(3, 5 + Math.floor(power / 11)), 0, 1, pick(1, 4))
+    + chromaFilter(id, gap, side, power, area)
+    + edgeFilter('drift-' + id, chips, side * pick(3, 5 + Math.floor(power / 11)), 0, 1, pick(1, 4), area)
   // Continue actual missing rows, including the narrow cut across the
   // diamond on strong hits. Avoid filtering the same pixels twice.
   const edge = rows.filter(r => !crossing || r.y + r.height < crossing.y || r.y > crossing.y + crossing.height)
@@ -304,11 +327,16 @@ function animateRows(local, bursts, duration) {
   }
 }
 
-export function animateDrift(eye, duration, lossAt, relay, beats, lossDuration) {
-  if (!eye.animate) return
+export function prepareDrift(document, duration, lossAt, relay, beats, lossDuration) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]
   const { defs, frames, chroma, bursts } = driftPlan(duration, lossAt, relay, seed, beats, lossDuration)
-  eye.ownerSVGElement.querySelector('defs').insertAdjacentHTML('beforeend', defs)
+  const filters = document.createElementNS('http://www.w3.org/2000/svg', 'defs')
+  filters.innerHTML = defs
+  return { filters, frames, chroma, bursts }
+}
+
+export function animateDrift(eye, duration, { filters, frames, chroma, bursts }) {
+  eye.ownerSVGElement.append(filters)
   eye.animate(frames, { duration })
   eye.closest('[data-prts-eye-chroma]').animate(chroma, { duration })
   animateRows(eye.closest('[data-prts-signal-local]'), bursts, duration)

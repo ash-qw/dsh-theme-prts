@@ -2,19 +2,22 @@ import { LINES, DISCONNECT, renderCaption } from './signal-lines.js'
 import { isMotionReduced, MOTION_QUERY, themeMotionReduced } from './motion.js'
 import { planEyeMotion, applyEyeMotion } from './eye-performance.js'
 import { signalEye } from './signal-eye.js'
-import { animateDrift } from './signal-corruption.js'
+import { animateDrift, prepareDrift } from './signal-corruption.js'
 import { signalFilters } from './signal-glitch.js'
 
 const MAIN = '[data-conversation-variant="main"][data-conversation-session]'
 const LAST_SIGNAL = 'dsh.ui.prts.lastSignal'
 const LAST_LINE = 'dsh.ui.prts.lastSignalLine'
 const START_DELAY_MS = 500
-const START_WINDOW_MS = 1000
+const START_WINDOW_MS = 5000
+const MODAL = 'dialog[open], [aria-modal="true"]:not([hidden], [aria-hidden="true"])'
 const MINUTE_MS = 60_000
 const SIGNAL_DURATION_MS = 9000
 const EYE_CONTACT_MS = SIGNAL_DURATION_MS / 2
 const DROP_DURATION_MS = 1000
+const FADE_AT_MS = 7500
 const DISCONNECT_AT_MS = 6930
+const READING_MS = 2000
 const FULL_ACCESS = 'danger-full-access'
 const ACCESS_DELAY_MS = 250
 const SUPPRESS_SIGNAL = '(max-width: 640px), (pointer: coarse) and (max-height: 640px), (forced-colors: active)'
@@ -25,26 +28,37 @@ function captionSide() {
   return roll < .8 ? 0 : roll < .9 ? -1 : 1
 }
 
-function chooseDropTime(roll) {
-  // One in five losses interrupts the search. Once decoding has begun,
-  // let the last glyph resolve (by 5.33s) and remain readable for 500ms.
-  if (roll < .2) return 2500 + Math.floor((EYE_CONTACT_MS - 2500) * roll / .2)
-  return 5850 + Math.round((7500 - 5850) * (roll - .2) / .8)
+// Keep the search and eye contact on the authored clock. Only extend
+// the open-eye interval when the last glyph needs more reading time.
+function sceneTiming(line, dropRoll) {
+  const ready = EYE_CONTACT_MS + line.decodeTime + READING_MS
+  const exit = line === DISCONNECT ? DISCONNECT_AT_MS : FADE_AT_MS
+  let dropAt
+  if (dropRoll !== undefined) {
+    // One in five losses interrupts the search before any caption appears.
+    if (dropRoll < .2) dropAt = 2500 + Math.floor((EYE_CONTACT_MS - 2500) * dropRoll / .2)
+    else {
+      const latest = Math.max(FADE_AT_MS, ready + 400)
+      dropAt = ready + Math.round((latest - ready) * (dropRoll - .2) / .8)
+    }
+  }
+  const extra = Math.max(0, (dropAt ?? ready) - exit)
+  return { line, dropAt, extra, duration: SIGNAL_DURATION_MS + extra }
 }
 
 function chooseScene(previous, random) {
-  if (!previous) return { line: LINES[0] }
+  if (!previous) return sceneTiming(LINES[0])
   // One draw for mutually exclusive scenes. The relay takes 8% from
   // natural closes without changing either kind of disconnect.
   const roll = random()
-  if (roll < .02 && previous !== DISCONNECT.text) return { line: DISCONNECT }
+  if (roll < .02 && previous !== DISCONNECT.text) return sceneTiming(DISCONNECT)
   const pool = LINES.filter(line => line.text !== previous)
   const line = pool[Math.floor(random() * pool.length)]
-  const dropAt = roll >= .02 && roll < .37 ? chooseDropTime(random()) : undefined
-  return { line, dropAt, relay: roll >= .37 && roll < .45 }
+  const dropRoll = roll >= .02 && roll < .37 ? random() : undefined
+  return { ...sceneTiming(line, dropRoll), relay: roll >= .37 && roll < .45 }
 }
 
-function renderEye(document, { line, dropAt, relay }, remember) {
+function renderSignalFrame(document, { line, dropAt, relay, extra }, remember) {
   const layer = document.createElement('div')
   layer.setAttribute('aria-hidden', 'true')
   layer.dataset.prtsConversationSignal = 'gaze'
@@ -54,6 +68,8 @@ function renderEye(document, { line, dropAt, relay }, remember) {
   frame.setAttribute('data-prts-signal-frame', '')
   if (relay) layer.setAttribute('data-prts-signal-relay', '')
   frame.innerHTML = signalEye(relay, dropAt !== undefined || line === DISCONNECT)
+  const eye = frame.firstElementChild
+  eye.remove()
   const scan = document.createElement('div')
   scan.setAttribute('data-prts-signal-scan', '')
   frame.append(scan)
@@ -68,9 +84,10 @@ function renderEye(document, { line, dropAt, relay }, remember) {
     caption.addEventListener('animationstart', () => remember(line.text), { once: true })
     local.append(caption)
   }
+  layer.style.setProperty('--prts-caption-end', (FADE_AT_MS + extra) + 'ms')
   if (line === DISCONNECT) {
     layer.setAttribute('data-prts-signal-disconnect', '')
-    layer.style.setProperty('--prts-drop-at', DISCONNECT_AT_MS + 'ms')
+    layer.style.setProperty('--prts-drop-at', (DISCONNECT_AT_MS + extra) + 'ms')
   }
   if (dropAt !== undefined) {
     layer.setAttribute('data-prts-signal-drop', '')
@@ -80,15 +97,22 @@ function renderEye(document, { line, dropAt, relay }, remember) {
   const screen = document.createElement('div')
   screen.setAttribute('data-prts-signal-screen', '')
   layer.append(local, screen)
-  return layer
+  return { layer, frame, eye }
+}
+
+function planDrift(document, scene, beats) {
+  const disconnect = scene.line === DISCONNECT
+  const lossAt = disconnect ? DISCONNECT_AT_MS + scene.extra : scene.dropAt ?? scene.duration
+  return prepareDrift(document, scene.duration, lossAt, scene.relay, beats, disconnect ? 360 : DROP_DURATION_MS)
 }
 
 // Both interruptions reuse the opening and recognition poses. Only
 // retime the gaze, leaving the caption and interference on cue.
-function holdGaze(layer, { dropAt, relay }) {
+function holdGaze(layer, { dropAt, relay, extra, duration: sceneDuration }) {
   const eye = layer.querySelector('[data-prts-signal-eye]')
   const canRetime = layer.ownerDocument.defaultView.CSS?.supports('animation-timing-function', 'linear(0, 1)')
   if (relay && !canRetime) return
+  const at = ms => 100 * ms / sceneDuration + '%'
   for (const animation of eye.getAnimations?.({ subtree: true }) ?? []) {
     if (!relay && dropAt < EYE_CONTACT_MS && animation.animationName?.startsWith('prts-eye-')) {
       // Hold the last received search pose through the brief reconnection,
@@ -109,12 +133,45 @@ function holdGaze(layer, { dropAt, relay }) {
     if (relay) {
       // Hold through the signal interruption (6.36s), then smile and catch up
       // during the still pose before the usual closing blink.
-      animation.effect.updateTiming({ easing: 'linear(0, .64 64% 71%, .72 78%, .80667 80.667%, 1)' })
+      animation.effect.updateTiming({
+        easing: `linear(0, .64 ${at(5760)} ${at(6390)}, .72 ${at(7020 + extra)}, .80667 ${at(7260 + extra)}, 1)`,
+      })
       continue
     }
     animation.effect.updateTiming(canRetime
-      ? { easing: 'linear(0, .64 64%, .645 67%, .66 70%, .665 73% 75%, .64 79%, .62 83%, .59 88% 100%)' }
+      ? { easing: `linear(0, .64 ${at(5760)}, .645 ${at(6030)}, .66 ${at(6300)},
+          .665 ${at(6570 + extra)} ${at(6750 + extra)}, .64 ${at(7110 + extra)},
+          .62 ${at(7470 + extra)}, .59 ${at(7920 + extra)} 100%)` }
       : { iterations: .64 })
+  }
+}
+
+// Stretch only the steady gaze after the relay (6.36 s) and before
+// the earliest exit (6.93 s). Leave the letter and interference clocks alone.
+function extendReading(layer, extra) {
+  if (!extra) return
+  const linear = layer.ownerDocument.defaultView.CSS?.supports('animation-timing-function', 'linear(0, 1)')
+  for (const { effect, animationName } of layer.getAnimations?.({ subtree: true }) ?? []) {
+    const { duration, delay } = effect.getTiming()
+    if (duration !== SIGNAL_DURATION_MS && !animationName?.startsWith('prts-signal-caption')) continue
+    const span = duration + extra
+    const start = 6400 - delay, end = 6850 - delay
+    if (linear) {
+      effect.updateTiming({
+        duration: span,
+        easing: `linear(0, ${start / duration} ${100 * start / span}%, ${end / duration} ${100 * (end + extra) / span}%, 1)`,
+      })
+    } else {
+      // Older engines can still move the closing poses independently.
+      const frames = effect.getKeyframes().map(frame => {
+        const ms = frame.offset * duration
+        const progress = Math.min(1, Math.max(0, (ms - start) / (end - start)))
+        return { ...frame, offset: (ms + progress * extra) / span }
+      })
+      // Some engines expose CSS path frames but reject writing them back.
+      try { effect.setKeyframes(frames) } catch { continue }
+      effect.updateTiming({ duration: span })
+    }
   }
 }
 
@@ -152,7 +209,6 @@ function trackGazeBounds(window, main, layer) {
   const seat = scroll.querySelector(':scope > [data-composer-seat]') ?? main.querySelector('[data-composer-seat]')
   const caption = layer.querySelector('[data-prts-signal-caption]')
   const frame = layer.querySelector('[data-prts-signal-frame]')
-  const screen = layer.querySelector('[data-prts-signal-screen]')
   // Pick once per scene, independently of the probability and line draws.
   const side = caption && captionSide()
   function measure() {
@@ -164,12 +220,6 @@ function trackGazeBounds(window, main, layer) {
     layer.style.setProperty('--prts-signal-inset', inset.map(px => Math.max(0, px) + 'px').join(' '))
     layer.style.setProperty('--prts-signal-top', Math.max(0, inset[0]) + 'px')
     if (caption) placeCaption(caption, frame, side)
-    // Centre the mask on the resting pupil in transcript coordinates.
-    const eye = frame.getBoundingClientRect()
-    const surface = screen.getBoundingClientRect()
-    const unit = eye.width / 640
-    screen.style.setProperty('--prts-iris-area',
-      `ellipse ${174 * unit}px ${132 * unit}px at ${eye.left - surface.left + 296 * unit}px ${eye.top - surface.top + 139 * unit}px`)
   }
   measure()
   if (!window.ResizeObserver) return
@@ -222,6 +272,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
   let observer, gazeBounds, suppressed, stopStatus, stopList, stopPermission, retry, timer, layer
   let lastShown = 0
   let lastLine
+  let idle, opening, modalObserver
   let stopBurst, turnSource, stopTurns
 
   function rememberLine(line) {
@@ -229,9 +280,17 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     try { window.localStorage.setItem(LAST_LINE, line) } catch {}
   }
 
-  function cancel() {
+  function clearWait() {
+    cancelPreparation()
+    modalObserver?.disconnect()
+    modalObserver = undefined
     if (timer !== undefined) window.clearTimeout(timer)
     timer = undefined
+  }
+
+  function cancel() {
+    clearWait()
+    opening = undefined
     gazeBounds?.disconnect()
     gazeBounds = undefined
     layer?.remove()
@@ -250,8 +309,8 @@ export function createConversationSignal({ document, window, getSessionStatus, g
       && !document.hidden && !suppressed?.matches && !isMotionReduced(preferences.motion, motionMedia)
   }
 
-  function canDisplay(state) {
-    return preferences.signalMode !== 'off' && activeConversation() && !state?.pendingInteraction
+  function canDisplay() {
+    return preferences.signalMode !== 'off' && activeConversation()
       && (preferences.signalMode === 'all' || permission?.getSnapshot()?.currentValue === FULL_ACCESS)
   }
 
@@ -259,31 +318,106 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     return preferences.signalFrequency === 100 || random() < preferences.signalFrequency / 100
   }
 
-  function show(run, repeat = false) {
-    timer = undefined
-    if (runs.get(sessionId) !== run || run.ended) return
-    if (!repeat && window.performance.now() - run.startedAt >= START_WINDOW_MS) return reconcile()
-    const state = status?.getSnapshot().get(sessionId)
-    if (!canDisplay(state) || state?.running !== true || cooldownEnd() > Date.now()
-      || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden], [aria-hidden="true"])')) return reconcile()
-    try { lastLine = window.localStorage.getItem(LAST_LINE) ?? lastLine } catch {}
-    const scene = chooseScene(lastLine, random)
-    layer = renderEye(document, scene, rememberLine)
-    operation.append(layer)
-    if (scene.relay || scene.dropAt !== undefined) holdGaze(layer, scene)
-    gazeBounds = trackGazeBounds(window, main, layer)
-    lastShown = Date.now()
-    try { window.localStorage.setItem(LAST_SIGNAL, String(lastShown)) } catch {}
-    run.repeat = nextAppearance(lastShown)
-    const eye = layer.querySelector('[data-prts-signal-eye]')
-    const beats = eye?.getAnimations && applyEyeMotion(eye, planEyeMotion({ first: !lastLine, ...scene }))
-    const lossAt = scene.line === DISCONNECT ? DISCONNECT_AT_MS : scene.dropAt ?? SIGNAL_DURATION_MS
-    animateDrift(layer.querySelector('[data-prts-eye-drift]'), SIGNAL_DURATION_MS,
-      lossAt, scene.relay, beats, scene.line === DISCONNECT ? 360 : DROP_DURATION_MS)
+  function previousLine() {
+    try { return window.localStorage.getItem(LAST_LINE) ?? lastLine } catch { return lastLine }
+  }
+
+  function prepare(previous) {
+    const scene = chooseScene(previous, random)
+    const view = renderSignalFrame(document, scene, rememberLine)
+    const motion = planEyeMotion({ first: !previous, ...scene })
+    return { previous, scene, view, motion }
+  }
+
+  function cancelPreparation() {
+    if (idle !== undefined) window.cancelIdleCallback(idle)
+    idle = undefined
+  }
+
+  // Use spare time during the existing start delay. Nothing is attached,
+  // played or remembered until the live session passes the checks in show().
+  function scheduleOpening(run, delay) {
+    opening = run
+    let ready
+    timer = window.setTimeout(() => show(run, false, ready), delay)
+    if (!window.requestIdleCallback || !window.cancelIdleCallback || delay <= 0) return
+    let images
+    function warm(deadline) {
+      idle = undefined
+      if (!ready) {
+        ready = prepare(previousLine())
+        if (!ready.view.eye.animate) return
+      } else if (!ready.drift) {
+        ready.drift = planDrift(document, ready.scene, ready.motion.beats)
+        images = [...ready.drift.filters.querySelectorAll('feImage'), ...ready.view.eye.querySelectorAll('feImage, image')]
+      } else {
+        // SVG feImage starts decoding when connected. Seed the image cache
+        // in small batches because decoding continues after this callback.
+        for (let i = 0; i < 4 && images.length && deadline.timeRemaining() > 2; i++) {
+          const image = new window.Image()
+          image.src = images.pop().getAttribute('href')
+        }
+        if (!images.length) return
+      }
+      idle = window.requestIdleCallback(warm)
+    }
+    idle = window.requestIdleCallback(warm)
+  }
+
+  // A dialog can close without a session update. Watch only the blocking
+  // element and its removal path, and release the prepared scene at expiry.
+  function waitForDialog(dialog, run, ready, remaining) {
+    modalObserver = new window.MutationObserver(() => {
+      if (!dialog.isConnected || !dialog.matches(MODAL)) show(run, false, ready)
+    })
+    modalObserver.observe(dialog, { attributeFilter: ['open', 'hidden', 'aria-hidden', 'aria-modal'] })
+    for (let parent = dialog.parentNode; parent; parent = parent.parentNode) {
+      modalObserver.observe(parent, { childList: true })
+    }
     timer = window.setTimeout(() => {
       cancel()
       reconcile()
-    }, scene.dropAt === undefined ? SIGNAL_DURATION_MS : scene.dropAt + DROP_DURATION_MS)
+    }, remaining)
+  }
+
+  function show(run, repeat = false, ready) {
+    clearWait()
+    if (runs.get(sessionId) !== run || run.ended) return
+    const state = status?.getSnapshot().get(sessionId)
+    if (!canDisplay() || state?.pendingInteraction || state?.running !== true) return reconcile()
+    const remaining = START_WINDOW_MS - (window.performance.now() - run.startedAt)
+    const dialog = document.querySelector(MODAL)
+    if (cooldownEnd() > Date.now() || (!repeat && remaining <= 0)) {
+      opening = undefined
+      return reconcile()
+    }
+    if (dialog) return repeat ? reconcile() : waitForDialog(dialog, run, ready, remaining)
+    opening = undefined
+    lastLine = previousLine()
+    // A different tab can finish another line during the delay.
+    if (!ready || ready.previous !== lastLine) ready = prepare(lastLine)
+    const { scene, view, motion } = ready
+    layer = view.layer
+    operation.append(layer)
+    // The frame has a fixed aspect ratio. Resolve the transcript insets and
+    // caption before attaching the SVG so it only needs the final layout.
+    gazeBounds = trackGazeBounds(window, main, layer)
+    view.frame.prepend(view.eye)
+    lastShown = Date.now()
+    try { window.localStorage.setItem(LAST_SIGNAL, String(lastShown)) } catch {}
+    run.repeat = nextAppearance(lastShown)
+    const beats = applyEyeMotion(view.eye, motion)
+    extendReading(layer, scene.extra)
+    if (scene.relay || scene.dropAt !== undefined) holdGaze(layer, scene)
+    if (view.eye.animate) {
+      // If the engine rejected the custom lids, use the fallback blink clock.
+      const drift = (beats && ready.drift) || planDrift(document, scene, beats)
+      animateDrift(view.eye.querySelector('[data-prts-eye-drift]'), scene.duration, drift)
+    }
+    timer = window.setTimeout(() => {
+      cancel()
+      reconcile()
+    }, scene.dropAt === undefined ? scene.duration : scene.dropAt + DROP_DURATION_MS)
   }
 
   function nextAppearance(now) {
@@ -324,40 +458,50 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     const startedAt = window.performance.now()
     for (const id of runs.keys()) if (!states.get(id)?.running) runs.delete(id)
     for (const [id, state] of states) {
-      if (state.running && !runs.has(id)) runs.set(id, { startedAt, attempted: initial, initial })
+      if (state.running && !runs.has(id)) runs.set(id, { startedAt, attempted: initial || document.hidden, initial })
     }
   }
 
   function reconcile() {
     if (!preferences.permissionSignal || !activeConversation()) stopBurst?.()
     const state = status?.getSnapshot().get(sessionId)
-    if (!canDisplay(state)) {
-      if (timer !== undefined || layer) cancel()
+    const run = runs.get(sessionId)
+    if (!canDisplay()) {
+      if (document.hidden && run) run.attempted = true
+      if (timer !== undefined || layer || opening) cancel()
+      return
+    }
+    if (state?.pendingInteraction) {
+      // Keep only the successful draw during approval. No timer or detached
+      // SVG needs to survive while waiting for the next status notification.
+      if (state.running && state.pendingInteraction.kind === 'approval' && opening && opening === run) clearWait()
+      else cancel()
       return
     }
     // Finishing a reply may cancel the delay, but let an eye already on
     // screen close naturally. A new turn always takes over its own timer.
     if (state?.running !== true) {
-      if (!layer && timer !== undefined) cancel()
+      if (!layer && (timer !== undefined || opening)) cancel()
       return
     }
-    const run = runs.get(sessionId)
     if (!run || run.ended) return
-    if (!run.attempted) {
+    if (!run.attempted || (opening === run && timer === undefined)) {
       if (layer) cancel()
       const elapsed = window.performance.now() - run.startedAt
-      if (elapsed >= START_WINDOW_MS) run.attempted = true
-      else if (cooldownEnd() <= Date.now()) {
+      if (elapsed >= START_WINDOW_MS) {
+        run.attempted = true
+        opening = undefined
+      } else if (cooldownEnd() <= Date.now()) {
         run.attempted = true
         if (run.repeat) {
           cancel()
           run.repeat = undefined
         }
-        if (selected()) {
-          timer = window.setTimeout(() => show(run), Math.max(0, START_DELAY_MS - elapsed))
+        if (opening === run || selected()) {
+          scheduleOpening(run, Math.max(0, START_DELAY_MS - elapsed))
           return
         }
-      }
+      } else opening = undefined
     }
     // An opening miss or a turn that began during cooldown still participates.
     if (!layer && (timer === undefined || run.repeat)) scheduleRepeat(run)
@@ -433,8 +577,11 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     const id = next?.dataset.conversationSession
     if (main === next && id === sessionId) return
     // A replaced view of the same session still owns its pending draw.
-    if (id !== sessionId) cancel()
-    else if (layer) {
+    if (id !== sessionId) {
+      const previous = runs.get(sessionId)
+      if (previous) previous.attempted = true
+      cancel()
+    } else if (layer) {
       gazeBounds?.disconnect()
       gazeBounds = trackGazeBounds(window, next, layer)
     }

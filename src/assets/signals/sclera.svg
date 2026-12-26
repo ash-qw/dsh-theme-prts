@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="380" viewBox="70 40 470 190">
+  <defs>
+    <linearGradient id="prts-inner-fade" gradientUnits="userSpaceOnUse" x1="94" y1="172" x2="162" y2="149">
+      <stop stop-color="white" stop-opacity=".42"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <mask id="prts-sclera-edge" maskUnits="userSpaceOnUse" x="70" y="40" width="470" height="190">
+      <rect x="70" y="40" width="470" height="190" fill="url(#prts-inner-fade)"/>
+    </mask>
+    <radialGradient id="prts-eye-white" cx=".49" cy=".88" r=".6" gradientTransform="translate(0 -.58) scale(1 1.68)">
+      <stop stop-color="#fff6eb"/><stop offset=".49" stop-color="#fff3f4"/>
+      <stop offset=".72" stop-color="#d6cce6"/><stop offset=".92" stop-color="#9b87ac"/>
+      <stop offset="1" stop-color="#574c72"/>
+    </radialGradient>
+    <linearGradient id="prts-white-depth" x1=".54" y1=".96" x2=".46" y2=".02">
+      <stop stop-color="#fbcadb" stop-opacity=".12"/><stop offset=".39" stop-color="#c3b5ef" stop-opacity=".08"/>
+      <stop offset=".63" stop-color="#625686" stop-opacity=".62"/><stop offset=".91" stop-color="#302546"/>
+    </linearGradient>
+    <radialGradient id="prts-canthus" cx=".5" cy=".5" r=".47">
+      <stop stop-color="#ff837e"/><stop offset=".45" stop-color="#ee7d93" stop-opacity=".67"/>
+      <stop offset="1" stop-color="#d28bad" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="prts-iris-haze">
+      <stop stop-color="#fbaff5" stop-opacity=".36"/><stop offset=".65" stop-color="#e5a5f7" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#c689e8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g mask="url(#prts-sclera-edge)">
+    <path fill="url(#prts-eye-white)" d="M70 20H540V250H70Z"/>
+    <path fill="url(#prts-white-depth)" d="M70 20H540V250H70Z"/>
+    <ellipse cx="105" cy="169" rx="86" ry="56" fill="url(#prts-canthus)"/>
+    <ellipse cx="494" cy="137" rx="104" ry="72" opacity=".7" fill="url(#prts-canthus)"/>
+    <path fill="#b45972" opacity=".51" d="M86 163Q116 156 140 144Q127 151 118 161Q112 169 143 175L131 174Q145 184 162 190Q119 183 86 163Z M490 105Q512 135 460 164Q504 149 513 145L543 116Z"/>
+    <path fill="#fff0df" opacity=".76" d="M116 166Q137 154 168 152Q137 157 116 166 M143 171Q163 176 185 168Q166 179 143 171M419 172Q466 159 477 142Q469 158 419 172Z"/>
+    <ellipse cx="155" cy="169" rx="4.6" ry="1.9" fill="#ffedff" opacity=".9" transform="rotate(-12 155 169)"/>
+    <path fill="#ffe5d9" opacity=".65" d="M111 163Q122 157 131 156Q119 163 111 163M136 174Q141 176 148 178Q139 177 136 174 M444 163Q458 158 465 151Q457 160 444 163"/>
+    <path fill="#9c83bd" opacity=".4" d="M117 142Q177 66 255 84Q204 96 169 122L182 118Q154 129 117 142M366 83Q483 89 501 138Q476 117 426 118L439 113Q413 109 357 115Z"/>
+    <ellipse cx="300" cy="205" rx="166" ry="55" fill="url(#prts-iris-haze)"/>
+  </g>
+</svg>

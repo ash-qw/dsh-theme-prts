@@ -221,7 +221,7 @@ export function themeSettingsMarkup() {
                 ${signalMenu('signalMode', '触发条件', [['off', '关闭'], ['full', '仅完全权限'], ['all', '所有权限']],
                   'AI 运行时生效，不改变权限。手机上或关闭动效时不显示。')}
                 <div data-prts-setting-row="signalFrequency" data-prts-setting-range-row>
-                  <span><strong>初始出现概率</strong><small id="prts-signal-note" data-prts-setting-note>每轮开始时判定，抽中约 0.5 秒后出现。</small></span>
+                  <span><strong>初始出现概率</strong><small id="prts-signal-note" data-prts-setting-note>每轮开始时判定。抽中后约 0.5 秒出现，遇到阻挡最多等到第 5 秒。</small></span>
                   <div>
                     <input type="range" min="1" max="100" step="1" data-prts-setting-range data-prts-setting-key="signalFrequency" aria-label="初始出现概率" aria-describedby="prts-signal-note">
                     <output data-prts-signal-frequency></output>

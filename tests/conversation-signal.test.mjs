@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { eyePose } from '../scripts/signal-eye.mjs'
+import { LINES, DISCONNECT, renderCaption } from '../src/client/signal-lines.js'
 import { signalEye } from '../src/client/signal-eye.js'
 import { planEyeMotion } from '../src/client/eye-performance.js'
 import { driftPlan } from '../src/client/signal-corruption.js'
@@ -284,6 +285,82 @@ test('a successful probability draw always shows the eye without another random 
   assert.ok(!f.visible())
 })
 
+test('idle preparation stays detached, batches image work and cancels with the turn', t => {
+  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalMeanMinutes: 0 })
+  const idle = new Set(), images = []
+  f.window.requestIdleCallback = fn => { idle.add(fn); return fn }
+  f.window.cancelIdleCallback = fn => idle.delete(fn)
+  f.window.Image = class { set src(url) { images.push(url) } }
+  f.window.Element.prototype.animate = () => assert.fail('animation started before display')
+  const warm = remaining => {
+    assert.equal(idle.size, 1)
+    const [fn] = idle
+    idle.delete(fn)
+    fn({ timeRemaining: () => remaining })
+  }
+  f.running()
+  warm(30)
+  warm(30)
+  warm(0)
+  assert.equal(images.length, 0)
+  warm(30)
+  assert.equal(images.length, 4)
+  assert.ok(!f.visible())
+  assert.equal(f.window.localStorage.length, 0)
+  f.running(false)
+  assert.equal(idle.size, 0)
+  assert.equal(f.timers.size, 0)
+  assert.ok(!f.visible())
+})
+
+test('an idle scene rechecks the previous line across tabs before the first paint', t => {
+  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalMeanMinutes: 0 }, .75)
+  let warm
+  f.window.requestIdleCallback = fn => { warm = fn; return 1 }
+  f.window.cancelIdleCallback = () => { warm = undefined }
+  f.running()
+  warm({ timeRemaining: () => 30 })
+  f.window.localStorage.setItem('dsh.ui.prts.lastSignalLine', '好久不见。')
+  f.fire(500)
+  assert.equal(f.document.querySelector('[data-prts-signal-caption]').textContent, LINES[5].text)
+})
+
+test('all eight captions keep their phrasing, pauses and final pupil cue on the same clock', () => {
+  const { window } = new JSDOM()
+  const expected = [
+    '[好久]不见。', '[不准]忘记[我]。', '[等我]。你也要[等我]。', '[我们]也一样能[再]见面。',
+    '但是很[可惜]……\n你已经[不记得]了，对吗？', '不过，[我们]总还是可以\n享受[共事]的时光，对吗？',
+    '你[一直]都相信[我]。', '……[暂时]没办法借助[PRTS]来接入了。',
+  ]
+  const lines = [...LINES, DISCONNECT]
+  assert.equal(lines.length, expected.length)
+  for (const [i, line] of lines.entries()) {
+    const caption = renderCaption(window.document, line)
+    const spans = [...caption.querySelectorAll('span')]
+    const marked = [...caption.firstChild.children].map(node => {
+      if (node.tagName === 'BR') return '\n'
+      return node.hasAttribute('data-prts-stress') ? '[' + node.textContent + ']' : node.textContent
+    }).join('').replaceAll('][', '')
+    assert.equal(marked, expected[i])
+    assert.equal(caption.textContent, line.text)
+    const starts = spans.map(span => parseFloat(span.style.getPropertyValue('--prts-letter-start')))
+    const duration = parseFloat(caption.style.getPropertyValue('--prts-code-time'))
+    const pauses = [{}, {}, { 3: 200 }, {}, { 7: 300, 15: 100 },
+      { 3: 100, 10: 200, 18: 100 }, {}, { 2: 300 }][i]
+    assert.equal(starts[0], 0)
+    for (let j = 1; j < starts.length; j++) {
+      assert.equal(starts[j] - starts[j - 1], 80 + (pauses[j] ?? 0), line.text)
+    }
+    assert.equal(starts.at(-1) + duration, line.decodeTime)
+    assert.equal(line.decodeTime, [480, 560, 1000, 880, 1920, 2160, 720, 1820][i])
+    const finalAccent = spans.findLastIndex((span, j) => span.hasAttribute('data-prts-stress')
+      && !spans[j-1]?.hasAttribute('data-prts-stress'))
+    const reveal = 4500 + (starts[finalAccent] + duration)
+    if (i) assert.ok(planEyeMotion({ line }).pupil.some(([t]) => t === reveal))
+  }
+  window.close()
+})
+
 function showCaption(f) {
   f.running(false)
   f.running()
@@ -499,7 +576,7 @@ test('after the greeting, the 8% relay, 35% signal loss and 2% disconnect are mu
     [.01999, false, true, false], [.02, true, false, false], [.36999, true, false, false],
     [.37, false, false, true], [.44999, false, false, true], [.45, false, false, false],
   ]) {
-    const rolls = [.5, roll, .5, drop ? .2 : .5, .5, .5]
+    const rolls = [.5, roll, .25, drop ? .2 : .5, .5, .5]
     const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 }, rolls)
     assert.equal(showCaption(f), '好久不见。')
     assert.deepEqual(ending(f), [false, false, false])
@@ -509,25 +586,49 @@ test('after the greeting, the 8% relay, 35% signal loss and 2% disconnect are mu
       showCaption(f)
       assert.deepEqual(ending(f), [false, false, false])
     }
-    f.fire(drop ? 6850 : 9000)
+    f.fire(drop ? 8500 : 9000)
     assert.ok(!f.visible())
   }
 })
 
 test('ordinary drops skip the entire decode window and remove the layer after the last burst', t => {
-  for (const [roll, time] of [[0, 2500], [.19999, 4499], [.2, 5850], [.6, 6675], [.99999, 7500]]) {
-    const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 }, [.5, .25, .5, roll, .5])
+  for (const [roll, time] of [[0, 2500], [.19999, 4499], [.2, 7500], [.6, 7700], [.99999, 7900]]) {
+    const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 }, [.5, .25, .25, roll, .5])
     assert.equal(showCaption(f), '好久不见。')
     f.running(false)
     f.running()
     f.fire(500)
     const layer = f.document.querySelector('[data-prts-signal-drop]')
     assert.equal(layer.style.getPropertyValue('--prts-drop-at'), time + 'ms')
-    assert.equal(!!layer.querySelector('[data-prts-signal-caption]'), time >= 5850)
+    assert.equal(!!layer.querySelector('[data-prts-signal-caption]'), time >= 4500)
     f.fire(time + 1000)
     assert.ok(!f.visible())
     assert.equal(f.window.localStorage.getItem('dsh.ui.prts.lastSignalLine'), '好久不见。')
   }
+})
+
+test('long captions have two full seconds before a fade, relay exit or either kind of loss', t => {
+  const options = { signalMode: 'all', signalFrequency: 100, signalCooldown: 0 }
+  for (const [pick, line] of [[.55, LINES[4]], [.75, LINES[5]]]) {
+    for (const roll of [.2, .4, .8]) {
+      const f = mount(t, options, [.5, roll, pick, .2, .5])
+      showCaption(f)
+      assert.equal(showCaption(f), line.text)
+      const layer = f.document.querySelector('[data-prts-conversation-signal]')
+      const end = 4500 + line.decodeTime + 2000
+      assert.equal(layer.hasAttribute('data-prts-signal-relay'), roll === .4)
+      assert.equal(layer.style.getPropertyValue(roll === .2 ? '--prts-drop-at' : '--prts-caption-end'), end + 'ms')
+      f.fire(end + (roll === .2 ? 1000 : 1500))
+      assert.ok(!f.visible())
+    }
+  }
+  const f = mount(t, options, [.5, .01, .5])
+  showCaption(f)
+  assert.equal(showCaption(f), DISCONNECT.text)
+  const layer = f.document.querySelector('[data-prts-signal-disconnect]')
+  assert.equal(layer.style.getPropertyValue('--prts-drop-at'), '8320ms')
+  f.fire(10390)
+  assert.ok(!f.visible())
 })
 
 test('finishing cancels pending starts, while a new turn replaces an unfinished farewell', t => {
@@ -637,6 +738,83 @@ function timeRun(t, options, rolls = .5) {
 }
 
 const median = minutes => Math.round(Math.LN2 * minutes * 60_000)
+
+test('late opening timers can still start just before the five-second deadline', t => {
+  const f = timeRun(t, { signalMeanMinutes: 0 })
+  f.running()
+  f.advance(4999)
+  f.fire(500)
+  assert.ok(f.visible())
+})
+
+test('approvals preserve one opening draw and the original start time', t => {
+  const f = timeRun(t, { signalFrequency: 50, signalMeanMinutes: 0 }, [.1, .9])
+  f.running()
+  f.advance(100)
+  f.running(true, { kind: 'approval' })
+  f.advance(100)
+  f.running()
+  assert.deepEqual([...f.timers.values()], [300])
+  f.running(true, { kind: 'approval' })
+  f.advance(1700)
+  f.running()
+  f.tick(0)
+  assert.ok(f.visible())
+  assert.equal(f.rolls(), 1)
+  f.running(true, { kind: 'approval' })
+  f.running()
+  assert.ok(!f.visible())
+  assert.equal(f.timers.size, 0)
+})
+
+test('a blocked opening expires once and leaves recurring appearances available', async t => {
+  const f = timeRun(t, { signalMeanMinutes: 15 })
+  f.running()
+  f.running(true, { kind: 'approval' })
+  f.advance(2200)
+  f.document.body.insertAdjacentHTML('beforeend', '<dialog open></dialog>')
+  f.running()
+  f.tick(0)
+  assert.ok(!f.visible())
+  f.tick(2800)
+  f.document.querySelector('dialog').remove()
+  await Promise.resolve()
+  assert.equal(f.window.localStorage.getItem('dsh.ui.prts.lastSignal'), null)
+  assert.deepEqual([...f.timers.values()], [median(15)])
+  f.tick(median(15))
+  assert.ok(f.visible())
+})
+
+test('leaving the conversation or ending the turn discards a deferred opening', async t => {
+  const f = timeRun(t, { signalMeanMinutes: 0 })
+  const hide = hidden => {
+    Object.defineProperty(f.document, 'hidden', { value: hidden, configurable: true })
+    f.document.dispatchEvent(new f.window.Event('visibilitychange'))
+  }
+  hide(true)
+  f.running()
+  hide(false)
+  assert.equal(f.timers.size, 0)
+  for (const reason of ['hidden', 'switch', 'ended']) {
+    f.running(false)
+    f.running()
+    f.document.body.insertAdjacentHTML('beforeend', '<dialog open></dialog>')
+    f.tick(500)
+    if (reason === 'hidden') {
+      hide(true)
+      hide(false)
+    } else if (reason === 'switch') {
+      f.main.dataset.conversationSession = 'b'
+      await Promise.resolve()
+      f.main.dataset.conversationSession = 'a'
+      await Promise.resolve()
+    } else turnEvent(f, 'turn/end', 1)
+    f.document.querySelector('dialog').remove()
+    await Promise.resolve()
+    assert.ok(!f.visible(), reason)
+    assert.equal(f.timers.size, 0, reason)
+  }
+})
 
 test('the initial draw and recurring exponential waits are independent, without a count limit', t => {
   const f = timeRun(t, { signalFrequency: 1 }, [.5, .5, .5, .5, .5])
@@ -750,14 +928,14 @@ test('loading a running session, delayed permissions and late timers never repla
   f.running(false)
   f.permission.set({ currentValue: 'workspace-write' })
   f.running()
-  f.advance(1000)
+  f.advance(5000)
   f.permission.set({ currentValue: 'danger-full-access' })
   f.running()
   assert.equal(f.timers.size, 0)
   assert.equal(f.rolls(), 0)
   f.running(false)
   f.running()
-  f.advance(1100)
+  f.advance(5000)
   f.fire(500)
   assert.ok(!f.visible())
   assert.equal(f.window.localStorage.getItem('dsh.ui.prts.lastSignal'), null)
@@ -799,7 +977,7 @@ test('switching to a long-running session or lifting its cooldown cannot start t
   f.running(false)
   f.window.localStorage.setItem('dsh.ui.prts.lastSignal', String(Date.now()))
   f.running()
-  f.advance(2000)
+  f.advance(5000)
   f.update({ signalCooldown: 0 })
   assert.equal(f.timers.size, 0)
   assert.equal(f.rolls(), 0)

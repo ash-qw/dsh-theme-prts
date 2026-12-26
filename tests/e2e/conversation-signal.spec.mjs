@@ -100,6 +100,7 @@ for (const width of [390, 1440]) test('signal controls persist without preview o
   expect(await mean.boundingBox()).toEqual(nextRow)
   await page.mouse.up()
   await expect(panel.locator('#prts-signal-note')).toContainText('0.5 秒')
+  await expect(panel.locator('#prts-signal-note')).toContainText('第 5 秒')
   await slider.fill('62')
   await slider.press('ArrowRight')
   await expect(slider).toHaveAttribute('aria-valuetext', '63%')
@@ -377,6 +378,49 @@ test('a first draw starts at 500ms and an initial miss still gets a random arriv
   expect(await layer.count()).toBe(1)
 })
 
+test('a delayed opening survives a short approval and waits for the last dialog to close', async ({ page }) => {
+  await page.clock.install()
+  await mount(page, { ...singleScene, signalMeanMinutes: 15 })
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
+  await page.evaluate(() => {
+    const main = document.querySelector('[data-slot="conversation"]')
+    main.dataset.conversationVariant = 'main'
+    main.dataset.conversationSession = 'fixture-session'
+  })
+  const layer = page.locator('[data-prts-conversation-signal]')
+  const approve = pending => page.evaluate(pending => {
+    const pendingInteraction = pending ? { kind: 'approval' } : undefined
+    window.__PRTS_FIXTURE_RUNTIME__.sessionStatus.set(new Map([['fixture-session', { running: true, pendingInteraction }]]))
+  }, pending)
+  await startRun(page)
+  await page.clock.fastForward(1100)
+  expect(await layer.count()).toBe(1)
+  await startRun(page)
+  await page.clock.runFor(100)
+  await approve(true)
+  await page.clock.runFor(100)
+  await approve(false)
+  await page.clock.runFor(299)
+  expect(await layer.count()).toBe(0)
+  await page.clock.runFor(1)
+  expect(await layer.count()).toBe(1)
+
+  await startRun(page)
+  await page.evaluate(() => {
+    const dialog = document.body.appendChild(document.createElement('dialog'))
+    dialog.id = 'approval-modal'
+    dialog.showModal()
+    document.body.insertAdjacentHTML('beforeend', '<div id="second-modal" aria-modal="true"></div>')
+  })
+  await page.clock.fastForward(1800)
+  expect(await layer.count()).toBe(0)
+  await page.evaluate(() => document.querySelector('#approval-modal').close())
+  expect(await layer.count()).toBe(0)
+  await page.clock.runFor(600)
+  await page.evaluate(() => document.querySelector('#second-modal').setAttribute('aria-hidden', 'true'))
+  expect(await layer.count()).toBe(1)
+})
+
 for (const minutes of [0, 30]) test('a long turn keeps showing gazes with minimum interval ' + minutes, async ({ page }) => {
   await page.clock.install()
   await page.addInitScript(() => {
@@ -440,7 +484,7 @@ test('100% starts once per live turn in the same chat even without an idle statu
     await publish('step/start', turn)
     await publish('turn/start', turn)
     await publish('turn/start', turn - 1, 'prepend')
-    await page.clock.fastForward(9000)
+    await page.clock.fastForward(10400)
     expect(await layer.count()).toBe(0)
     await publish('turn/end', turn)
     await page.clock.fastForward(1000)
@@ -558,7 +602,40 @@ test('long lines wrap in a narrow desktop conversation and signal loss cuts the 
     }
   }, ms)
   await expect(caption).toHaveText('不过，我们总还是可以享受共事的时光，对吗？')
-  await seek(5080)
+  const decoded = () => caption.locator('[data-prts-code]').evaluateAll(glyphs =>
+    glyphs.filter(g => getComputedStyle(g).color === getComputedStyle(g.parentElement).color).map(g => g.textContent).join(''))
+  const accent = caption.locator('[data-prts-stress]').first()
+  await seek(4880)
+  await expect(accent).toHaveCSS('-webkit-text-stroke-color', 'rgba(0, 0, 0, 0)')
+  expect(await accent.evaluate(g => getComputedStyle(g, '::before').webkitTextStrokeWidth)).toBe('0px')
+  await seek(4920)
+  const fragment = await accent.evaluate(g => ({
+    ink: getComputedStyle(g).color,
+    clip: getComputedStyle(g).clipPath,
+    symbol: getComputedStyle(g, '::before').opacity,
+    cursor: getComputedStyle(g, '::after').opacity,
+    stroke: getComputedStyle(g).webkitTextStrokeColor,
+  }))
+  expect(fragment).toMatchObject({
+    ink: await accent.evaluate(g => getComputedStyle(g, '::before').color),
+    clip: expect.stringMatching(/^polygon/), symbol: '0', cursor: '0', stroke: 'rgba(0, 0, 0, 0)',
+  })
+  await seek(5000)
+  await expect(accent).toHaveCSS('clip-path', 'none')
+  expect(await decoded()).toBe('不过，我')
+  await seek(5500)
+  const stroke = await accent.evaluate(g => {
+    const style = getComputedStyle(g)
+    return { ratio: parseFloat(style.webkitTextStrokeWidth) / parseFloat(style.fontSize),
+      matches: style.webkitTextStrokeColor === style.color }
+  })
+  expect(stroke.ratio).toBeCloseTo(.012, 5)
+  expect(stroke.matches).toBe(true)
+  await expect(caption.locator('[data-prts-code]').first()).toHaveCSS('-webkit-text-stroke-width', '0px')
+  expect(await decoded()).toBe('不过，我们总还是可以')
+  await seek(5650)
+  expect(await decoded()).toBe('不过，我们总还是可以')
+  await seek(5900)
   const scanning = await caption.evaluate(node => {
     const glyphs = [...node.querySelectorAll('[data-prts-code]')]
     const active = pseudo => glyphs.filter(g => Number(getComputedStyle(g, pseudo).opacity) > 0)
@@ -573,9 +650,15 @@ test('long lines wrap in a narrow desktop conversation and signal loss cuts the 
   expect(scanning.codeCount).toBeLessThanOrEqual(3)
   expect(scanning.secondLine).toBe(true)
   const initialBox = await caption.boundingBox()
-  await seek(6400)
+  await seek(6650)
+  expect(await decoded()).toBe('不过，我们总还是可以享受共事的时光，对吗')
+  await seek(6661)
+  expect(await decoded()).toBe('不过，我们总还是可以享受共事的时光，对吗？')
+  await seek(8659)
   await expect(caption).toHaveCSS('opacity', '1')
-  expect(await caption.locator('[data-prts-stress]').allTextContents()).toEqual(['时', '光'])
+  await expect(caption.locator('[data-prts-code]').first()).toHaveCSS('opacity', '1')
+  await seek(7050)
+  expect(await caption.locator('[data-prts-stress]').allTextContents()).toEqual([...'我们共事'])
   const box = await caption.boundingBox()
   await expectCaptionBelow(layer)
   expect(box).toEqual(initialBox)
@@ -604,12 +687,15 @@ test('long lines wrap in a narrow desktop conversation and signal loss cuts the 
   await seek(6500)
   await expect(caption).toHaveCSS('opacity', '1')
   await expectCaptionBelow(layer)
-  await seek(7200)
+  await seek(8319)
+  await expect(caption).toHaveCSS('opacity', '1')
+  expect(await decoded()).toBe('……暂时没办法借助PRTS来接入了。')
+  await seek(8590)
   await expect(layer.locator('[data-prts-eye-feed]')).toHaveCSS('clip-path', /prts-loss-3/)
   await expect(layer.locator('[data-prts-eye-drift]')).toHaveCSS('filter', 'none')
   await expect(layer.locator('[data-prts-eye-drift]')).toHaveCSS('clip-path', 'none')
   expect(await caption.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
-  await seek(7700)
+  await seek(9090)
   await expect(layer.locator('[data-prts-signal-eye]')).toHaveCSS('opacity', '0')
   await expect(layer.locator('[data-prts-signal-scan]')).toHaveCSS('opacity', '0')
   expect(await layer.locator('[data-prts-signal-frame]').evaluate(frame =>
@@ -673,8 +759,12 @@ test('a torn row displaces the live transcript at eye height and follows a resiz
   expect(tear.left).toBe(tear.bounds.left)
   expect(tear.right).toBe(tear.bounds.right)
 
-  // Vertical rules reveal actual backdrop displacement even in a blank chat.
-  await page.addStyleTag({ content: `[data-prts-region="operation"]::after {
+  // The sidebar's animated WebP runs outside document.getAnimations().
+  // Use its static ring so only the torn rows change between the samples.
+  await page.addStyleTag({ content: `
+  [data-prts-running-orbit] { display: none !important; }
+  [data-prts-running-marker] circle { display: block !important; }
+  [data-prts-region="operation"]::after {
     content:""; position:absolute; inset:0; z-index:98; pointer-events:none;
     background:repeating-linear-gradient(90deg,#142339 0 35px,#8c9bac 35px 39px);
   } [data-prts-signal-row] { background-image:none !important; }` })
@@ -945,7 +1035,7 @@ test('a relay erases only part of the foreground and restores it before the smil
   await expect(page.locator('[data-prts-amiya-eye]')).toHaveCount(0)
 })
 
-for (const [roll, dropAt] of [[.04, 2900], [.14, 3900], [.2, 5850], [.99999, 7500]]) test(
+for (const [roll, dropAt, pick = .25] of [[.04, 2900], [.14, 3900], [.2, 7500], [.99999, 7900], [.2, 8660, .75]]) test(
   `signal loss at ${dropAt}ms preserves the search or the fully decoded line through the first tear`, async ({ page }, testInfo) => {
   await page.clock.install()
   await page.addInitScript(() => {
@@ -954,18 +1044,18 @@ for (const [roll, dropAt] of [[.04, 2900], [.14, 3900], [.2, 5850], [.99999, 750
     Math.random = () => window.signalRolls?.shift() ?? random()
   })
   await mount(page, singleScene)
-  await page.evaluate(roll => {
-    window.signalRolls = [.25, .25, roll]
+  await page.evaluate(({ roll, pick }) => {
+    window.signalRolls = [.25, pick, roll]
     const main = document.querySelector('[data-slot="conversation"]')
     main.dataset.conversationVariant = 'main'
     main.dataset.conversationSession = 'fixture-session'
-  }, roll)
+  }, { roll, pick })
   await startSeekableRun(page)
   const layer = page.locator('[data-prts-signal-drop]')
   await expect(layer).toHaveCount(1)
   const caption = layer.locator('[data-prts-signal-caption]')
   if (dropAt < 4500) await expect(caption).toHaveCount(0)
-  else await expect(caption).toHaveText('等我。你也要等我。')
+  else await expect(caption).toHaveText(pick === .75 ? '不过，我们总还是可以享受共事的时光，对吗？' : '等我。你也要等我。')
   const seek = ms => layer.evaluate((node, ms) => {
     for (const a of node.getAnimations({ subtree: true })) {
       a.pause()
@@ -994,7 +1084,7 @@ for (const [roll, dropAt] of [[.04, 2900], [.14, 3900], [.2, 5850], [.99999, 750
       strength: Number(getComputedStyle(node.querySelector('[data-prts-signal-screen]')).opacity),
     }
   }, ms)
-  const before = await seek(dropAt - 500)
+  const before = await seek(dropAt < 4500 ? dropAt - 500 : dropAt - 1999)
   expect(before.clip).toBe('none')
   if (dropAt >= 4500) {
     await expect(caption).toHaveCSS('opacity', '1')
@@ -1068,6 +1158,7 @@ for (const [roll, reverse] of [[.015, true], [.85, false]]) test(
       const style = selector => getComputedStyle(eye.querySelector(selector))
       return {
         lag: Number(style('[data-prts-eye-lag]').opacity),
+        visibility: style('[data-prts-eye-lag]').visibility,
         mask: style('[data-prts-trail="long"]').clipPath,
         gap: style('[data-prts-eye-drift]').clipPath,
         chroma: style('[data-prts-eye-chroma]').filter,
@@ -1082,6 +1173,7 @@ for (const [roll, reverse] of [[.015, true], [.85, false]]) test(
     return { turns, closed }
   })
   for (const [i, [before, early, peak, after]] of turns.entries()) {
+    expect([before, early, peak, after].map(pose => pose.visibility)).toEqual(['hidden', 'visible', 'visible', 'hidden'])
     expect(before.lag).toBe(0)
     expect(early.lag).toBeGreaterThan(0)
     expect(peak.lag).toBeGreaterThan(early.lag)
@@ -1149,6 +1241,14 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   })
   expect(surface).toEqual([true, true, true])
   await expect(layer.locator('[data-prts-signal-eye]')).toHaveCSS('opacity', '1')
+  const sclera = await layer.locator('image#prts-sclera').evaluate(async node => {
+    const image = new Image()
+    image.src = node.getAttribute('href')
+    await image.decode()
+    return [image.naturalWidth / node.width.baseVal.value, image.naturalHeight / node.height.baseVal.value]
+  })
+  expect(sclera).toEqual([2, 2])
+  await expect(layer.locator('[data-prts-eye-lag] use[href="#prts-sclera"]')).toHaveCount(2)
   const wallpaperOpacity = await layer.evaluate(node => {
     const root = document.documentElement
     const mode = root.getAttribute('data-prts-background-mode')
@@ -1455,6 +1555,9 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   // before the remaining characters appear.
   await expect(caption).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   expect(await caption.evaluate(node => getComputedStyle(node, '::before').content)).toBe('none')
+  // At 80 ms per character the cursor is on 不. Leave 见 between its glow
+  // and the untouched punctuation sampled against the wallpaper.
+  await seek(4700)
   await expect(glyphs.first()).not.toHaveCSS('text-shadow', 'none')
   const pending = await glyphs.last().boundingBox()
   const wallpaper = '[data-prts-signal-local] { background: repeating-linear-gradient(45deg, #cfbdaa 0 5px, #28364f 5px 10px); }'
@@ -1462,9 +1565,11 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   expect(await sample('')).toEqual(await sample('[data-prts-signal-caption] { visibility: hidden !important; }'))
   await expect(glyphs.first()).toHaveCSS('color', ink)
   await expect(glyphs.last()).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
+  await expect(glyphs.nth(1)).toHaveCSS('clip-path', /^polygon/)
   expect(await glyphs.nth(2).evaluate(node => [
-    getComputedStyle(node, '::before').content, getComputedStyle(node, '::after').opacity,
-  ])).toEqual(['"1"', '1'])
+    getComputedStyle(node, '::before').maskImage, getComputedStyle(node, '::before').opacity,
+    getComputedStyle(node, '::after').opacity,
+  ])).toEqual([expect.stringContaining('data:image/svg+xml'), '0.86', '1'])
   expect(recognition.eyeBreak).toBe('none')
   expect(recognition.distortion).not.toContain('prts-signal-shift')
   expect(recognition.irisX).toBe(open.irisX)
@@ -1556,6 +1661,14 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   const fragments = await glyphs.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).clipPath))
   expect(fragments[0]).toBe('none')
   expect(fragments[2]).not.toBe('none')
+  // The third glyph starts 80 ms late. At 350 ms into its own exit,
+  // the second shift reverses the original -7 px offset.
+  await seek(7930)
+  const torn = await glyphs.nth(2).evaluate(node => {
+    const style = getComputedStyle(node)
+    return [Number(style.opacity), new DOMMatrix(style.transform).e]
+  })
+  expect(torn).toEqual([.54, 10.5])
   expect((await seek(8150)).eyeBreak).toContain('prts-lash-drift')
   const farewell = await seek(8100)
   expect(await caption.boundingBox()).toEqual(textBox)

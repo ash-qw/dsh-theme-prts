@@ -77,21 +77,6 @@ export function signalEye(relay, loss = false) {
     <clipPath id="prts-eye-opening">
       <path data-prts-eye-opening d="M93 166.68 C168 37.12 358 44.49 520 129.32 C462 244.4 189 238.28 93 166.68Z"/>
     </clipPath>
-    <linearGradient id="prts-inner-fade" gradientUnits="userSpaceOnUse" x1="94" y1="172" x2="162" y2="149">
-      <stop stop-color="white" stop-opacity=".42"/><stop offset="1" stop-color="white"/>
-    </linearGradient>
-    <mask id="prts-sclera-edge" maskUnits="userSpaceOnUse" x="70" y="40" width="470" height="190">
-      <rect x="70" y="40" width="470" height="190" fill="url(#prts-inner-fade)"/>
-    </mask>
-    <radialGradient id="prts-eye-white" cx=".49" cy=".88" r=".6" gradientTransform="translate(0 -.58) scale(1 1.68)">
-      <stop stop-color="#fff6eb"/><stop offset=".49" stop-color="#fff3f4"/>
-      <stop offset=".72" stop-color="#d6cce6"/><stop offset=".92" stop-color="#9b87ac"/>
-      <stop offset="1" stop-color="#574c72"/>
-    </radialGradient>
-    <linearGradient id="prts-white-depth" x1=".54" y1=".96" x2=".46" y2=".02">
-      <stop stop-color="#fbcadb" stop-opacity=".12"/><stop offset=".39" stop-color="#c3b5ef" stop-opacity=".08"/>
-      <stop offset=".63" stop-color="#625686" stop-opacity=".62"/><stop offset=".91" stop-color="#302546"/>
-    </linearGradient>
     <linearGradient id="prts-tear">
       <stop stop-color="#ffac89"/><stop offset=".19" stop-color="#ffd5de"/><stop offset=".38" stop-color="#ffdae6" stop-opacity=".3"/>
       <stop offset=".56" stop-color="#fdf2ff"/><stop offset=".75" stop-color="#fff9f1"/><stop offset="1" stop-color="#ff8e96"/>
@@ -101,10 +86,6 @@ export function signalEye(relay, loss = false) {
       <stop offset=".52" stop-color="#b28dc0"/><stop offset=".82" stop-color="#c27080"/>
       <stop offset="1" stop-color="#ff9077"/>
     </linearGradient>
-    <radialGradient id="prts-canthus" cx=".5" cy=".5" r=".47">
-      <stop stop-color="#ff837e"/><stop offset=".45" stop-color="#ee7d93" stop-opacity=".67"/>
-      <stop offset="1" stop-color="#d28bad" stop-opacity="0"/>
-    </radialGradient>
     <radialGradient id="prts-iris-haze">
       <stop stop-color="#fbaff5" stop-opacity=".36"/><stop offset=".65" stop-color="#e5a5f7" stop-opacity=".26"/>
       <stop offset="1" stop-color="#c689e8" stop-opacity="0"/>
@@ -186,21 +167,10 @@ export function signalEye(relay, loss = false) {
   <g data-prts-eye-feed>
   ${relay ? amiyaEye() + '<g data-prts-priestess-eye>' : ''}
   <path data-prts-cast-ink opacity=".47" fill="url(#prts-eye-lash)" filter="url(#prts-ink-soft)" transform="translate(-1 -3)"/>
-  <path data-prts-eye-crease fill="url(#prts-eye-crease)" opacity=".63" d="M114.81 121.25 C153.79 40.85 243.5 22.57 309.73 31.73 C243.94 24.51 155.55 42.73 114.81 121.25ZM371.99 43.79 Q400.69 53.73 429.63 69.06 Q400.69 55.49 371.99 43.79Z"/>
+  <path data-prts-eye-crease fill="url(#prts-eye-crease)" fill-opacity=".63" d="M114.81 121.25 C153.79 40.85 243.5 22.57 309.73 31.73 C243.94 24.51 155.55 42.73 114.81 121.25ZM371.99 43.79 Q400.69 53.73 429.63 69.06 Q400.69 55.49 371.99 43.79Z"/>
   <path data-prts-eye-lashes fill="url(#prts-feather)" stroke="url(#prts-lash-silk)" stroke-width=".57" stroke-linejoin="round" d="M185.77 77.86 C188.75 75.29 193.55 69.6 194.9 63.06 C193.93 69.57 192.56 75.72 187.98 77.66ZM226.87 61.17 C232.2 57.73 240.94 50.2 243.35 41.73 C241.86 50.12 240.9 57.96 233.67 60.58ZM234.62 59.92 C238.33 57.28 244.33 52.88 246.01 44.92 C244.79 52.84 243.06 57.64 237.34 59.68ZM274.95 55.65 C281.87 52.08 292.99 45.63 296.12 35.8 C293.78 45.56 290.13 52.34 279.2 55.28ZM280.18 56.05 C291.95 50.89 311.45 39.79 316.75 27.85 C313.79 39.58 313.6 50.37 298.88 54.41ZM294.71 55.5 C304.73 51.33 320.78 41.86 325.32 32.83 C321.83 41.77 316 51.44 299.81 55.06ZM328.11 57.6 C340.72 52.86 360.83 45.21 366.55 32.23 C362.01 45.1 353.81 52.93 332.87 57.18ZM325.39 60.38 C348.08 53.28 385.56 41.13 395.79 23.22 C389.9 40.75 388.46 51.45 359.39 57.4ZM347.43 60.76 C367.14 54.91 398.71 40.72 407.65 30.49 C400.8 40.54 389.42 54.34 357.63 59.87ZM369.91 63.98 C384.39 59.74 407.42 50.31 413.99 42.12 C408.65 50.2 398.5 59.5 373.99 63.62ZM399.29 71.99 C420.32 66.68 453.98 55.84 463.51 45.37 C456.14 55.65 443.64 65.8 409.49 71.09ZM393.68 76.21 C423.68 68.96 473.02 56.89 486.56 40.08 C478.4 56.42 474.32 66.07 434.48 72.64ZM416.23 76.58 C441.29 71.58 481.21 61.39 492.58 52.9 C483.47 61.19 466.66 70.29 424.73 75.83ZM440.33 83.71 C460.51 80.62 492.52 75.61 501.68 70.34 C494.15 75.46 479.44 79.41 444.92 83.31ZM447.69 93.06 C478.37 89.22 528.35 82.66 542.22 77.79 C533.03 82.25 523.92 85.62 479.99 90.24ZM472.7 96.86 C498.16 94.3 538.63 89.92 550.18 88.08 C540.76 89.73 522.72 92.26 479.5 96.26Z"/>
   <g clip-path="url(#prts-eye-opening)">
-    <g id="prts-sclera" mask="url(#prts-sclera-edge)">
-      <path fill="url(#prts-eye-white)" d="M70 20H540V250H70Z"/>
-      <path fill="url(#prts-white-depth)" d="M70 20H540V250H70Z"/>
-      <ellipse cx="105" cy="169" rx="86" ry="56" fill="url(#prts-canthus)"/>
-      <ellipse cx="494" cy="137" rx="104" ry="72" opacity=".7" fill="url(#prts-canthus)"/>
-      <path fill="#b45972" opacity=".51" d="M86 163Q116 156 140 144Q127 151 118 161Q112 169 143 175L131 174Q145 184 162 190Q119 183 86 163Z M490 105Q512 135 460 164Q504 149 513 145L543 116Z"/>
-      <path fill="#fff0df" opacity=".76" d="M116 166Q137 154 168 152Q137 157 116 166 M143 171Q163 176 185 168Q166 179 143 171M419 172Q466 159 477 142Q469 158 419 172Z"/>
-      <ellipse cx="155" cy="169" rx="4.6" ry="1.9" fill="#ffedff" opacity=".9" transform="rotate(-12 155 169)"/>
-      <path fill="#ffe5d9" opacity=".65" d="M111 163Q122 157 131 156Q119 163 111 163M136 174Q141 176 148 178Q139 177 136 174 M444 163Q458 158 465 151Q457 160 444 163"/>
-      <path fill="#9c83bd" opacity=".4" d="M117 142Q177 66 255 84Q204 96 169 122L182 118Q154 129 117 142M366 83Q483 89 501 138Q476 117 426 118L439 113Q413 109 357 115Z"/>
-      <ellipse cx="300" cy="205" rx="166" ry="55" fill="url(#prts-iris-haze)"/>
-    </g>
+    <image id="prts-sclera" x="70" y="40" width="470" height="190" href="${typeof __PRTS_SCLERA_TEXTURE__ === 'string' ? __PRTS_SCLERA_TEXTURE__ : ''}"/>
     <g data-prts-eye-iris>
       <!-- Match the two iris diameters at about 184 drawing units. Scale
            around the gaze centre, including the lag and relay samples. -->
@@ -330,11 +300,11 @@ export function signalEye(relay, loss = false) {
         <ellipse data-prts-eye-ripple cx="304" cy="205" rx="46" ry="46" fill="url(#prts-film-ray)"/>
       </g>
     </g>
-    <path data-prts-eye-wet fill="url(#prts-tear)" opacity=".88" d="M107.33 175.14 Q127.22 184.88 152.78 193.98 Q127.22 187.22 107.33 175.14ZM123.69 183.23 Q146.02 191.56 173.27 198.51 Q146.02 193.26 123.69 183.23ZM157.56 195.95 Q186.91 203.38 220.62 209.57 Q186.91 206.34 157.56 195.95ZM255.52 215.21 Q284.05 216.11 312.86 215.69 Q284.05 217.99 255.52 215.21ZM341.63 212.61 Q366.09 208.21 389.13 204.2 Q366.09 211.21 341.63 212.61ZM399.3 202.44 Q409.84 197.62 419.88 196.81 Q409.84 202.22 399.3 202.44ZM427.09 195.47 Q456.31 183.25 478.99 168.3 Q456.31 186.05 427.09 195.47ZM454.68 185.27 Q478.49 172.64 495.96 158.81 Q478.49 176.12 454.68 185.27ZM498.84 156.45 Q506.63 148.5 512.7 141.4 Q506.63 150.42 498.84 156.45Z"/>
+    <path data-prts-eye-wet fill="url(#prts-tear)" fill-opacity=".88" d="M107.33 175.14 Q127.22 184.88 152.78 193.98 Q127.22 187.22 107.33 175.14ZM123.69 183.23 Q146.02 191.56 173.27 198.51 Q146.02 193.26 123.69 183.23ZM157.56 195.95 Q186.91 203.38 220.62 209.57 Q186.91 206.34 157.56 195.95ZM255.52 215.21 Q284.05 216.11 312.86 215.69 Q284.05 217.99 255.52 215.21ZM341.63 212.61 Q366.09 208.21 389.13 204.2 Q366.09 211.21 341.63 212.61ZM399.3 202.44 Q409.84 197.62 419.88 196.81 Q409.84 202.22 399.3 202.44ZM427.09 195.47 Q456.31 183.25 478.99 168.3 Q456.31 186.05 427.09 195.47ZM454.68 185.27 Q478.49 172.64 495.96 158.81 Q478.49 176.12 454.68 185.27ZM498.84 156.45 Q506.63 148.5 512.7 141.4 Q506.63 150.42 498.84 156.45Z"/>
   </g>
-  <path data-prts-eye-contour fill="url(#prts-seam)" opacity=".78" d="M108 177.03 Q138.31 193.36 180.22 205.43 Q138.31 195.96 108 177.03ZM141 196.12 Q174.05 206.66 214.11 212.52 Q174.05 207.86 141 196.12ZM325.99 221.74 Q382.17 216.43 429.76 200.55 Q382.17 219.19 325.99 221.74ZM404.06 214.26 Q454.26 198.25 488.3 170.41 Q454.26 200.49 404.06 214.26ZM468.96 187.66 Q491.94 171.47 507.32 151.74 Q491.94 173.13 468.96 187.66Z"/>
+  <path data-prts-eye-contour fill="url(#prts-seam)" fill-opacity=".78" d="M108 177.03 Q138.31 193.36 180.22 205.43 Q138.31 195.96 108 177.03ZM141 196.12 Q174.05 206.66 214.11 212.52 Q174.05 207.86 141 196.12ZM325.99 221.74 Q382.17 216.43 429.76 200.55 Q382.17 219.19 325.99 221.74ZM404.06 214.26 Q454.26 198.25 488.3 170.41 Q454.26 200.49 404.06 214.26ZM468.96 187.66 Q491.94 171.47 507.32 151.74 Q491.94 173.13 468.96 187.66Z"/>
   <path data-prts-eye-lower fill="url(#prts-eye-lash)" stroke="url(#prts-eye-rim)" stroke-width=".8" d="M196.89 208.27 C316.43 233.27 477.08 214.48 520 129.32 C482.08 219.04 311.43 235.71 196.89 208.27Z"/>
-  <path data-prts-eye-fold fill="none" stroke="url(#prts-eye-crease)" stroke-width="2" opacity="0" d="M325.99 232.74 Q464.45 209.23 510.9 150.13"/>
+  <path data-prts-eye-fold fill="none" stroke="url(#prts-eye-crease)" stroke-width="2" stroke-opacity="0" d="M325.99 232.74 Q464.45 209.23 510.9 150.13"/>
   <path data-prts-eye-corner fill="url(#prts-velvet)" d="M520 129.32 Q496.47 115.75 470.7 104.26 Q509.23 126.99 480.73 174.48 Q513.25 136.9 520 129.32ZM400.73 208.09 Q447.28 195.35 480.71 174.11 Q447.28 198.75 400.73 208.09ZM458.65 187.3 Q497.9 163.92 517.44 134.08 Q497.9 170.72 458.65 187.3ZM407.08 205.48 Q410.25 212.58 415.78 212.42 Q411.3 210.57 410.48 204.02ZM439.86 194.29 Q445.67 205 458.31 204.37 Q448.07 201.91 444.76 192.7ZM448.56 190.95 Q453.38 197.91 466.81 197.05 Q455.93 195.76 451.06 189.57ZM471.25 178.49 Q477.55 183.39 493.35 182.25 Q480.55 181.69 475.45 176.96ZM484.8 168.02 Q493.97 173.64 515.3 172.05 Q498.02 171.6 491.8 166.25ZM492.87 162.12 Q499.48 163.16 516.07 161.79 Q502.63 162.4 497.27 160.57Z"/>
   <path data-prts-eye-lash fill="url(#prts-eye-lash)" stroke="url(#prts-eye-rim)" stroke-width=".46" d="M93 166.68 C168 37.12 358 44.49 520 129.32 C536.02 127.92 554.71 119.16 570.73 88.39 Q559.16 102.76 542.25 106.01 Q552.93 102.41 558.27 91.26 C537.8 108.18 500.51 103.25 465.71 84.87 Q484.15 95.21 493.09 89.04 C465.22 89.09 436.66 69.78 397.49 56.47 C349.19 45.9 292.58 42.92 253.78 48.97 Q173.99 69.5 135.95 107.04 Q109.58 137.96 93 166.68Z"/>
   <path data-prts-eye-bristles fill="url(#prts-eye-lash)" opacity=".88" d="M111.76 135.81 Q141.03 93.7 182.22 71.73 Q141.03 96.98 111.76 135.81ZM147.56 99.01 Q182.66 67.89 226.89 54.58 Q182.66 70.79 147.56 99.01ZM220.9 58.93 Q255.52 45.79 294 43.23 Q255.52 47.75 220.9 58.93ZM355.61 50.78 Q388.59 52.45 422.09 63.66 Q388.59 57.05 355.61 50.78ZM390.47 58.91 Q432.19 69.47 473.69 89.5 Q432.19 71.67 390.47 58.91ZM464.22 99.62 Q531.57 129.2 563.61 116.61 Q533.35 134.38 464.22 99.62Z"/>

@@ -1,12 +1,12 @@
-// All times are in the existing 9 s scene. Choose one plan at mount so
-// pausing, seeking and reparenting the signal cannot change its expression.
+// Plan once on the original 9 s timeline, before extending the reading interval.
+// Pausing, seeking and reparenting the signal must keep the same expression.
 export function planEyeMotion({ random = Math.random, kind, line, first = false, dropAt, relay = false } = {}) {
   const between = (lo, hi) => lo + (hi - lo) * random()
   const roll = random()
   const mood = line?.mood ?? 'reunion'
   // Decode the stress on the same clock as the caption. Small timing
   // changes between phrases are repeatable, even when scrubbing backwards.
-  const emphasis = line ? 4500 + 720 * (line.text.lastIndexOf(line.stress) + 1) / line.text.length : 4680
+  const emphasis = 4500 + (line?.emphasis ?? 180)
   const options = {
     reunion: roll < .43 ? 'single' : roll < .50 ? 'slow' : roll < .75 ? 'half' : roll < .86 ? 'double' : 'still',
     longing: roll < .74 ? 'slow' : 'still',
@@ -75,10 +75,10 @@ export function planEyeMotion({ random = Math.random, kind, line, first = false,
   const linger = mood === 'farewell'
   const slow = mood === 'longing'
   const avert = mood === 'hesitation'
-  if (urgent) pupil.push([4680,.8], [4990,.74], [5370,.86], [6260,.78], [7050,.94])
-  else if (slow) pupil.push([4870,1.09], [5230,1.15], [6060,1.04], [6910,1.13])
-  else if (avert) pupil.push([4810,.92], [5360,1], [5860,.85], [6740,1.07])
-  else if (linger) pupil.push([4850,1.07], [5520,1.11], [6730,.97], [7330,1.16])
+  if (urgent) pupil.push([4680,.8], [emphasis,.74], [Math.max(5370,emphasis+200),.86], [6260,.78], [7050,.94])
+  else if (slow) pupil.push([4870,1.09], [emphasis,1.15], [6060,1.04], [6910,1.13])
+  else if (avert) pupil.push([4810,.92], [emphasis,1], [Math.max(5860,emphasis+300),.85], [6740,1.07])
+  else if (linger) pupil.push([4850,1.07], [emphasis,1.11], [6730,.97], [7330,1.16])
   else pupil.push([4650,1.13], [4900,.96], [5410,1.06], [6320,1.1], [7210,1.02])
   pupil.push([7910,1], [9000,1])
   wet.push([4770,.53,-12], [5320,slow ? .9 : .7,10], [5690,.76,22])
@@ -93,7 +93,7 @@ export function planEyeMotion({ random = Math.random, kind, line, first = false,
     // away or farewell can compete with the interrupted transmission.
     glance(5280, sign * 1.4, -.7, 301)
   } else if (avert) {
-    const t = relay ? 6480 : 5230 + shift
+    const t = relay ? 6480 : emphasis + 90
     const back = t + (relay ? 440 : 870)
     gaze.push([t,20,-6], [t+112,20-sign*38,9], [t+210,20-sign*35,8],
       [back,20-sign*33,7], [back+128,20+sign*2,-7], [back+216,20,-6])
@@ -104,10 +104,10 @@ export function planEyeMotion({ random = Math.random, kind, line, first = false,
       [7160,soft], [7310,soft,1,rest,'ease-in'])
   } else if (urgent) {
     if (!relay) {
-      const t = 5200 + shift
+      const t = Math.max(5200 + shift, emphasis + 60)
       gaze.push([t,20,-6], [t+72,20+sign*19,-12], [t+295,20+sign*16,-10],
         [t+381,20-sign*1.6,-5.5], [t+475,20,-6])
-      lids.push([4500,rest], [4660,wide], [5190,wide,.74,rest], [t+115,wide], [5820,raised])
+      lids.push([4500,rest], [4660,wide], [5190,wide,.74,rest], [t+115,wide], [Math.max(5820,t+300),raised])
     }
     glance(6510,-sign*3.2,-1,175)
     lids.push([relay ? 6110 : 6320,wide,.9,soft], [6870,wide,.71,soft],
@@ -159,21 +159,29 @@ export function applyEyeMotion(eye, plan) {
     const name = animationName.slice(9)
     const duration = effect.getTiming().duration
     if (duration !== 9000) continue
+    // Read each path once, before any writes. Reading back a CSS path after
+    // changing another track can make the browser resolve styles again.
+    const original = effect.getKeyframes()
     if (name === 'lag') {
       // Let the two stale reads build up as the iris moves away. Retire
       // them as the 112 ms copy catches up, before the next lid movement.
-      const frames = [{ offset: 0, opacity: 0, easing: 'step-end' }]
+      // Explicitly hide both SVG copies between slips. With opacity alone,
+      // browsers can keep compositing every animated part of both irises.
+      const lag = (ms, opacity) => ({
+        offset: ms / duration, opacity, visibility: opacity ? 'visible' : 'hidden', easing: 'step-end',
+      })
+      const frames = [lag(0, 0)]
       for (const index of [3, 6]) {
         const [start] = plan.gaze[index]
         const [arrival] = plan.gaze[index + 1]
         const stop = plan.beats.find(beat => beat.start > start)?.start ?? duration
         for (const [ms, opacity] of [[start + 14, .4], [start + 42, .82],
           [arrival + 16, .52], [Math.min(arrival + 100, stop), 0]]) {
-          frames.push({ offset: ms / duration, opacity, easing: 'step-end' })
+          frames.push(lag(ms, opacity))
         }
       }
-      frames.push({ offset: 1, opacity: 0 })
-      pending.push([effect, frames])
+      frames.push(lag(duration, 0))
+      pending.push([effect, frames, original])
       continue
     }
     if (name === 'adjust' || name === 'film' || name === 'ripple') {
@@ -183,11 +191,10 @@ export function applyEyeMotion(eye, plan) {
         ...(name === 'adjust' ? { transform: `scale(${value})` } :
           name === 'film' ? { opacity: value } : { transform: `translateX(${x}px)`, opacity: value }),
       }))
-      pending.push([effect, frames])
+      pending.push([effect, frames, original])
       continue
     }
     if (['focus', 'window', 'depth', 'visitor'].includes(name)) {
-      const original = effect.getKeyframes()
       const delay = name === 'depth' ? 22 : name === 'window' ? 12 : 0
       // Keep the painted glass and the refracted light on opposite sides
       // of the iris. Preserve the original opacity envelopes separately.
@@ -201,10 +208,9 @@ export function applyEyeMotion(eye, plan) {
       for (const { offset, opacity, easing } of original) {
         if (opacity !== undefined) frames.push({ offset, opacity, easing })
       }
-      pending.push([effect, frames])
+      pending.push([effect, frames, original])
       continue
     }
-    const original = effect.getKeyframes()
     if (!original[0]?.d) continue
     // Reuse the authored closed, half-closed and raised poses for every
     // path, including the aperture, both shadows and the wet lower rim.
@@ -235,7 +241,8 @@ export function applyEyeMotion(eye, plan) {
         const mix = (a,b) => Number(a) + (b - a) * fraction
         next.d = end.d.replace(number, v => mix(coords[i++],v).toFixed(2))
         if (i !== coords.length) return false
-        if (end.opacity !== undefined) next.opacity = mix(start.opacity,end.opacity)
+        const alpha = name === 'fold' ? 'strokeOpacity' : 'fillOpacity'
+        if (end[alpha] !== undefined) next[alpha] = mix(start[alpha], end[alpha])
       }
       frames.push(next)
       return true
@@ -285,15 +292,25 @@ export function applyEyeMotion(eye, plan) {
         key(up, end + settle, up.easing)
       } else key(up, end, up.easing)
     }
-    pending.push([effect, frames])
+    pending.push([effect, frames, original])
   }
   // Engines with partial SVG keyframe support can reject a path. In that
   // case restore the authored animations together and keep the scene alive.
   const applied = []
   try {
-    for (const [effect, frames] of pending) {
-      applied.push([effect, effect.getKeyframes()])
-      effect.setKeyframes(frames.sort((a, b) => a.offset - b.offset))
+    for (const [effect, frames, original] of pending) {
+      applied.push([effect, original])
+      frames.sort((a, b) => a.offset - b.offset)
+      // Keep both ends of a hold for seeking. Skip contour interpolation
+      // only when neither the geometry nor its paint changes.
+      if (frames[0]?.d) {
+        for (let i = 1; i < frames.length; i++) {
+          const prev = frames[i - 1], next = frames[i]
+          if (prev.d === next.d && prev.fillOpacity === next.fillOpacity &&
+            prev.strokeOpacity === next.strokeOpacity) prev.easing = 'step-end'
+        }
+      }
+      effect.setKeyframes(frames)
     }
     // Keep the fallback direction and damage schedule if any track failed.
     eye.toggleAttribute?.('data-prts-reverse-search', plan.gaze[0][1] < 20)

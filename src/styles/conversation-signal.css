@@ -97,7 +97,11 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
   & [data-prts-signal-local] { z-index: 1; }
   & [data-prts-signal-screen] {
     z-index: 3;
-    --prts-iris-mask: radial-gradient(var(--prts-iris-area), transparent 54%, black);
+    /* Resting pupil (296,139) relative to the frame centre (320,150).
+       Share the frame geometry so moving the caption needs no layout read. */
+    --prts-eye-unit: calc(var(--prts-eye-width) / 640);
+    --prts-iris-mask: radial-gradient(ellipse calc(174 * var(--prts-eye-unit)) calc(132 * var(--prts-eye-unit))
+      at calc(50% - 24 * var(--prts-eye-unit)) calc(var(--prts-eye-local-y) - 11 * var(--prts-eye-unit)), transparent 54%, black);
     animation: prts-signal-distort var(--prts-signal-duration) steps(1) both, var(--prts-link-distort, none);
   }
 
@@ -132,7 +136,6 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
     height: 100%;
     max-width: none;
   }
-  & #prts-sclera { filter: brightness(.77) saturate(.73); }
   & [data-prts-eye-lashes] { stroke-opacity: .62; }
   & [data-prts-eye-lower], & [data-prts-eye-lash] { stroke-opacity: .46; }
   /* The reflected light continues past the lower rim. Its source follows
@@ -140,12 +143,13 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
   & [data-prts-signal-frame]::after {
     content: "";
     position: absolute;
-    inset: 0;
+    /* Blend only the ellipse at (47%, 66%), with radii of 30% and 24%.
+       Its upward travel is still 9% of the full frame (18.75% of 48%). */
+    inset: 42% 23% 10% 17%;
     color: #ff96ce;
-    background: radial-gradient(ellipse 30% 24% at 47% 66%, currentColor,
+    background: radial-gradient(ellipse 50% 50%, currentColor,
       color-mix(in srgb, currentColor 34%, transparent) 52%, transparent);
     mix-blend-mode: screen;
-    transform-origin: 47% 66%;
     animation: prts-eye-spill var(--prts-signal-duration) ease-in-out both,
       var(--prts-relay-light, none), var(--prts-light-off, none);
   }
@@ -198,7 +202,6 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
     text-shadow: 1px 0 1px var(--prts-caption-halo), -1px 0 1px var(--prts-caption-halo),
       0 1px 1px var(--prts-caption-halo), 0 -1px 1px var(--prts-caption-halo), 0 0 4px var(--prts-caption-halo);
     --prts-caption-half: calc(var(--prts-signal-duration) / 2);
-    --prts-code-time: min(180ms, var(--prts-decode-step) * 2.5);
     animation: prts-signal-caption var(--prts-caption-half) ease-out var(--prts-caption-half) both;
   }
   & [data-prts-caption-vertical] {
@@ -213,23 +216,45 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
     display: inline-block;
     vertical-align: middle;
     line-height: 1;
-    --prts-code-start: calc(var(--prts-caption-half) + var(--prts-letter) * var(--prts-decode-step));
+    --prts-code-start: calc(var(--prts-caption-half) + var(--prts-letter-start));
     animation: prts-letter-reveal var(--prts-code-time) step-end var(--prts-code-start) backwards;
   }
+  /* The symbol, cursor and departing fragments change only in steps.
+     Animate discrete values so the browser can paint them together instead
+     of reserving three compositing layers per letter from the first frame. */
   & [data-prts-code]::before, & [data-prts-code]::after {
     position: absolute;
     inset: 0;
     margin: auto;
     block-size: 1em;
-    opacity: 0;
+    opacity: var(--prts-code-alpha, 0);
     color: var(--prts-caption-code);
     text-shadow: 0 0 1px var(--prts-caption-halo), 0 0 3px var(--prts-caption-halo), 0 0 4px currentColor;
   }
   & [data-prts-code]::before {
-    content: attr(data-prts-code);
-    font: .8em/1 monospace;
-    letter-spacing: 0;
-    animation: prts-letter-code var(--prts-code-time) steps(1) var(--prts-code-start);
+    /* Eight 16-unit cells share the eye's diamond and broken scan lines.
+       Keep the symbols upright in vertical text, independent of font coverage. */
+    content: "";
+    font-size: .8em;
+    inline-size: 1em;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 16'%3E%3Cpath fill='none' stroke='white' stroke-width='1.2' d='M8 1 15 8 8 15 1 8Z M8 5v6 M18 7V2h5m3 0h4v5m0 2v5h-5m-2 0h-5V9m3-1h6 M34 5h8l4 4-4 4h-5M40 1v8 M50 2h12L50 14h12M56 5v6 M65 8l6-6v12zM73 4l5 4-5 4 M82 2h12v12h-5M86 14h-4V6m4 0 4 4 M98 2l12 12V2L98 14z M120 1v4l3 3-3 3v4m0-10-3 3 3 3m-7-3h4m6 0h4'/%3E%3C/svg%3E") var(--prts-symbol-x) center / 800% 100% no-repeat;
+    /* Match the reveal's duration and midpoint so the two paints exchange
+       on the same frame, including at fractional refresh intervals. */
+    animation: prts-letter-code var(--prts-code-time) step-end var(--prts-code-start);
+  }
+  & [data-prts-code="left"] {
+    --prts-fragment: polygon(0 0, 45% 0, 45% 52%, 86% 52%, 86% 66%, 45% 66%, 45% 100%, 0 100%);
+  }
+  & [data-prts-code="right"] {
+    --prts-fragment: polygon(38% 0, 100% 0, 100% 100%, 38% 100%, 38% 38%, 5% 38%, 5% 24%, 38% 24%);
+  }
+  & [data-prts-code="top"] {
+    --prts-fragment: polygon(0 0, 100% 0, 100% 49%, 62% 49%, 62% 90%, 47% 90%, 47% 49%, 0 49%);
+  }
+  & [data-prts-code="mark"] {
+    --prts-fragment-ink: transparent;
+    --prts-fragment-symbol: .86;
   }
   & [data-prts-code]::after {
     content: "";
@@ -241,14 +266,19 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
     font-size: 1.36em;
     letter-spacing: .08em;
     font-weight: 500;
+    /* Follow the reveal colour so the outline stays invisible until decoded. */
+    -webkit-text-stroke: .012em currentColor;
+    &::before { -webkit-text-stroke: 0; }
   }
   /* Stagger the lost fragments. Keep the stressed phrase legible a beat
      longer, and leave the rare interrupted transmission on its own clock. */
   &:not([data-prts-signal-disconnect]) [data-prts-code] {
+    opacity: var(--prts-letter-alpha, 1);
+    transform: var(--prts-letter-shift, none);
     --prts-split: 5px;
     --prts-loss-delay: 0ms;
     animation: prts-letter-reveal var(--prts-code-time) step-end var(--prts-code-start) backwards,
-      prts-letter-loss 480ms steps(1) calc(var(--prts-drop-at, 7500ms) + var(--prts-loss-delay)) forwards;
+      prts-letter-loss 480ms steps(1) calc(var(--prts-drop-at, var(--prts-caption-end)) + var(--prts-loss-delay)) forwards;
     &:nth-child(3n) { --prts-loss-delay: 80ms; --prts-split: -7px; }
     &:nth-child(3n + 1) { --prts-loss-delay: 155ms; --prts-split: -3px; }
     &[data-prts-stress] { --prts-loss-delay: 245ms; }
@@ -335,15 +365,21 @@ html[data-dsh-prts] [data-prts-conversation-signal][data-prts-signal-drop] {
 
 @keyframes prts-letter-reveal {
   from { color: transparent; text-shadow: none; }
+  50% {
+    color: var(--prts-fragment-ink, var(--prts-caption-code));
+    clip-path: var(--prts-fragment, none);
+    text-shadow: 0 0 3px currentColor;
+    -webkit-text-stroke-color: transparent;
+  }
 }
 @keyframes prts-letter-code {
-  0% { opacity: .86; }
-  48% { content: attr(data-prts-next-code); opacity: .62; }
+  0% { --prts-code-alpha: .86; }
+  50% { --prts-code-alpha: var(--prts-fragment-symbol, 0); }
 }
 @keyframes prts-letter-cursor {
-  from { opacity: 1; }
+  from { --prts-code-alpha: 1; }
 }
-/* The second half of the scene runs from 4.5s to 9s. */
+/* The base caption runs from 4.5s to 9s. Long lines extend the fully visible pose. */
 @keyframes prts-signal-caption {
   0% { opacity: 0; }
   4%, 66.667% { opacity: 1; filter: none; }
@@ -351,13 +387,13 @@ html[data-dsh-prts] [data-prts-conversation-signal][data-prts-signal-drop] {
   83%, 100% { opacity: 0; filter: blur(3px); }
 }
 @keyframes prts-letter-loss {
-  0% { opacity: 1; }
-  14% { transform: translateX(var(--prts-split)); text-shadow: -2px 0 var(--prts-caption-code), 2px 0 #c984ae; }
-  27% { transform: none; opacity: .85; }
-  46% { clip-path: polygon(0 0,100% 0,100% 28%,0 28%,0 42%,100% 42%,100% 81%,0 81%); opacity: .68; }
-  63% { transform: translateX(calc(-1.5 * var(--prts-split))); clip-path: inset(34% 0 23%); opacity: .54; }
-  82% { transform: translateX(var(--prts-split)); clip-path: inset(74% 0 8%); opacity: .4; }
-  100% { opacity: 0; }
+  0% { --prts-letter-alpha: 1; }
+  14% { --prts-letter-shift: translateX(var(--prts-split)); text-shadow: -2px 0 var(--prts-caption-code), 2px 0 #c984ae; }
+  27% { --prts-letter-shift: none; --prts-letter-alpha: .85; }
+  46% { clip-path: polygon(0 0,100% 0,100% 28%,0 28%,0 42%,100% 42%,100% 81%,0 81%); --prts-letter-alpha: .68; }
+  63% { --prts-letter-shift: translateX(calc(-1.5 * var(--prts-split))); clip-path: inset(34% 0 23%); --prts-letter-alpha: .54; }
+  82% { --prts-letter-shift: translateX(var(--prts-split)); clip-path: inset(74% 0 8%); --prts-letter-alpha: .4; }
+  100% { --prts-letter-alpha: 0; }
 }
 @keyframes prts-signal-caption-loss {
   0% { opacity: 0; }
@@ -384,7 +420,7 @@ html[data-dsh-prts] [data-prts-conversation-signal][data-prts-signal-drop] {
   27%, 48% { opacity: .22; transform: scale(.92); }
   53.333% { opacity: .48; transform: scale(1.2); }
   59%, 64% { opacity: .34; transform: scale(1); }
-  72%, 80.778% { opacity: .19; transform: translateY(-9%) scale(.86); }
+  72%, 80.778% { opacity: .19; transform: translateY(-18.75%) scale(.86); }
 }
 @keyframes prts-eye-extinguish {
   to { opacity: 0; }
@@ -431,10 +467,10 @@ html[data-dsh-prts] [data-prts-conversation-signal][data-prts-signal-drop] {
   22.833%, 61.667%, 89.5% { filter: url(#prts-lash-drift); }
 }
 @keyframes prts-lash-noise {
-  0%, 61.9% { opacity: 0; transform: translate(0, 0); }
-  62.5% { opacity: .8; transform: translate(3px, -1px); }
-  63.5% { opacity: .36; transform: translate(11px, -3px); }
-  64.5%, 100% { opacity: 0; transform: translate(22px, -6px); }
+  0%, 61.9% { visibility: hidden; opacity: 0; transform: translate(0, 0); }
+  62.5% { visibility: visible; opacity: .8; transform: translate(3px, -1px); }
+  63.5% { visibility: visible; opacity: .36; transform: translate(11px, -3px); }
+  64.5%, 100% { visibility: hidden; opacity: 0; transform: translate(22px, -6px); }
 }
 @keyframes prts-signal-text-breaks {
   0%, 3.667%, 16.333%, 25.333%, 37%, 95%, 100% { backdrop-filter: none; opacity: 0; }
@@ -576,15 +612,15 @@ html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
   88%, 100% { transform: scale(.7); opacity: .5; }
 }
 @keyframes prts-eye-echo {
-  0%, 51% { opacity: 0; transform: scale(.71); }
-  54% { opacity: .36; transform: scale(.98); }
-  59.5%, 100% { opacity: 0; transform: scale(1.42); }
+  0%, 51% { visibility: hidden; opacity: 0; transform: scale(.71); }
+  54% { visibility: visible; opacity: .36; transform: scale(.98); }
+  59.5%, 100% { visibility: hidden; opacity: 0; transform: scale(1.42); }
 }
 @keyframes prts-eye-trace {
-  0%, 48.6% { stroke-dashoffset: 24; opacity: 0; }
-  50% { opacity: .97; }
-  54% { opacity: .95; }
-  56.5%, 100% { stroke-dashoffset: -100; opacity: 0; }
+  0%, 48.6% { stroke-dashoffset: 24; visibility: hidden; opacity: 0; }
+  50% { visibility: visible; opacity: .97; }
+  54% { visibility: visible; opacity: .95; }
+  56.5%, 100% { stroke-dashoffset: -100; visibility: hidden; opacity: 0; }
 }
 /* The moving highlight is clipped by the live contour of the tear film. */
 @keyframes prts-eye-ripple {
@@ -607,9 +643,9 @@ html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
 /* Sample the original gaze motion at two delays. Switch trailing sides
    while hidden, between the two changes of fixation. */
 @keyframes prts-eye-lag {
-  0%, 33.2%, 39.6%, 100% { opacity: 0; }
-  30%, 36.5% { opacity: .82; }
-  32.5%, 39% { opacity: .52; }
+  0%, 33.2%, 39.6%, 100% { visibility: hidden; opacity: 0; }
+  30%, 36.5% { visibility: visible; opacity: .82; }
+  32.5%, 39% { visibility: visible; opacity: .52; }
 }
 @keyframes prts-eye-trail {
   35%, 100% { clip-path: var(--prts-trail-mask); }
@@ -659,9 +695,9 @@ html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
   72%, 100% { opacity: .84; transform: scale(1); }
 }
 @keyframes prts-eye-bloom {
-  0%, 51% { opacity: 0; transform: scaleX(.72); }
-  53.333% { opacity: .52; transform: scaleX(.94); }
-  60%, 100% { opacity: 0; transform: scaleX(1.12); }
+  0%, 51% { visibility: hidden; opacity: 0; transform: scaleX(.72); }
+  53.333% { visibility: visible; opacity: .52; transform: scaleX(.94); }
+  60%, 100% { visibility: hidden; opacity: 0; transform: scaleX(1.12); }
 }
 
 /* Both feeds are opaque. Only their common tear boundary changes. */

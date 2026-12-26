@@ -221,17 +221,20 @@ export function signalEyeCss() {
   for (const part of Object.keys(open)) {
     if (part === 'opacity') continue
     const name = part === 'opening' ? 'open' : part
+    // Each of these paths has only one paint. Fade that paint with the
+    // changing contour instead of compositing the whole path separately.
+    const paint = part === 'fold' ? 'stroke' : 'fill'
     const path = pose => `path("${pose[part]}")`
     const frame = (times, pose, easing = '', shape = path(pose)) => {
       const opacity = pose.opacity[part]
-      const alpha = opacity === undefined ? '' : `opacity: ${opacity};`
+      const alpha = opacity === undefined ? '' : `${paint}-opacity: ${opacity};`
       const timing = easing ? `animation-timing-function: ${easing};` : ''
       return `${times} { d: ${shape}; ${alpha} ${timing} }`
     }
     // One continuous lift with a soft landing. Keep the rim, lashes and
     // aperture on the same easing so their edges never pull apart.
     rules.push(`@keyframes prts-eye-${name} {
-      ${frame('0%, 7.333%, 10%, 13.333%, 87.889%, 100%', closed)}
+      ${frame(part === 'lash' ? '0%, 7.333%, 10%, 13.333%, 87.889%, 100%' : '0%, 87.889%, 100%', closed)}
       ${part === 'lash' ? frame('8.667%, 11.667%', flutter) : ''}
       ${frame('15.333%', closed, 'cubic-bezier(.25, 0, .27, 1)')}
       ${frame('27%, 29%, 36.556%, 50%', open)}

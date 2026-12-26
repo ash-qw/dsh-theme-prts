@@ -74,6 +74,19 @@ const [rawCssText, stabilizationCss, rawRefinementCss, themeSettingsWorkbenchCss
 
 const svgData = async path => `data:image/svg+xml;base64,${(await readFile(resolve(root, path))).toString('base64')}`
 
+// Cache the shared eye white at twice its drawing resolution. Apply the
+// original CSS brightness(.77) saturate(.73) in sRGB, preserving mask alpha.
+async function scleraTexture() {
+  const { data, info } = await sharp(resolve(root, 'src/assets/signals/sclera.svg'))
+    .ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = .213 * data[i] + .715 * data[i + 1] + .072 * data[i + 2]
+    for (let c = i; c < i + 3; c++) data[c] = Math.round(.77 * (.73 * data[c] + .27 * gray))
+  }
+  const art = await sharp(data, { raw: info }).webp({ quality: 87, effort: 6, smartSubsample: true }).toBuffer()
+  return `data:image/webp;base64,${art.toString('base64')}`
+}
+
 async function pinShadow(svg, color, cell) {
   // Only the cast shadow follows the palette. Keep the contact crease dark.
   const image = sharp(Buffer.from(svg.replaceAll('currentColor', color)), { density: 144 })
@@ -239,6 +252,7 @@ const bundle = await build({
   define: {
     __PRTS_AMIYA_IRIS__: JSON.stringify('data:image/webp;base64,' +
       (await readFile(resolve(root, 'src/assets/signals/amiya-iris.webp'))).toString('base64')),
+    __PRTS_SCLERA_TEXTURE__: JSON.stringify(await scleraTexture()),
     __PRTS_IRIS_TEXTURE__: JSON.stringify('data:image/webp;base64,' +
       (await readFile(resolve(root, 'src/assets/signals/iris.webp'))).toString('base64')),
   },
