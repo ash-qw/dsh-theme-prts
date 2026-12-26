@@ -1,5 +1,6 @@
 import { setText } from './set-text.js'
 import { mountFileDrop } from './file-drop.js'
+import { createWallpaperGlass } from './wallpaper-glass.js'
 import { createBackgroundLayout } from './background-layout.js'
 import { mountBackgroundRegionEditor, backgroundRegionMarkup } from './background-region-editor.js'
 import { opacityDialMarkup, mountOpacityDials } from './opacity-dial.js'
@@ -36,12 +37,14 @@ export function createBackgroundStore({ window, document }) {
   }
   const listeners = new Set()
   const layout = createBackgroundLayout({window,document})
+  const glass = createWallpaperGlass({ window, document, backgroundImageUrl })
   const abort = window.AbortController ? new window.AbortController() : null
   const apply = value => {
     if (disposed || !Number.isSafeInteger(value.revision) || value.revision <= state.revision) return
     state = value
     syncWallpaper()
     layout.update(state)
+    glass.update(state)
     for (const slot of Object.keys(backgroundLabels)) {
       const url = backgroundImageUrl(state[slot])
       const root = document.documentElement
@@ -66,7 +69,7 @@ export function createBackgroundStore({ window, document }) {
   return {
     get revision() { return state.revision },
     snapshot: () => state, refresh, applySnapshot: apply,
-    setEnabled: value => layout.setEnabled(value),
+    setEnabled(value) { layout.setEnabled(value); glass.setEnabled(value) },
     subscribe(fn) { listeners.add(fn); fn(state); return () => listeners.delete(fn) },
     async save(slot, image, revision = state.revision) {
       try { return await request({ slot, image, revision }) }
@@ -79,6 +82,7 @@ export function createBackgroundStore({ window, document }) {
     dispose() {
       wallpaper?.remove()
       layout.dispose()
+      glass.dispose()
       document.documentElement.style.removeProperty('--prts-sidebar-image-ratio')
       disposed = true; abort?.abort(); listeners.clear()
       for (const slot of Object.keys(backgroundLabels)) {

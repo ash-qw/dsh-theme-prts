@@ -1,0 +1,282 @@
+import { expect, test } from '@playwright/test'
+import sharp from 'sharp'
+
+const wallpaper = { id: '12345678-1234-1234-1234-123456789abc', width: 1440, height: 900 }
+const bubbles = '[data-chat-flow] :is([data-message-bubble], [data-prts-ai-surface])'
+
+async function mount(page, backgroundMode, running, region = null) {
+  const { width, height } = wallpaper
+  await page.setViewportSize({ width, height })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' })
+  await page.addInitScript(backgroundMode => {
+    localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 1, value: {
+      enabled: true, bootAnimation: false, motion: 'system', cursor: 'system', railDefaultHidden: true,
+      conversationStyle: 'deck-chat', backgroundMode, bakerBlur: 8, sidebarBlur: 0, sessionFlow: true, sessionFlowStyle: 'resonance',
+    } }))
+  }, backgroundMode)
+  const bands = Array.from({ length: 24 }, (_, i) =>
+    `<rect x="${i * 60}" width="60" height="900" fill="hsl(${i * 75},75%,50%)"/>`).join('')
+  const image = await sharp(Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">${bands}</svg>`)).png().toBuffer()
+  const slot = backgroundMode === 'full' ? 'full' : 'conversation'
+  await page.route('**/prts-theme-api/backgrounds/configuration', route => route.fulfill({ json: {
+    revision: 1, [slot]: { ...wallpaper, region },
+    sidebar: { ...wallpaper, id: 'abcdef01-abcd-abcd-abcd-abcdef012345' },
+  } }))
+  await page.route('**/prts-theme-api/backgrounds/image/*', route => route.fulfill({ contentType: 'image/png', body: image }))
+  await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
+  await expect(page.locator('html')).toHaveAttribute('data-prts-conversation-style', 'deck-chat')
+  await page.mouse.move(900, 800)
+  const scroll = page.locator('[data-conversation-scroll]')
+  await scroll.evaluate((node, running) => {
+    const { sessionList, sessionState, sessionStatus } = window.__PRTS_FIXTURE_RUNTIME__
+    const list = sessionList.getSnapshot()
+    const id = list.current
+    const session = { ...list.byId[id], running, retainedBy: { mainView: 1 } }
+    sessionList.set({ ...list, byId: { ...list.byId, [id]: session }, jobsBySession: running ? list.jobsBySession : {} })
+    if (!running) {
+      sessionState.set({ ...sessionState.getSnapshot(), running: false, runningCalls: [] })
+      sessionStatus.set(new Map([[id, { running: false }]]))
+    }
+    const main = node.closest('[data-slot="conversation"]')
+    main.dataset.conversationVariant = 'main'
+    main.dataset.conversationSession = id
+    node.style.cssText = 'height:500px;overflow:auto;scroll-behavior:auto'
+    node.innerHTML = `<section data-chat-flow style="min-height:1600px;padding-top:100px">
+      <div data-slot="conversation.chat.flow">
+        <div data-chat-flow-kind="user">
+          <div class="fixture_bubble" data-message-bubble><div data-markdown>用户消息</div></div>
+        </div>
+        <div data-chat-flow-kind="assistant-step" data-chat-group-part="response">
+          <div class="glass_root"><div class="glass_body">
+            <div class="glass_markdown" data-markdown data-text-interaction-source>助手回复</div>
+          </div></div>
+        </div>
+      </div>
+    </section>`
+  }, running)
+  await expect(scroll.locator(bubbles)).toHaveCount(2)
+  await expect(scroll).toHaveAttribute('data-prts-wallpaper-glass')
+  return scroll
+}
+
+const glassImage = scroll => scroll.evaluate(node => node.style.getPropertyValue('--prts-wallpaper-glass'))
+const cachedGlass = scroll => scroll.locator(bubbles).evaluateAll(nodes => nodes.map(node => {
+  const style = getComputedStyle(node, '::before')
+  return style.backdropFilter === 'none' && style.backgroundImage.includes('url(') && style.maskImage.includes('data:image/svg+xml')
+}))
+
+test('scrolling a running chat uses live glass until it settles without interrupting the sand', async ({ page }) => {
+  const scroll = await mount(page, 'split', true)
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, true])
+  const grains = page.locator('[data-prts-sand-frames]')
+  await expect(grains).toBeVisible()
+  const sand = await grains.evaluateHandle(async node => {
+    const [animation] = node.getAnimations()
+    await animation.ready
+    return { animation, start: animation.currentTime }
+  })
+  const original = await glassImage(scroll)
+  const live = await scroll.evaluate(async (node, selector) => {
+    const moved = new Promise(resolve => node.addEventListener('scroll', resolve, { once: true }))
+    node.scrollTop = 48
+    await moved
+    await new Promise(requestAnimationFrame)
+    return {
+      cached: node.hasAttribute('data-prts-wallpaper-glass'),
+      filters: [...node.querySelectorAll(selector)].map(bubble => getComputedStyle(bubble, '::before').backdropFilter),
+    }
+  }, bubbles)
+  expect(live).toEqual({ cached: false, filters: ['blur(8px) saturate(1.08)', 'blur(8px) saturate(1.08)'] })
+  await expect(scroll).toHaveAttribute('data-prts-wallpaper-glass')
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, true])
+  expect(await glassImage(scroll)).toBe(original)
+  expect(await grains.evaluate((node, { animation, start }) => ({
+    same: node.getAnimations()[0] === animation, advanced: animation.currentTime > start,
+    state: animation.playState, speed: animation.playbackRate,
+    fps: (animation.effect.getKeyframes().length - 1) * 1000 / animation.effect.getTiming().duration,
+  }), sand)).toEqual({ same: true, advanced: true, state: 'running', speed: 1, fps: 24 })
+})
+
+test('an idle chat releases cached glass when the wallpaper or deck chat is disabled', async ({ page }) => {
+  const scroll = await mount(page, 'full', false)
+  const configure = (key, value) => page.evaluate(([key, value]) => {
+    const form = window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm
+    return form.mutate([{ op: 'set', path: [key], value }], form.getSnapshot().revision)
+  }, [key, value])
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, true])
+  await configure('backgroundMode', 'off')
+  await expect(scroll).not.toHaveAttribute('data-prts-wallpaper-glass')
+  await expect.poll(() => cachedGlass(scroll)).toEqual([false, false])
+  await configure('backgroundMode', 'full')
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, true])
+  await configure('conversationStyle', 'native')
+  await expect(scroll).not.toHaveAttribute('data-prts-wallpaper-glass')
+  await expect(page.locator('html')).toHaveAttribute('data-prts-conversation-style', 'native')
+})
+
+test('restoring a completed chat and following layout changes keep the same glass', async ({ page }) => {
+  const scroll = await mount(page, 'split', false)
+  const original = await glassImage(scroll)
+  const states = await scroll.evaluate(async node => {
+    const next = node.cloneNode(true)
+    next.removeAttribute('data-prts-wallpaper-glass')
+    next.style.removeProperty('--prts-wallpaper-glass')
+    const flow = next.querySelector('[data-chat-flow]')
+    flow.setAttribute('data-chat-following-tail', '')
+    node.replaceWith(next)
+    const states = []
+    for (const height of [1600, 1660]) {
+      const moved = new Promise(resolve => next.addEventListener('scroll', resolve, { once: true }))
+      flow.style.minHeight = height + 'px'
+      next.scrollTop = next.scrollHeight
+      await moved
+      await new Promise(requestAnimationFrame)
+      const body = next.querySelector('[data-prts-ai-surface]')
+      states.push({
+        cached: next.hasAttribute('data-prts-wallpaper-glass'),
+        color: getComputedStyle(body).backgroundColor,
+        filter: getComputedStyle(body, '::before').backdropFilter,
+      })
+    }
+    return states
+  })
+  for (const state of states) {
+    expect(state).toEqual({ cached: true, color: 'rgba(0, 0, 0, 0)', filter: 'none' })
+  }
+  expect(await glassImage(scroll)).toBe(original)
+})
+
+test('following a growing reply keeps history cached and the active bubble live', async ({ page }) => {
+  const scroll = await mount(page, 'split', true)
+  const original = await glassImage(scroll)
+  const flow = scroll.locator('[data-chat-flow]')
+  await flow.evaluate(node => {
+    node.setAttribute('data-chat-following-tail', '')
+    node.querySelector('.glass_root').setAttribute('data-streaming', '')
+  })
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, false])
+  for (const height of [1600, 1640, 1680]) {
+    const styles = await scroll.evaluate(async (node, height) => {
+      const moved = new Promise(resolve => node.addEventListener('scroll', resolve, { once: true }))
+      node.querySelector('[data-chat-flow]').style.minHeight = height + 'px'
+      node.querySelector('.glass_markdown').append(' next')
+      node.scrollTop = node.scrollHeight
+      await moved
+      await new Promise(requestAnimationFrame)
+      const active = getComputedStyle(node.querySelector('[data-prts-ai-surface]'), '::before')
+      return {
+        cached: node.hasAttribute('data-prts-wallpaper-glass'),
+        filter: active.backdropFilter, masked: active.maskImage.includes('data:image/svg+xml'),
+      }
+    }, height)
+    expect(styles).toEqual({ cached: true, filter: 'blur(8px) saturate(1.08)', masked: true })
+  }
+  await flow.locator('[data-streaming]').evaluate(node => node.removeAttribute('data-streaming'))
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, true])
+  expect(await glassImage(scroll)).toBe(original)
+})
+
+test('manual scrolling overrides tail following and older hosts fall back to live glass', async ({ page }) => {
+  const scroll = await mount(page, 'full', true)
+  const original = await glassImage(scroll)
+  const flow = scroll.locator('[data-chat-flow]')
+  await flow.evaluate(node => {
+    node.setAttribute('data-chat-following-tail', '')
+    node.querySelector('[data-prts-ai-surface]').setAttribute('data-streaming', '')
+    node.parentElement.scrollTop = node.parentElement.scrollHeight
+  })
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, false])
+  // The wheel reaches the theme before the host drops its follow marker.
+  expect(await scroll.evaluate(node => {
+    node.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true }))
+    return node.hasAttribute('data-prts-wallpaper-glass')
+  })).toBe(false)
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, false])
+  const move = toBottom => scroll.evaluate(async (node, toBottom) => {
+    const moved = new Promise(resolve => node.addEventListener('scroll', resolve, { once: true }))
+    node.scrollTop = toBottom ? node.scrollHeight : 80
+    await moved
+    return node.hasAttribute('data-prts-wallpaper-glass')
+  }, toBottom)
+  expect(await move(false)).toBe(false)
+  await flow.evaluate(node => node.removeAttribute('data-chat-following-tail'))
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, false])
+  expect(await move(true)).toBe(false)
+  await expect.poll(() => cachedGlass(scroll)).toEqual([true, false])
+  expect(await glassImage(scroll)).toBe(original)
+})
+
+test('only a separate zero-blur sidebar can saturate its own image', async ({ page }) => {
+  await mount(page, 'split', false)
+  const sidebar = page.locator('[data-prts-region="sessions"]')
+  const styles = () => sidebar.evaluate(node => {
+    const layer = getComputedStyle(node, '::after')
+    return [getComputedStyle(node, '::before').backdropFilter, layer.filter, layer.content]
+  })
+  expect(await styles()).toEqual(['none', 'saturate(1.15)', '""'])
+  await page.evaluate(() => document.documentElement.style.setProperty('--prts-sidebar-blur', '10px'))
+  expect(await styles()).toEqual(['blur(10px) saturate(1.15)', 'none', 'none'])
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--prts-sidebar-blur', '0px')
+    document.documentElement.removeAttribute('data-prts-background-sidebar')
+  })
+  expect(await styles()).toEqual(['blur(0px) saturate(1.15)', 'none', 'none'])
+})
+
+test('resize discards an outdated decode and a failed rebuild leaves live glass', async ({ page }) => {
+  const scroll = await mount(page, 'full', false)
+  const first = await glassImage(scroll)
+  await page.evaluate(() => {
+    const decode = HTMLImageElement.prototype.decode
+    const revoke = URL.revokeObjectURL
+    window.revoked = []
+    URL.revokeObjectURL = url => { window.revoked.push(url); revoke(url) }
+    HTMLImageElement.prototype.decode = function () {
+      if (!this.src.startsWith('blob:')) return decode.call(this)
+      HTMLImageElement.prototype.decode = decode
+      window.delayedUrl = this.src
+      return new Promise(resolve => { window.finishDecode = resolve })
+    }
+    document.documentElement.style.setProperty('--prts-baker-blur', '12px')
+  })
+  await page.waitForFunction(() => !!window.finishDecode)
+  await expect(scroll).not.toHaveAttribute('data-prts-wallpaper-glass')
+  expect(await page.evaluate(() => window.revoked.includes(window.delayedUrl))).toBe(false)
+  expect(await page.evaluate(first => window.revoked.some(url => first.includes(url)), first)).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await expect(scroll).toHaveAttribute('data-prts-wallpaper-glass')
+  const next = await glassImage(scroll)
+  expect(next).not.toBe(first)
+  await page.evaluate(() => window.finishDecode())
+  await page.waitForFunction(() => window.revoked.includes(window.delayedUrl))
+  expect(await glassImage(scroll)).toBe(next)
+  await page.evaluate(() => {
+    HTMLCanvasElement.prototype.toBlob = callback => { callback(null); window.encodeFailed = true }
+    document.documentElement.style.setProperty('--prts-background-shade', '20%')
+  })
+  await page.waitForFunction(() => window.encodeFailed)
+  await expect(scroll).not.toHaveAttribute('data-prts-wallpaper-glass')
+  expect(await glassImage(scroll)).toBe('')
+  expect(await scroll.locator(bubbles).first().evaluate(node => getComputedStyle(node, '::before').backdropFilter))
+    .toBe('blur(12px) saturate(1.08)')
+})
+
+test('the cached wallpaper follows the protected crop when the viewport narrows', async ({ page }) => {
+  const scroll = await mount(page, 'full', false, { x: .9, y: 0, width: .1, height: 1 })
+  const sample = x => scroll.evaluate(async (node, x) => {
+    const image = new Image()
+    image.src = node.style.getPropertyValue('--prts-wallpaper-glass').match(/blob:[^")]+/)[0]
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, -x, -450, innerWidth, innerHeight)
+    return [...ctx.getImageData(0, 0, 1, 1).data]
+  }, x)
+  const original = await glassImage(scroll)
+  const protectedBand = await sample(570)
+  expect(await sample(300)).not.toEqual(protectedBand)
+  // The right edge stays in view, so a 540px shrink moves x=570 to x=30.
+  await page.setViewportSize({ width: 900, height: 900 })
+  await expect.poll(() => glassImage(scroll)).not.toBe(original)
+  await expect(scroll).toHaveAttribute('data-prts-wallpaper-glass')
+  expect(await sample(30)).toEqual(protectedBand)
+})

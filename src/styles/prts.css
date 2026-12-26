@@ -1379,7 +1379,7 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role
   left: -80px;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
+html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surface] {
   position: relative;
   box-sizing: border-box;

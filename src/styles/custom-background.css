@@ -21,6 +21,24 @@ background:linear-gradient(var(--prts-background-wash),var(--prts-background-was
   will-change: opacity;
   background: var(--prts-background-sidebar) calc(var(--prts-wall-x) - var(--prts-nav-width)) var(--prts-protected-sidebar-y, 50%) / var(--prts-wall-width) auto no-repeat;
   box-shadow: inset 0 0 0 100vmax var(--prts-background-wash);
+  /* Saturate the wallpaper once, including its wash. */
+  @container style(--prts-sidebar-blur: 0px) {
+    background-size: 0 0;
+    box-shadow: none;
+    &::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: inherit;
+      background-size: var(--prts-wall-width) auto;
+      box-shadow: inset 0 0 0 100vmax var(--prts-background-wash);
+      filter: saturate(1.15);
+      will-change: opacity;
+    }
+  }
 }
 }
 html[data-dsh-prts][data-prts-rail-mode="overlay"]:is([data-prts-background-mode="split"][data-prts-background-sidebar],[data-prts-background-mode="full"][data-prts-background-full]) [data-prts-nav-rail] { background: transparent; }
@@ -135,12 +153,9 @@ html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-f
 [data-prts-background-images] { grid-template-columns: 1fr; }
 }
 [data-prts-background-settings] [hidden] { display: none !important; }
-/* The native fade ends in a solid sidebar color and would cover a custom image. */
-html[data-dsh-prts][data-prts-background-mode="full"][data-prts-background-full] [data-prts-region="sessions"] [data-slot="sidebar.workspaces"] span[class$="_fade"],
-html[data-dsh-prts][data-prts-background-mode="split"][data-prts-background-sidebar] [data-prts-region="sessions"] [data-slot="sidebar.workspaces"] span[class$="_fade"] { display: none !important; }
-
 /* Filter the plate, not the ancestor of fixed controls. */
-html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"]:is([data-prts-background-sidebar],[data-prts-background-conversation])) [data-prts-region="sessions"]::before {
+html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"]:is([data-prts-background-sidebar],[data-prts-background-conversation])) [data-prts-region="sessions"] {
+&::before {
 content: "";
 position: absolute;
 inset: 0;
@@ -151,13 +166,17 @@ background: color-mix(in srgb, var(--prts-panel) var(--prts-sidebar-opacity, 6%)
 backdrop-filter: blur(var(--prts-sidebar-blur, 8px)) saturate(1.15);
 box-shadow: inset -1px 0 color-mix(in srgb, var(--prts-ink) 10%, transparent), inset 0 1px rgb(255 255 255 / 8%);
 }
+
 /* Raise sidebar controls above glass. */
-html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"]:is([data-prts-background-sidebar],[data-prts-background-conversation])) [data-prts-region="sessions"] [data-slot="sidebar"] > :first-child {
+& [data-slot="sidebar"] > :first-child {
 position: relative;
 z-index: 1;
 }
+}
 
 html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"][data-prts-background-sidebar]) {
+/* Hide the opaque workspace fade above custom images. */
+& [data-prts-region="sessions"] [data-slot="sidebar.workspaces"] span[class$="_fade"] { display: none !important; }
 /* Opacity on the parent isolates backdrop sampling during slide-in. */
 &[data-prts-rail-mode="overlay"] [data-prts-nav-rail]{opacity:1;transition:transform 180ms var(--prts-ease-snap),visibility 0s linear 180ms}
 &[data-prts-rail-mode="overlay"][data-prts-rail-open] [data-prts-nav-rail]{transition-delay:0s}
@@ -210,17 +229,18 @@ box-shadow: inset 0 1px rgb(255 255 255 / 8%);
 }
 
 }
-/* The solid rail stays dark in both schemes; use the same light feedback
-* instead of the conversation palette's light-mode ink/surface colors. */
-html[data-dsh-prts]:not([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"][data-prts-background-sidebar]) [data-prts-nav-rail] button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+/* The solid rail stays dark in both schemes. */
+html[data-dsh-prts]:not([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"][data-prts-background-sidebar]) [data-prts-nav-rail] button {
+&:is(:hover, :focus-visible, [aria-expanded="true"]) {
 background: rgb(255 255 255 / 8%);
 color: #f3f6f7 !important;
 box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
 }
-html[data-dsh-prts]:not([data-prts-background-mode="full"][data-prts-background-full],[data-prts-background-mode="split"][data-prts-background-sidebar]) [data-prts-nav-rail] button:active {
+&:active {
 background: rgb(255 255 255 / 14%);
 color: #f3f6f7 !important;
 box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
+}
 }
 
 /* Baker keeps its game palette; only a real conversation wallpaper enables glass. */
@@ -273,6 +293,13 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"]:is(
     radial-gradient(circle at left top, #000 17.5px, transparent 18px) right 10px bottom 0 / 18px 18px,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 18'%3E%3Cpath d='M10 0H0V18Q0 6 10 0Z'/%3E%3C/svg%3E") right top / 10px 18px;
   mask-repeat: no-repeat;
+}
+& [data-prts-wallpaper-glass] [data-chat-flow]
+:is([data-prts-ai-surface], [data-chat-flow-kind="user"] :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))):not(:where([data-streaming], [data-streaming] *))::before {
+  --prts-glass-tint: var(--prts-bubble-surface, var(--prts-chat-user-surface));
+  background: linear-gradient(var(--prts-glass-tint), var(--prts-glass-tint)), var(--prts-wallpaper-glass) fixed left top / 100vw 100vh no-repeat;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 }
 
@@ -363,11 +390,11 @@ border-radius: 6px;
 background: var(--prts-background-full, linear-gradient(135deg, #8bb6c2, #c7b69c)) center / cover;
 --prts-preview-surface: var(--prts-panel);
 }
-html[data-prts-background-mode="split"] [data-prts-material-preview="sidebarOpacity"] { background-image: var(--prts-background-sidebar, var(--prts-background-conversation, linear-gradient(135deg, #8bb6c2, #c7b69c))); }
-html[data-prts-background-mode="split"] [data-prts-material-preview="rightSidebarOpacity"] { background-image: var(--prts-background-conversation, linear-gradient(135deg, #8bb6c2, #c7b69c)); }
-html[data-prts-background-mode="split"] [data-prts-material-preview="railOpacity"] { background-image: var(--prts-background-sidebar, linear-gradient(135deg, #8bb6c2, #c7b69c)); }
-html[data-prts-background-mode="split"] [data-prts-material-preview="bakerOpacity"] { background-image: var(--prts-background-conversation, linear-gradient(135deg, #8bb6c2, #c7b69c)); }
-html[data-prts-background-mode="split"] [data-prts-material-preview="classicUserOpacity"] { background-image: var(--prts-background-conversation, linear-gradient(135deg, #8bb6c2, #c7b69c)); }
+html[data-prts-background-mode="split"] {
+& [data-prts-material-preview="sidebarOpacity"] { background-image: var(--prts-background-sidebar, var(--prts-background-conversation, linear-gradient(135deg, #8bb6c2, #c7b69c))); }
+& [data-prts-material-preview="railOpacity"] { background-image: var(--prts-background-sidebar, linear-gradient(135deg, #8bb6c2, #c7b69c)); }
+& :is([data-prts-material-preview="rightSidebarOpacity"], [data-prts-material-preview="bakerOpacity"], [data-prts-material-preview="classicUserOpacity"]) { background-image: var(--prts-background-conversation, linear-gradient(135deg, #8bb6c2, #c7b69c)); }
+}
 [data-prts-material-preview]::before { content: ""; position: absolute; inset: 0; background: var(--prts-background-wash); }
 [data-prts-material-preview-surface] { position: absolute; inset: 0; display: grid; align-content: center; gap: 6px; padding: 10px; font-size: 10px; text-align: left; color: var(--prts-ink); background: color-mix(in srgb, var(--prts-preview-surface) var(--prts-sidebar-opacity, 6%), transparent); backdrop-filter: blur(var(--prts-sidebar-blur, 8px)) saturate(1.15); }
 [data-prts-material-preview-surface] i { display: block; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--prts-ink) 18%, transparent); }

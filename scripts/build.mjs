@@ -263,10 +263,10 @@ const bundle = await build({
   charset: 'utf8',
   legalComments: 'inline',
 })
-// Encode recurring selectors and identifiers once. Expand synchronously in
+// Encode recurring declarations, selectors and identifiers once. Expand synchronously in
 // the factory so the first paint and workbench offsets use the original CSS.
 function packStyles(css) {
-  const tokens = /html\[data-dsh-prts\]|\[[^\]]+\]|[-a-zA-Z0-9.#_%]+|:[a-z-]+\(/g
+  const tokens = /[-\w]+:[-\w.]+(?=[;}!])|html\[data-dsh-prts\]|\[[^\]]+\]|[-a-zA-Z0-9.#_%]+|:[a-z-]+\(/g
   const counts = new Map()
   for (const [token] of css.matchAll(tokens)) {
     if (token.length > 3) counts.set(token, (counts.get(token) ?? 0) + 1)
