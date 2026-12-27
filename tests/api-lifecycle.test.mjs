@@ -13,7 +13,7 @@ for (const [register, api] of [
   [registerAvatarApi, AVATAR_API],
   [registerBackgroundApi, BACKGROUND_API],
   [registerEmblemApi, API],
-]) test(api + ' uses the authenticated WebServer peer on DSH 0.3.0 RC', async t => {
+]) test(api + ' uses the authenticated WebServer peer on supported DSH RCs', async t => {
   let route
   const dispose = register({
     connection: { admit() { throw new Error('WebServer already handled admission') } },

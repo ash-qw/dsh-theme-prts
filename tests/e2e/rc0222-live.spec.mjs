@@ -29,7 +29,7 @@ async function openHarness(page, width = 1440) {
 
 for (const scheme of ['dark', 'light']) {
   for (const width of [1440, 390]) {
-    test(`supported 0.2.2 sidebar session action retains native layout (${scheme}, ${width}) @live-rc0222`, async ({ page }) => {
+    test(`DSH sidebar session action retains native layout (${scheme}, ${width}) @live-rc0222`, async ({ page }) => {
       const errors = await openHarness(page, width)
       await page.locator('html').evaluate((node, value) => { node.dataset.prtsScheme = value }, scheme)
       const expand = page.getByRole('button', { name: '打开侧边栏', exact: true })
@@ -40,6 +40,8 @@ for (const scheme of ['dark', 'light']) {
       await expect(button).toBeEnabled()
       await button.focus()
       await expect(button).toBeFocused()
+      // The narrow drawer can receive focus before its slide-in transition finishes.
+      await expect(button).toBeInViewport({ ratio: 1 })
       const bounds = await button.boundingBox()
       expect(bounds.width).toBeGreaterThan(30)
       expect(bounds.height).toBeGreaterThanOrEqual(36)
@@ -217,7 +219,7 @@ for (const height of [560, 700]) for (const reduced of [false, true]) {
 }
 
 for (const width of [1440, 390]) {
-  test(`supported 0.2.2 CSS-anchored workspace menus retain theme controls (${width}) @live-rc0222`, async ({ page }) => {
+  test(`DSH CSS-anchored workspace menus retain theme controls (${width}) @live-rc0222`, async ({ page }) => {
     const errors = await openHarness(page, width)
     const frame = page.locator('[data-prts-region="frame"]')
     if (await frame.getAttribute('data-sidebar-collapsed') !== null) {
@@ -248,11 +250,11 @@ for (const width of [1440, 390]) {
   })
 }
 
-test('supported 0.2.2 trajectory view exposes wallpaper without replacing native controls @live-rc0222', async ({ page }) => {
+test('DSH trajectory view exposes wallpaper without replacing native controls @live-rc0222', async ({ page }) => {
   const errors = await openHarness(page)
   await page.locator('[data-prts-session-row]').last().click()
   await page.getByRole('tab', { name: '轨迹', exact: true }).click()
-  const trajectory = page.locator('[data-conversation-composer-overlay]:has([data-trajectory-scroll])')
+  const trajectory = page.locator(':is([data-conversation-composer-overlay], [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div):has([data-trajectory-scroll])')
   await expect(trajectory).toBeVisible()
   const search = trajectory.locator('input').first()
   await search.evaluate(node => { window.trajectorySearchForRegression = node })

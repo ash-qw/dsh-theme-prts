@@ -34,6 +34,8 @@
     & :where([data-chat-flow-kind], [data-message-role], [data-submission-echo], [data-pending-steering]) :is([data-text-interaction-exclude], [data-code-block-banner], [role="toolbar"]) {
       cursor: var(--prts-hand-cursor), default;
     }
+    & [data-code-viewer] .cm-content,
+    & [data-textpreview-body] :where([data-document-markdown] :is(code, th, td)),
     & :where([data-textpreview-plain], [data-document-markdown], [data-code-preview] [data-code-block-content]) {
       cursor: var(--prts-text-cursor), text;
     }
@@ -45,12 +47,8 @@
       max-inline-size: 100%;
       cursor: var(--prts-text-cursor), text;
     }
-    & [data-textpreview-body] :where([data-document-markdown] :is(code, th, td)) {
-      cursor: var(--prts-text-cursor), text;
-    }
-    & [data-textpreview-body] :where(code:has(> .line), .line:empty, [data-textpreview-line]:empty) {
-      cursor: var(--prts-hand-cursor), default;
-    }
+    & [data-code-viewer] .cm-gutters,
+    & [data-textpreview-body] :where(code:has(> .line), .line:empty, [data-textpreview-line]:empty),
     & :where([data-textpreview-plain], [data-document-markdown], [data-code-preview]) :is([data-text-interaction-exclude], [data-code-block-banner], [role="toolbar"]),
     & :where([data-code-preview] .line, [data-textpreview-plain] [data-textpreview-line])::before {
       cursor: var(--prts-hand-cursor), default;

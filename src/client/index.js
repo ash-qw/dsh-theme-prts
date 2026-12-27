@@ -21,7 +21,6 @@ import { createPrtsStartupSequence, findNativeHarnessLoader } from './startup-se
 import { createOperationsShell } from './operations-shell-v2.js'
 import { createThemeController } from './theme-controller-v2.js'
 import { createParticleFieldAdapter } from './particle-field-adapter.js'
-import { createToBottomAdapter } from './to-bottom-adapter.js'
 import { createConversationControlAdapter } from './conversation-control-adapter.js'
 import { createConversationLayout } from './conversation-layout.js'
 import { createConversationSignal } from './conversation-signal.js'
@@ -70,7 +69,10 @@ export function applyPrtsPlugin(ctx, environment) {
     version = 'development',
     startupTimings,
   } = environment
-  const isRc030 = /^0\.3\.0-rc\.\d+$/.test(window?.__DSH_BOOT__?.release?.version)
+  const hostVersion = window?.__DSH_BOOT__?.release?.version
+  const hasSettingsSection = /^0\.[34]\.0-rc\./.test(hostVersion)
+  // Cordis changed the separator for associated services in DSH 0.4.
+  const sessionStatusKey = hostVersion?.startsWith('0.3.') ? 'uiSession.sessionStatus' : 'uiSession:sessionStatus'
   const composerSurface = createComposerGlassSurface({ document, window })
   const safeMode = isSafeMode(window?.location?.search ?? '')
   const stopEmblemPreview = safeMode ? null : registerEmblemToolPreview(ctx, React)
@@ -146,7 +148,6 @@ export function applyPrtsPlugin(ctx, environment) {
       particleField.setSchemeTransitionActive(active)
     },
   })
-  const toBottom = createToBottomAdapter({ document, window })
   const conversationControls = createConversationControlAdapter({ document, window })
   const conversationLayout = createConversationLayout({ document, window, getSessions: () => contextService(ctx, 'sessions') })
   const missionDispatch = createMissionDispatchAdapter({ document, window, emblemImage: assets.settingsEmblem })
@@ -154,8 +155,8 @@ export function applyPrtsPlugin(ctx, environment) {
   const goal = createGoalAdapter({ document, window, translateGoal })
   const embeddedConversations = createEmbeddedConversationAdapter({ document, window, emblemImage: assets.settingsEmblem, translateGoal })
   const layoutDiagnostics = createLayoutStabilityDiagnostics({ document, window })
-  const getSessionStatus = () => isRc030
-    ? contextService(ctx, 'uiSession.sessionStatus')
+  const getSessionStatus = () => hasSettingsSection
+    ? contextService(ctx, sessionStatusKey)
     : contextService(ctx, 'uiSession')?.sessionStatus
   const signal = createConversationSignal({
     document, window, getSessionStatus, getSessions: () => contextService(ctx, 'sessions'),
@@ -245,7 +246,6 @@ export function applyPrtsPlugin(ctx, environment) {
     composerGlass.dispose()
     assistantGlass.dispose()
     embeddedConversations.dispose()
-    toBottom.dispose()
     conversationControls.dispose()
     conversationLayout.dispose()
     signal.dispose()
@@ -375,7 +375,6 @@ export function applyPrtsPlugin(ctx, environment) {
     particleField.update(preferences)
     composerGlass.start()
     updateConversationStyle()
-    toBottom.start()
     conversationControls.start()
     conversationLayout.start()
     signal.update(preferences)
@@ -533,7 +532,7 @@ export function applyPrtsPlugin(ctx, environment) {
     }
   }
 
-  const settingsSlot = isRc030 ? 'settings.section' : 'settings.plugins.tab'
+  const settingsSlot = hasSettingsSection ? 'settings.section' : 'settings.plugins.tab'
   ctx.slots.inject(settingsSlot, () => ctx.slots.register({
     name: settingsSlot,
     id: 'prts-appearance',

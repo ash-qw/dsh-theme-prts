@@ -20,7 +20,7 @@ async function openThemeSettings(page) {
   return { shell, toggle }
 }
 
-test('0.3.0 RC serves the installed theme, its two settings entries and authenticated asset APIs @live', async ({ page }) => {
+test('DSH RC serves the installed theme, its two settings entries and authenticated asset APIs @live', async ({ page }) => {
   test.skip(!state, 'Requires an authenticated RC Web profile with the plugin loaded and onboarding complete')
   const anonymous = await request.newContext({ storageState: { cookies: [], origins: [] } })
   try {
@@ -49,7 +49,7 @@ test('0.3.0 RC serves the installed theme, its two settings entries and authenti
   await page.keyboard.press('Escape')
   await expect(shell).toBeHidden()
   await page.locator('[data-slot="sidebar"]').getByRole('button', { name: '插件', exact: true }).click()
-  await page.locator(`[data-plugin-package="${pkg}"]`).getByRole('button', { name: '查看 ' + pkg, exact: true }).click()
+  await page.locator(`[data-plugin-package="${pkg}"]`).getByRole('button', { name: version.startsWith('0.3.') ? '查看 ' + pkg : pkg, exact: true }).click()
   await page.locator('[data-plugin-detail]').getByRole('button', { name: '配置 ' + pkg, exact: true }).click()
   await expect(toggle).toBeEnabled()
 })

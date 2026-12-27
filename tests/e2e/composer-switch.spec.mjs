@@ -49,3 +49,38 @@ for (const fixture of ['rc2', 'rc7']) {
     })
   }
 }
+
+test('localized primary actions retain send emphasis when DSH reuses the button for the queue', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
+    version: 12, enabled: true, bootAnimation: false,
+  })))
+  await page.goto('/tests/fixtures/rc7-harness.html')
+  await expect(page.locator('html')).toHaveAttribute('data-dsh-prts')
+  const states = await page.locator('[data-composer-card]').evaluate(card => {
+    const button = document.createElement('button')
+    button.className = 'host_primary'
+    button.type = 'button'
+    button.setAttribute('aria-busy', 'false')
+    card.append(button)
+    const emphasized = (label, icon) => {
+      button.setAttribute('aria-label', label)
+      button.innerHTML = '<svg>' + icon + '</svg>'
+      const style = getComputedStyle(button)
+      const yellow = style.getPropertyValue('--prts-yellow').trim()
+      return Boolean(yellow) && style.getPropertyValue('--prts-control-surface').trim() === yellow
+    }
+    const send = emphasized('发送消息', '<path/>')
+    const stop = emphasized('停止', '<rect width="10" height="10" rx="3"/>')
+    const resume = emphasized('继续发送队列', '<path/>')
+    const retry = emphasized('再試行', '<path/>')
+    button.className = 'host_trigger'
+    const model = emphasized('请选择模型', '<path/>')
+    const attachments = document.createElement('div')
+    attachments.dataset.slot = 'conversation.input.attachments'
+    card.append(attachments)
+    attachments.append(button)
+    const attachment = emphasized('Send attachment', '<path/>')
+    return { send, stop, resume, retry, model, attachment }
+  })
+  expect(states).toEqual({ send: true, stop: false, resume: true, retry: true, model: false, attachment: false })
+})

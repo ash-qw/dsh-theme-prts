@@ -205,3 +205,25 @@ for (const language of ['python', 'json']) {
     expect(Math.max(0, ...profile.longTasks)).toBeLessThan(1000)
   })
 }
+
+test('DSH 0.4 CodeMirror preview keeps native line geometry, gutters and search controls', async ({ page }) => {
+  await page.setContent(`<html data-dsh-prts data-prts-cursor="prts"><body>
+    <div data-textpreview-body style="width:500px"><div data-code-viewer>
+      <button>Copy</button><input type="search">
+      <div class="cm-editor"><div class="cm-scroller">
+        <div class="cm-gutters">1</div>
+        <div class="cm-content" contenteditable="false"><div class="cm-line"><span>return 42</span></div></div>
+      </div></div>
+    </div></div>
+  </body></html>`)
+  const line = page.locator('.cm-line')
+  const width = (await line.boundingBox()).width
+  await enableCursor(page)
+  await line.locator('span').hover()
+  await expect(line.locator('span')).toHaveCSS('cursor', /data:image\/png.*,\s*text$/)
+  await expect(page.locator('.cm-gutters')).toHaveCSS('cursor', /data:image\/png.*,\s*default$/)
+  await expect(page.getByRole('button')).toHaveCSS('cursor', /pointer$/)
+  await expect(page.getByRole('searchbox')).toHaveCSS('cursor', /text$/)
+  expect((await line.boundingBox()).width).toBe(width)
+  expect(await page.evaluate(() => window.previewCaretCalls)).toBe(0)
+})

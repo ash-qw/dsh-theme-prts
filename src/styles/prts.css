@@ -1623,8 +1623,10 @@ html[data-dsh-prts] [data-prts-conversation-control]:is(:hover, :focus-visible) 
   border-color: var(--prts-line) !important;
 }
 
-html[data-dsh-prts] [data-composer-card] button:not([data-composer-quote] *, [data-quote-preview] *)[aria-label*="send" i],
-html[data-dsh-prts] [data-composer-card] button:not([data-composer-quote] *, [data-quote-preview] *)[type="submit"] {
+html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *):is(
+  [aria-label*="send" i], [type="submit"],
+  [class$="_primary"][aria-busy]:not(:has(> svg > rect:only-child))
+) {
   background: var(--prts-yellow) !important;
   color: var(--prts-yellow-ink) !important;
 }

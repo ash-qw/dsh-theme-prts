@@ -73,6 +73,26 @@ async function snapshot(page) {
   })
 }
 
+test('DSH 0.4 anchors the wallpaper to the trajectory slot without a composer overlay', async ({ page }) => {
+  await mountTrajectory(page, 'dark', 1440)
+  await page.locator('.trajectoryRoot').evaluate(root => {
+    root.removeAttribute('data-conversation-composer-overlay')
+    const item = document.createElement('div')
+    item.dataset.slotItem = ''
+    item.dataset.plugin = '@deepseek-ai/dsh-client-ui-trajectory'
+    item.style.display = 'contents'
+    root.replaceWith(item)
+    item.append(root)
+  })
+  await setBackground(page, 'split')
+  expect(await snapshot(page)).toMatchObject({
+    root: 'rgba(0, 0, 0, 0)', split: 'rgba(0, 0, 0, 0)', table: 'rgba(0, 0, 0, 0)',
+    plateFilter: 'blur(8px)', inputPreserved: true,
+  })
+  await page.locator('[data-slot-item]').evaluate(item => { item.dataset.plugin = 'another-view' })
+  expect((await snapshot(page)).plateContent).toBe('none')
+})
+
 for (const scheme of ['dark', 'light']) for (const width of [1440, 900, 390]) {
   test(`trajectory exposes active wallpaper without changing record materials (${scheme}, ${width})`, async ({ page }) => {
     await mountTrajectory(page, scheme, width)

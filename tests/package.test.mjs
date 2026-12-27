@@ -23,12 +23,13 @@ async function readBytes(path) {
   }
 }
 
-test('allows later 0.3.0 RC builds while keeping earlier prereleases and stable releases out', () => {
+test('allows 0.3.0 and 0.4.0 RC builds while keeping earlier prereleases and stable releases out', () => {
   for (const version of dshFixtureVersions) {
     assert.equal(matchesDshRange(version), true, version)
   }
   for (const version of ['0.2.2-rc.5', '0.3.0-alpha.4', '0.3.0-beta.1', '0.3.0-rc.0',
-    '0.3.0', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1', '0.4.0-rc.1']) {
+    '0.3.0', '0.3.1-alpha.1', '0.3.1-rc.1', '0.3.1',
+    '0.4.0-alpha.3', '0.4.0-beta.1', '0.4.0-rc.0', '0.4.0', '0.4.1-rc.1', '0.5.0-rc.1']) {
     assert.equal(matchesDshRange(version), false, version)
   }
 })
@@ -51,7 +52,7 @@ test('declares the DSH engine range and keeps package metadata in sync', async (
   assert.equal(pkg.repository.url, 'git+https://github.com/ash-qw/dsh-theme-prts.git')
   assert.deepEqual(pkg.engines, {
     node: '>=20.9.0',
-    dsh: '>=0.3.0-rc.1 <0.3.0',
+    dsh: '>=0.3.0-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.4.0',
   })
   assert.deepEqual(lock.packages[''].engines, pkg.engines)
   assert.deepEqual(pkg.dsh.client, { platform: 'web', immediately: true })

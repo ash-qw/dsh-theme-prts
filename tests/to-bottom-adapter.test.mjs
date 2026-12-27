@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 
-import { createToBottomAdapter, TO_BOTTOM_ATTRIBUTE } from '../src/client/to-bottom-adapter.js'
+import { createConversationControlAdapter } from '../src/client/conversation-control-adapter.js'
+import { TO_BOTTOM_ATTRIBUTE } from '../src/client/to-bottom-adapter.js'
 
 function flush(window) {
   return new Promise(resolve => window.setTimeout(resolve, 24))
@@ -14,7 +15,7 @@ test('marks only the native class-token suffix and follows virtualized replaceme
     <button class="Md3f7G_toolbar">工具</button>
   </main></body></html>`, { pretendToBeVisual: true })
   const { document } = dom.window
-  const adapter = createToBottomAdapter({ document, window: dom.window })
+  const adapter = createConversationControlAdapter({ document, window: dom.window })
   adapter.start()
 
   const first = document.querySelector('[aria-label="回到底部"]')
@@ -35,7 +36,7 @@ test('marks only the native class-token suffix and follows virtualized replaceme
 
 test('does not depend on a localized aria label', () => {
   const dom = new JSDOM('<!doctype html><html><body><main data-prts-region="operation"><button class="X_toBottom" aria-label="To bottom"></button></main></body></html>')
-  const adapter = createToBottomAdapter({ document: dom.window.document, window: dom.window })
+  const adapter = createConversationControlAdapter({ document: dom.window.document, window: dom.window })
   adapter.start()
   assert.ok(dom.window.document.querySelector(`[${TO_BOTTOM_ATTRIBUTE}]`))
   adapter.dispose()

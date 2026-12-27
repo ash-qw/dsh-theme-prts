@@ -542,7 +542,7 @@ test('native settings preserve host scrims and use complete rectangular paper sh
 
 test('trajectory wallpaper changes only backing surfaces using native structural hooks', async () => {
   const background = await readFile(new URL('../src/styles/custom-background.css', import.meta.url), 'utf8')
-  const selector = 'html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full], [data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="operation"] [data-conversation-composer-overlay]:has([data-trajectory-scroll])'
+  const selector = 'html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full], [data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="operation"] :is([data-conversation-composer-overlay], [data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"] > div):has([data-trajectory-scroll])'
   const start = background.indexOf(selector)
   assert.ok(start >= 0)
   const material = background.slice(start, background.indexOf('\n}\n', start) + 3)

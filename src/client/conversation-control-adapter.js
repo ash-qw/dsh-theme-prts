@@ -1,5 +1,6 @@
 import { themeMotionReduced } from './motion.js'
 import { createButtonMarkers } from './button-markers.js'
+import { toBottomMarker } from './to-bottom-adapter.js'
 
 export const CONVERSATION_CONTROL_ATTRIBUTE = 'data-prts-conversation-control'
 
@@ -71,8 +72,8 @@ function classify(button) {
 
 export function createConversationControlAdapter({ document, window, root }) {
   return createButtonMarkers({
-    document, window, root, classify,
-    attribute: CONVERSATION_CONTROL_ATTRIBUTE,
+    document, window, root,
+    markers: [{ attribute: CONVERSATION_CONTROL_ATTRIBUTE, classify }, toBottomMarker],
     attributeFilter: [
       'class', 'data-approval-key', 'data-approval-scroll', 'data-turn-process', 'data-compaction-seq', 'data-compaction-disclosure',
       'data-submission-echo', 'data-pending-steering', 'data-chat-flow-kind', 'data-message-role',

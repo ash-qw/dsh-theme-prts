@@ -1,6 +1,6 @@
 // Both conversation controls and the native jump button follow the host's
 // virtualized DOM. A reparented button must be classified in its final scope.
-export function createButtonMarkers({ document, window, root, attribute, classify, attributeFilter, mount }) {
+export function createButtonMarkers({ document, window, root, markers, attributeFilter, mount }) {
   const owned = new Set()
   const pending = new Set()
   let operation, observer, unmount
@@ -9,18 +9,26 @@ export function createButtonMarkers({ document, window, root, attribute, classif
     if (node?.nodeType !== 1) return
     const button = node.closest('button')
     if (button) pending.add(button)
-    for (const nested of node.querySelectorAll('button')) pending.add(nested)
+    if (node.childElementCount) {
+      for (const nested of node.querySelectorAll('button')) pending.add(nested)
+    }
   }
 
   function flush() {
     for (const button of pending) {
-      const value = button.isConnected && operation.contains(button) ? classify(button) : null
-      if (value == null) {
-        if (owned.delete(button) || button.hasAttribute(attribute)) button.removeAttribute(attribute)
-      } else {
-        if (button.getAttribute(attribute) !== value) button.setAttribute(attribute, value)
-        owned.add(button)
+      const connected = button.isConnected && operation.contains(button)
+      let marked = false
+      for (const { attribute, classify } of markers) {
+        const value = connected ? classify(button) : null
+        if (value == null) {
+          if (button.hasAttribute(attribute)) button.removeAttribute(attribute)
+        } else {
+          if (button.getAttribute(attribute) !== value) button.setAttribute(attribute, value)
+          marked = true
+        }
       }
+      if (marked) owned.add(button)
+      else owned.delete(button)
     }
     pending.clear()
   }
@@ -54,7 +62,9 @@ export function createButtonMarkers({ document, window, root, attribute, classif
     observer = undefined
     unmount?.()
     unmount = undefined
-    for (const button of owned) button.removeAttribute(attribute)
+    for (const button of owned) {
+      for (const { attribute } of markers) button.removeAttribute(attribute)
+    }
     owned.clear()
     pending.clear()
     operation = undefined

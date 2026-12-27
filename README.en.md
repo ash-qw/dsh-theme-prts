@@ -8,9 +8,9 @@ An unofficial Arknights fan theme for personal, non-commercial use with DSH Web 
 
 ## Compatibility
 
-**Versions allowed to load the theme.** Theme `5.4.0` declares the DSH version range `>=0.3.0-rc.1 <0.3.0`. This includes `0.3.0-rc.1` and subsequent RCs in the same series. The stable `0.3.0` release and other version lines require separate review.
+**Versions allowed to load the theme.** The current source supports DSH release candidates starting at `rc.1` in both the `0.3.0` and `0.4.0` series. The declared range is `>=0.3.0-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.4.0`. Stable releases and other version lines require separate review. The published theme `5.4.0` supports only `0.3.0` release candidates.
 
-**Tested on Web.** In an isolated `0.3.0-rc.5` Web environment, we verified theme loading, both settings entry points, persistence of the theme toggle, and authentication for asset APIs. Earlier releases were tested on `0.3.0-rc.1` through `0.3.0-rc.4`. Later RCs may have compatibility issues until tested. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, see the [historical version table](#historical-versions).
+**Tested on Web.** In an isolated `0.4.0-rc.1` Web environment, we verified theme loading, both settings entry points, persistence of the theme toggle, authentication for asset APIs, sidebar menus, and the trajectory background. Earlier builds were tested on `0.3.0-rc.1` through `0.3.0-rc.5`. Later RCs may have compatibility issues until tested. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, see the [historical version table](#historical-versions).
 
 ## Install and enable
 
@@ -21,7 +21,7 @@ npx @deepseek-ai/dsh plugin --profile web add @ash-qw/dsh-theme-prts
 ```
 
 1. Restart DSH Web or the desktop client. **The theme is off by default on first install.**
-2. Open **Settings → P.R.T.S.** and enable the theme. You can also open **Configure** on the plugin details page.
+2. Open **Settings → P.R.T.S.** and enable the theme. You can also select the theme in the component list on the plugin details page.
 3. Click the **Rhodes Island emblem** in the upper left to choose a conversation style, change the background, or import a theme.
 
 [Avatars](docs/guide.en.md#conversations-and-avatars) · [Backgrounds](docs/guide.en.md#backgrounds) · [Session previews](docs/guide.en.md#session-previews) · [Import and backup](docs/guide.en.md#import-and-backup) · [AI tools](docs/guide.en.md#ai-tools)

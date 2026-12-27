@@ -2,20 +2,17 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDom } from './helpers/dom.mjs'
 import { createConversationControlAdapter, CONVERSATION_CONTROL_ATTRIBUTE } from '../src/client/conversation-control-adapter.js'
-import { createToBottomAdapter, TO_BOTTOM_ATTRIBUTE } from '../src/client/to-bottom-adapter.js'
+import { TO_BOTTOM_ATTRIBUTE } from '../src/client/to-bottom-adapter.js'
 
 const fixture = '<main data-prts-region="operation"></main><aside></aside>'
 const row = '<article data-message-role="assistant"><button class="host_toBottom">移动</button></article>'
-for (const [factory, attribute] of [
-  [createConversationControlAdapter, CONVERSATION_CONTROL_ATTRIBUTE],
-  [createToBottomAdapter, TO_BOTTOM_ATTRIBUTE],
-]) {
+for (const attribute of [CONVERSATION_CONTROL_ATTRIBUTE, TO_BOTTOM_ATTRIBUTE]) {
   function setup(t, count) {
     const { window } = createDom(fixture, { pretendToBeVisual: false })
     const { document } = window
     const root = document.querySelector('main')
     root.innerHTML = row.repeat(count)
-    const adapter = factory({ document, window })
+    const adapter = createConversationControlAdapter({ document, window })
     t.after(() => { adapter.dispose(); window.close() })
     adapter.start()
     const buttons = [...root.querySelectorAll('button')]
@@ -60,3 +57,31 @@ for (const [factory, attribute] of [
     assert.equal(document.querySelectorAll('main [' + attribute + ']').length, 2)
   })
 }
+
+test('one subtree walk updates both markers and releases them independently', async t => {
+  const { window } = createDom(fixture, { pretendToBeVisual: false })
+  const { document } = window
+  const adapter = createConversationControlAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const group = document.createElement('section')
+  group.innerHTML = row
+  const button = group.querySelector('button')
+  const query = group.querySelectorAll.bind(group)
+  let walks = 0
+  group.querySelectorAll = selector => { if (selector === 'button') walks++; return query(selector) }
+  document.querySelector('main').append(group)
+  await Promise.resolve()
+  assert.equal(walks, 1)
+  assert.equal(button.getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'micro')
+  assert.ok(button.hasAttribute(TO_BOTTOM_ATTRIBUTE))
+  button.className = 'host_toolbar'
+  await Promise.resolve()
+  assert.ok(!button.hasAttribute(TO_BOTTOM_ATTRIBUTE))
+  assert.equal(button.getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'micro')
+  button.className = 'host_toBottom visible'
+  group.firstElementChild.removeAttribute('data-message-role')
+  await Promise.resolve()
+  assert.ok(button.hasAttribute(TO_BOTTOM_ATTRIBUTE))
+  assert.ok(!button.hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE))
+})

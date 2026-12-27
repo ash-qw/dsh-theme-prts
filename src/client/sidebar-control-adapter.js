@@ -43,6 +43,7 @@ const OWNED_ATTRIBUTES = [
 const SESSION_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
 // Match the gap DSH uses to group wheel events into one gesture.
 const SCROLL_IDLE_MS = 100
+const PICKUP_IDLE_MS = 3000
 const LEAVING_PIN = '[data-prts-pin-pending="leaving"]'
 const SUMMARY_LABELS = Object.freeze({
   warning: '等待处理的会话',
@@ -91,30 +92,42 @@ function resolveSectionHeader(root) {
   return {}
 }
 
-function visibleSessionSummaries(sessions, workspaces, sessionStatus) {
-  const list = snapshotOf(sessions?.list)
-  if (!list?.byId) return []
-  const statuses = snapshotOf(sessionStatus)
-  const workspaceList = snapshotOf(workspaces?.list)
-  const archived = new Set(workspaceList?.archivedSessionIds ?? [])
+// DSH republishes the list during streaming. Keep the unchanged prefix and
+// allocate a new result only when a visible item or its position changes.
+function visibleSessionSummaries(list, archivedIds, statuses, previous) {
+  if (!list?.byId) return previous.length ? [] : previous
+  const archived = new Set(archivedIds)
   const ids = Array.isArray(list.ids) ? list.ids : Object.keys(list.byId)
-  return ids.flatMap(id => {
+  let next, count = 0
+  for (const id of ids) {
     const summary = list.byId[id]
-    if (!summary || summary.blank || summary.origin === 'subagent' || archived.has(id)) return []
+    if (!summary || summary.blank || summary.origin === 'subagent' || summary.origin === 'side' || archived.has(id)) continue
     const status = statuses?.get?.(id)
-    const title = summary.displayTitle || id
     const pendingLabel = PENDING_LABELS[previewInteractionKind(status?.pendingInteraction)]
     const runningSubagent = list.projectionsBySession?.[id]?.values?.subagentCatalog?.some(child =>
       (statuses?.get?.(child.id)?.running ?? list.byId[child.id]?.running) === true)
     const running = status?.running ?? summary.running
     const unread = status ? status.completionUnread === true : summary.completed === true
+    if (!pendingLabel && !running && !runningSubagent && !unread) continue
+    const title = summary.displayTitle || id
     const unreadState = status?.completionFailed === true ? 'error' : 'done'
-    if (pendingLabel || running || runningSubagent) {
-      const labels = [pendingLabel, runningSubagent ? '子智能体运行中' : undefined, unread ? SUMMARY_LABELS[unreadState] : undefined]
-      return [{ id, title, state: pendingLabel ? 'warning' : 'ongoing', statusLabel: labels.filter(Boolean).join(' · ') || undefined }]
+    const active = pendingLabel || running || runningSubagent
+    const state = pendingLabel ? 'warning' : active ? 'ongoing' : unreadState
+    let statusLabel
+    if (active && (pendingLabel || runningSubagent || unread)) {
+      statusLabel = [pendingLabel, runningSubagent ? '子智能体运行中' : undefined, unread ? SUMMARY_LABELS[unreadState] : undefined]
+        .filter(Boolean).join(' · ')
+    } else if (state === 'error') statusLabel = SUMMARY_LABELS.error
+    const prior = previous[count]
+    if (prior?.id === id && prior.title === title && prior.state === state && prior.statusLabel === statusLabel) {
+      next?.push(prior)
+    } else {
+      next ??= previous.slice(0, count)
+      next.push({ id, title, state, statusLabel })
     }
-    return unread ? [{ id, title, state: unreadState, statusLabel: unreadState === 'error' ? SUMMARY_LABELS.error : undefined }] : []
-  })
+    count++
+  }
+  return next ?? (count === previous.length ? previous : previous.slice(0, count))
 }
 
 function setSidebarAttribute(node, attribute, value) {
@@ -351,7 +364,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   let statusSourcesStarted = false
   let summaryRoot
   let summarySignature = ''
-  let sourceSummarySignature = ''
+  let summaryInputs, sourceSummaries = []
   let heldPreviewState
   let hoveredSummary, summaryLeaveTimer
   let summaryDismissed = false, pointerLeftSummary = false
@@ -424,6 +437,8 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   let subscribedSessions, subscribedWorkspaces
   function disconnectSummarySources() {
     statusSourcesStarted = false
+    summaryInputs = undefined
+    sourceSummaries = []
     window.clearTimeout(sourceRetryTimer)
     sourceRetryTimer = undefined
     stopSessionList()
@@ -475,13 +490,22 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     if (previousSessions !== subscribedSessions || previousWorkspaces !== subscribedWorkspaces
       || previousStatus !== sessionStatus) queueScan()
   }
+  function readSummaries() {
+    const list = snapshotOf(sessions?.list)
+    const archived = snapshotOf(workspaces?.list)?.archivedSessionIds
+    const statuses = snapshotOf(sessionStatus)
+    // DOM-only scans and notifications sharing the same immutable inputs
+    // need no second walk through the account's session history.
+    if (summaryInputs && summaryInputs.byId === list?.byId && summaryInputs.ids === list?.ids
+      && summaryInputs.projections === list?.projectionsBySession && summaryInputs.archived === archived
+      && summaryInputs.statuses === statuses) return sourceSummaries
+    summaryInputs = { byId: list?.byId, ids: list?.ids, projections: list?.projectionsBySession, archived, statuses }
+    sourceSummaries = visibleSessionSummaries(list, archived, statuses, sourceSummaries)
+    return sourceSummaries
+  }
   function onSummarySourceChange() {
-    // Streaming activity often republishes unchanged title/status summaries.
-    // Native DOM mutations still handle row mounts, selection and hierarchy.
-    const signature = JSON.stringify(visibleSessionSummaries(sessions, workspaces, sessionStatus))
-    if (signature === sourceSummarySignature && !pendingReveal) return
-    sourceSummarySignature = signature
-    queueScan()
+    const previous = sourceSummaries
+    if (readSummaries() !== previous || pendingReveal) queueScan()
   }
   function connectSummarySources() {
     if (getSessions) sessions = getSessions()
@@ -955,8 +979,8 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     // Do not move the row/menu to another status behind a frozen preview.
     const pinned = preview.pinnedState()
     if (pinned?.state) {
-      const item = rows.find(item => item.id === pinned.id)
-      if (item) { item.state = pinned.state; item.statusLabel = undefined }
+      const index = rows.findIndex(item => item.id === pinned.id)
+      if (index !== -1) rows[index] = { ...rows[index], state: pinned.state, statusLabel: undefined }
     }
     // While reading a preview, preserve surviving rows' positions and append
     // newcomers. No persistent ordering: the next idle sync uses host order.
@@ -1072,7 +1096,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     scheduleVectors()
   }
 
-  let hoverRow, pickupTimer, pickupRoot
+  let hoverRow, pickupTimer, pickupRoot, pickupDeadline
   let scrollTimer, treePointer
   let waitForMouse = false
 
@@ -1090,7 +1114,23 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     pickupRoot.removeAttribute('data-prts-scrolling')
     lifelineAnimator.setScrolling(false)
   }
+  // A single deadline per hovered row. Pointer movement extends it without
+  // cancelling and allocating a new timeout on every input event.
+  function settlePickup() {
+    pickupTimer = undefined
+    const remaining = pickupDeadline - window.performance.now()
+    if (remaining > 0) pickupTimer = window.setTimeout(settlePickup, remaining)
+    else hoverRow?.setAttribute('data-prts-pickup-ready', 'paused')
+  }
   function moveOverRows(event) {
+    if (pickupDeadline !== undefined && event.pointerType === 'mouse' && !event.buttons
+      && (event.movementX || event.movementY)) {
+      pickupDeadline = window.performance.now() + PICKUP_IDLE_MS
+      if (pickupTimer === undefined) {
+        hoverRow.setAttribute('data-prts-pickup-ready', '')
+        pickupTimer = window.setTimeout(settlePickup, PICKUP_IDLE_MS)
+      }
+    }
     // A stationary mouse can receive new targets as the list scrolls or rerenders.
     if (!waitForMouse || scrollTimer !== undefined || event.pointerType !== 'mouse'
       || event.buttons || (!event.movementX && !event.movementY) || !event.target.closest('[role="tree"]')) return
@@ -1122,7 +1162,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
 
   function clearRowHover() {
     if (pickupTimer !== undefined) window.clearTimeout(pickupTimer)
-    pickupTimer = undefined
+    pickupTimer = pickupDeadline = undefined
     if (!hoverRow) return
     hoverRow.removeAttribute('data-prts-row-hover')
     hoverRow.removeAttribute('data-prts-pickup-ready')
@@ -1155,6 +1195,8 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       if (!row.isConnected || hoverRow !== row) return
       ensurePickupBars(row.querySelector('[data-prts-session-pickup]'))
       row.setAttribute('data-prts-pickup-ready', '')
+      pickupDeadline = window.performance.now() + PICKUP_IDLE_MS
+      pickupTimer = window.setTimeout(settlePickup, PICKUP_IDLE_MS)
     }, 100)
   }
   function pickupOut(event) {
@@ -1269,8 +1311,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     menuRows.clear()
     menuRowsByKey.clear()
     syncSummarySources()
-    const summaries = visibleSessionSummaries(sessions, workspaces, sessionStatus)
-    sourceSummarySignature = JSON.stringify(summaries)
+    const summaries = readSummaries()
     const root = document?.querySelector?.('[data-prts-region="sessions"] [data-slot="sidebar.workspaces"]')
     const next = new Set()
     const nextPins = new Map()
@@ -1409,6 +1450,15 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       observer = new window.MutationObserver(mutations => {
         syncContextMenuSource()
         const relevant = mutations.filter(mutation => {
+          // Since 0.4 the shell marks only the list when the pointer leaves.
+          // A captured pointer can miss its row boundary. Never rescan cards.
+          if (mutation.attributeName === 'data-sidebar-scrollbar-quiet') {
+            if (hoverRow && mutation.target.hasAttribute('data-sidebar-scrollbar-quiet') && mutation.target.contains(hoverRow)) {
+              treePointer = undefined
+              clearRowHover()
+            }
+            return false
+          }
           if (mutation.target.closest?.('[data-prts-owned-session-summary], [data-prts-owned-facility]')) return false
           const row = mutation.target.closest('[data-prts-session-row], [data-prts-workspace-row]')
           if (mutation.type === 'childList' && mutation.addedNodes.length + mutation.removedNodes.length === 1
@@ -1468,7 +1518,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ['aria-expanded', 'aria-selected', 'class', 'data-state', 'data-row-key', 'data-session-id', 'aria-label'],
+        attributeFilter: ['aria-expanded', 'aria-selected', 'class', 'data-state', 'data-row-key', 'data-session-id', 'aria-label', 'data-sidebar-scrollbar-quiet'],
         attributeOldValue: true,
       })
     },

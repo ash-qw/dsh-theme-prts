@@ -8,6 +8,12 @@ function flush(window) {
   return new Promise(resolve => window.setTimeout(resolve, 24))
 }
 
+async function flushScan(window) {
+  // Let the mutation observer enqueue its scan before awaiting that frame.
+  await Promise.resolve()
+  await new Promise(resolve => window.requestAnimationFrame(resolve))
+}
+
 function createStore(snapshot) {
   const listeners = new Set()
   return {
@@ -62,7 +68,7 @@ test('new sidebar cards use pre-paint observer sizes without reading layout', as
   assert.equal(graphic.getAttribute('viewBox'), '0 0 240.5 42')
   assert.equal(graphic.querySelectorAll('[data-prts-session-pickup-bar], [data-prts-session-lifeline-layer]').length, 0)
   row.setAttribute('aria-selected', 'true')
-  await flush(window)
+  await flushScan(window)
   assert.equal(graphic.querySelectorAll('[data-prts-session-lifeline-layer]').length, 9)
   assert.equal(graphic.querySelector('[data-prts-session-lifeline]').getAttribute('data-prts-lifeline-end'), '232.5')
   assert.equal(graphic.querySelector('[data-prts-session-pickup-bar]').getAttribute('y'), '18.5')
@@ -243,12 +249,14 @@ test('summarizes service-backed session states and opens the selected session', 
   </body></html>`, { pretendToBeVisual: true })
   const { document } = dom.window
   const sessionList = createStore({
-    ids: ['run-1', 'done-1', 'archived-1', 'subagent-1'],
+    ids: ['run-1', 'done-1', 'archived-1', 'subagent-1', 'side-1', 'side-2'],
     byId: {
       'run-1': { displayTitle: '正在执行', running: true },
       'done-1': { displayTitle: '尚未查看', completed: true },
       'archived-1': { displayTitle: '已归档', completed: true },
       'subagent-1': { displayTitle: '子代理', running: true, origin: 'subagent' },
+      'side-1': { displayTitle: '侧对话', running: true, origin: 'side', parentId: 'run-1' },
+      'side-2': { displayTitle: '未读侧对话', completed: true, origin: 'side' },
     },
   })
   const workspaceList = createStore({ archivedSessionIds: ['archived-1'] })
@@ -790,7 +798,7 @@ test('unchanged streaming summaries do not rescan all sidebar cards', async () =
   let scans=0
   root.querySelectorAll=selector=>{if(selector==='div[role="treeitem"][aria-selected]')scans++;return query(selector)}
   for(let i=0;i<5;i++){list.update({...snapshot});await flush(dom.window)}
-  console.log('unchanged summary full scans:',scans)
+
   assert.equal(scans,0)
   list.update({...snapshot,byId:{...snapshot.byId,'0':{displayTitle:'已更名',running:true}}})
   await flush(dom.window)
@@ -827,17 +835,18 @@ test('only scrolling the tree or its ancestors pauses hover, without rescanning 
   assert.equal(sidebar.hasAttribute('data-prts-scrolling'), false)
 })
 
-test('quiet scrollbar changes skip scans and short pickup hovers cancel activation', async () => {
+test('quiet scrollbar changes skip scans and short pickup hovers cancel activation', async t => {
   const dom = new JSDOM(`<aside data-prts-region="sessions" class="host_root host_quietBars"><div data-slot="sidebar.workspaces"><div role="tree"><div role="treeitem" aria-selected="false"><span>会话</span></div></div></div></aside>`, {pretendToBeVisual:true})
   const {document}=dom.window
   const adapter=createSidebarControlAdapter({document,window:dom.window})
-  adapter.start();await flush(dom.window);await flush(dom.window)
+  t.after(() => { adapter.dispose(); dom.window.close() })
+  adapter.start();await flushScan(dom.window);await flushScan(dom.window)
   const root=document.querySelector('[data-slot="sidebar.workspaces"]'),row=document.querySelector('[role="treeitem"]'),aside=document.querySelector('aside')
   let scans=0;const query=root.querySelectorAll.bind(root)
   root.querySelectorAll=selector=>{if(selector==='div[role="treeitem"][aria-selected]')scans++;return query(selector)}
-  for(let i=0;i<4;i++){aside.classList.toggle('host_quietBars');await flush(dom.window)}
+  for(let i=0;i<4;i++){aside.classList.toggle('host_quietBars');await flushScan(dom.window)}
   assert.equal(scans,0)
-  row.setAttribute('aria-selected','true');await flush(dom.window)
+  row.setAttribute('aria-selected','true');await flushScan(dom.window)
   assert.ok(scans>0)
   row.dispatchEvent(new dom.window.MouseEvent('pointerover',{bubbles:true}))
   assert.equal(row.hasAttribute('data-prts-pickup-ready'),false)
@@ -849,7 +858,6 @@ test('quiet scrollbar changes skip scans and short pickup hovers cancel activati
   assert.equal(row.hasAttribute('data-prts-pickup-ready'),true)
   row.dispatchEvent(new dom.window.MouseEvent('pointerout',{bubbles:true}))
   assert.equal(row.hasAttribute('data-prts-pickup-ready'),false)
-  adapter.dispose();dom.window.close()
 })
 test('separates nested native pin indicators from timestamps across pin and selection updates', async () => {
   const dom = new JSDOM(`<!doctype html><html><body>
@@ -1099,4 +1107,64 @@ for (const tag of ['svg', 'span']) test(`running ${tag} ownership follows status
   assert.equal(spinner.hasAttribute('data-prts-running-surface'), false)
   assert.equal(spinner.querySelector('[data-prts-running-marker]'), null)
   assert.deepEqual([...spinner.children], [nativeChild])
+})
+
+test('summary reuses unchanged inputs and follows updates, order and removals', async t => {
+  const { window } = new JSDOM(`<aside data-prts-region="sessions"><div data-slot="sidebar.workspaces">
+    <header data-sidebar-workspace-header><span>工作区</span></header><div role="tree"></div>
+  </div></aside>`, { pretendToBeVisual: true })
+  const { document } = window
+  let reads = 0
+  const byId = {
+    a: { get displayTitle() { reads++; return 'A' }, running: true },
+    b: { displayTitle: 'B', running: true },
+  }
+  const initial = { ids: ['a', 'b'], byId }
+  const list = createStore(initial)
+  const adapter = createSidebarControlAdapter({ document, window, sessions: { list } })
+  t.after(() => { adapter.dispose(); window.close() })
+  const ids = () => [...document.querySelectorAll('[data-prts-session-summary-item]')].map(n => n.dataset.prtsSessionSummaryItem)
+  adapter.start()
+  assert.deepEqual(ids(), ['a', 'b'])
+  list.update({ ...initial })
+  document.querySelector('[role="tree"]').classList.add('changed')
+  await flushScan(window)
+  assert.equal(reads, 1)
+  list.update({ ids: ['b', 'a'], byId })
+  await flushScan(window)
+  assert.deepEqual(ids(), ['b', 'a'])
+  assert.equal(reads, 2, 'the scheduled DOM scan reuses the source notification result')
+  list.update({ ids: ['b'], byId })
+  await flushScan(window)
+  assert.deepEqual(ids(), ['b'])
+  list.update({ ids: ['b'], byId: { b: { ...byId.b, origin: 'side' } } })
+  await flushScan(window)
+  assert.deepEqual(ids(), [])
+})
+
+test('0.4 quiet list releases a stale pickup without a sidebar scan', async t => {
+  const { window } = new JSDOM(`<aside data-prts-region="sessions"><div data-slot="sidebar.workspaces">
+    <div data-sidebar-list-area><div role="tree"><div role="treeitem" aria-selected="false"><span>会话</span></div></div></div>
+  </div></aside>`, { pretendToBeVisual: true })
+  const { document } = window
+  const adapter = createSidebarControlAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const list = document.querySelector('[data-sidebar-list-area]')
+  const row = list.querySelector('[role="treeitem"]')
+  row.dispatchEvent(new window.MouseEvent('pointerover', { bubbles: true }))
+  await new Promise(resolve => window.setTimeout(resolve, 125))
+  assert.equal(row.getAttribute('data-prts-pickup-ready'), '')
+  let scans = 0
+  const root = list.parentElement
+  const query = root.querySelectorAll.bind(root)
+  root.querySelectorAll = selector => { scans++; return query(selector) }
+  list.toggleAttribute('data-sidebar-scrollbar-quiet', true)
+  await flushScan(window)
+  assert.equal(row.hasAttribute('data-prts-row-hover'), false)
+  assert.equal(row.hasAttribute('data-prts-pickup-ready'), false)
+  list.removeAttribute('data-sidebar-scrollbar-quiet')
+  await flushScan(window)
+  assert.equal(row.hasAttribute('data-prts-row-hover'), false)
+  assert.equal(scans, 0)
 })

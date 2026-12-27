@@ -143,7 +143,7 @@ for (const version of dshFixtureVersions) {
     window.localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({ version: 1, enabled: true, bootAnimation: false }))
     const ctx = createCtx(calls)
     let subscribed = false
-    ctx['uiSession.sessionStatus'] = {
+    ctx[version.startsWith('0.4.') ? 'uiSession:sessionStatus' : 'uiSession.sessionStatus'] = {
       getSnapshot: () => new Map(),
       subscribe() {
         subscribed = true
