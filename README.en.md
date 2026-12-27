@@ -8,7 +8,7 @@ An unofficial Arknights fan theme for personal, non-commercial use with DSH Web 
 
 ## Compatibility
 
-**Versions allowed to load the theme.** The current source supports DSH release candidates starting at `rc.1` in both the `0.3.0` and `0.4.0` series. The declared range is `>=0.3.0-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.4.0`. Stable releases and other version lines require separate review. The published theme `5.4.0` supports only `0.3.0` release candidates.
+**Versions allowed to load the theme.** Theme `5.5.0` supports DSH release candidates starting at `rc.1` in both the `0.3.0` and `0.4.0` series. The declared range is `>=0.3.0-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.4.0`. Stable releases and other version lines require separate review.
 
 **Tested on Web.** In an isolated `0.4.0-rc.1` Web environment, we verified theme loading, both settings entry points, persistence of the theme toggle, authentication for asset APIs, sidebar menus, and the trajectory background. Earlier builds were tested on `0.3.0-rc.1` through `0.3.0-rc.5`. Later RCs may have compatibility issues until tested. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, see the [historical version table](#historical-versions).
 
@@ -38,7 +38,7 @@ npx @deepseek-ai/dsh plugin --profile web remove @ash-qw/dsh-theme-prts
 
 ## Historical versions
 
-These DSH versions are no longer supported. Find your exact DSH version in the first column. To install theme `5.4.0`, upgrade DSH first.
+These DSH versions are no longer supported. Find your exact DSH version in the first column. To install theme `5.5.0`, upgrade DSH first.
 
 | DSH version | Theme version | Guidance |
 | --- | --- | --- |
