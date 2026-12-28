@@ -4,6 +4,16 @@ html[data-dsh-prts] {
   --prts-hero-mark-size: min(var(--prts-hero-mark-base), 32dvh);
 }
 
+/* DSH gives the clock/action strip a fixed height even while it is transparent.
+   Let the browser skip distant buttons without containing the message or cards.
+   Restore normal overflow for revealed controls and their floating UI. */
+@media (hover: hover) {
+  html[data-dsh-prts] [data-chat-flow] [data-actions-reveal="hover"]:not(:hover, :focus-within)
+  :is([data-clock="start"], [data-clock="end"]):not(:has([data-action-ongoing], [aria-expanded="true"], [role="tooltip"])) {
+    content-visibility: auto;
+  }
+}
+
 /* The native Harness new-session and sidebar collapse controls remain authoritative. */
 html[data-dsh-prts] [data-prts-region="sessions"] > * > [data-slot="sidebar"] > :first-child > button[aria-label*="new session" i] {
   min-height: 40px;
