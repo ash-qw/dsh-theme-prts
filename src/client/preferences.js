@@ -116,6 +116,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
 
   sessionFlow: true,
   sessionFlowStyle: 'resonance',
+  sessionPlayback: 'auto',
   sessionPinStyle: 'chixiao',
   sessionGlow: true,
   sessionFlowPalette: 'triad',
@@ -180,7 +181,7 @@ export const PREFERENCE_GROUPS = Object.freeze({
   accessibility: Object.freeze(['motion', 'bootAnimation', ...SIGNAL_KEYS, 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
   aiTools: Object.freeze(['aiToolsEnabled']),
   navigation: Object.freeze(['sessionPinStyle', 'railDefaultHidden', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
-  conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionGlow', 'sessionFlowPalette', 'sessionSandPalette', 'sessionSandCustomColor', 'sessionSandPaletteLight', 'sessionSandCustomColorLight', 'sessionSandColorLinked', 'sessionSandColorSource', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
+  conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionPlayback', 'sessionGlow', 'sessionFlowPalette', 'sessionSandPalette', 'sessionSandCustomColor', 'sessionSandPaletteLight', 'sessionSandCustomColorLight', 'sessionSandColorLinked', 'sessionSandColorSource', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
 })
 
 const TEXTURES = new Set(['off', 'restrained', 'full'])
@@ -193,6 +194,7 @@ const PARTICLE_DENSITIES = new Set(['sparse', 'light', 'standard', 'dense', 'ult
 const PRESETS = new Set([...Object.keys(VISUAL_PRESETS), 'custom'])
 const CONVERSATION_STYLES = new Set(['native', 'deck-chat'])
 const SESSION_PIN_STYLE_IDS = new Set(Object.keys(SESSION_PIN_STYLES))
+const SESSION_PLAYBACK_MODES = new Set(['auto', 'eco', 'full'])
 const SESSION_EFFECT_STYLE_IDS = new Set(Object.keys(SESSION_EFFECT_STYLES))
 const SESSION_FLOW_PALETTE_IDS = new Set([...Object.keys(SESSION_FLOW_PALETTES), 'custom'])
 const SESSION_FLOW_COLOR_KEYS = new Set(['sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront'])
@@ -349,6 +351,7 @@ export function normalizePreferences(value) {
     railDefaultHidden: booleanOr(input.railDefaultHidden, DEFAULT_PREFERENCES.railDefaultHidden),
     sessionFlow: booleanOr(input.sessionFlow, DEFAULT_PREFERENCES.sessionFlow),
     sessionPinStyle: enumOr(input.sessionPinStyle, SESSION_PIN_STYLE_IDS, DEFAULT_PREFERENCES.sessionPinStyle),
+    sessionPlayback: enumOr(input.sessionPlayback, SESSION_PLAYBACK_MODES, DEFAULT_PREFERENCES.sessionPlayback),
     sessionFlowStyle: enumOr(input.sessionFlowStyle, SESSION_EFFECT_STYLE_IDS, DEFAULT_PREFERENCES.sessionFlowStyle),
     sessionGlow: booleanOr(input.sessionGlow, DEFAULT_PREFERENCES.sessionGlow),
     sessionFlowPalette,
@@ -444,9 +447,9 @@ export function updatePreferenceValue(value, key, nextValue) {
     const colorKey = custom ? key.replace('cornerCustomColor', 'cornerColor') : key
     return normalizePreferences({ ...current, [colorKey]: color, ...(custom ? { [key]: color } : {}) })
   }
-  if (key === 'sessionEffect') {
+  if (key === 'sessionPlayback') {
     if (nextValue === 'off') return { ...current, sessionFlow: false }
-    if (SESSION_EFFECT_STYLE_IDS.has(nextValue)) return { ...current, sessionFlow: true, sessionFlowStyle: nextValue }
+    if (SESSION_PLAYBACK_MODES.has(nextValue)) return { ...current, sessionFlow: true, sessionPlayback: nextValue }
     return current
   }
   if (key === 'sessionFlowPalette') {

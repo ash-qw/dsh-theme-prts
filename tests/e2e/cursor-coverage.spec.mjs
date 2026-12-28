@@ -332,13 +332,20 @@ test('the effect dropdown retains flow details for the selected mode', async ({ 
     await flow.click()
     await page.getByRole('option', { name, exact: true }).click()
   }
-  await expect(flow).toHaveText('关闭')
+  const playback = page.getByRole('combobox', { name: '播放模式', exact: true })
+  await expect(playback).toHaveText('关闭动效')
+  await expect(flow).toBeHidden()
   for (const key of ['sessionGlow', 'sessionFlowPalette', 'sessionFlowColors', 'sessionFlowSpeed']) {
     await expect(page.locator(`[data-prts-setting-row="${key}"]`)).toBeHidden()
   }
-  await flow.press('ArrowDown')
-  await expect(page.getByRole('listbox', { name: '动效样式' }).getByRole('option')).toHaveText(['关闭', '会话流线', '电弧脉冲', '声振粒子'])
+  await playback.press('ArrowDown')
+  await expect(page.getByRole('listbox', { name: '播放模式' }).getByRole('option')).toHaveText(['关闭动效', '智能节能', '始终节能', '持续播放'])
   await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(playback).toHaveText('智能节能')
+  await flow.press('ArrowDown')
+  await expect(page.getByRole('listbox', { name: '动效样式' }).getByRole('option')).toHaveText(['会话流线', '电弧脉冲', '声振粒子'])
+  await page.keyboard.press('Home')
   await page.keyboard.press('Enter')
   await expect(flow).toHaveText('会话流线')
   await expect(page.getByRole('switch', { name: '动效辉光', exact: true })).toBeVisible()

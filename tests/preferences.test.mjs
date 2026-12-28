@@ -140,6 +140,7 @@ test('loads and migrates a complete version-one payload without losing independe
     railDefaultHidden: false,
     sessionFlow: true,
     sessionFlowStyle: 'resonance',
+    sessionPlayback: 'auto',
     sessionPinStyle: 'chixiao',
     sessionGlow: true,
     sessionFlowPalette: 'triad',
@@ -216,6 +217,19 @@ test('normalizes and resets the session effect style, palette, and speed indepen
     ['#f7ddeb', '#65ddb0', '#6eb7f3'],
   )
   assert.equal(reset.sessionFlowSpeed, 1)
+})
+
+test('session playback defaults to automatic, preserves the effect when off and resets with conversation settings', () => {
+  const disabled = api.normalizePreferences({ sessionFlow: false, sessionFlowStyle: 'electric', sessionPlayback: 'invalid' })
+  assert.equal(disabled.sessionPlayback, 'auto')
+  assert.equal(disabled.sessionFlow, false)
+  const eco = api.updatePreferenceValue(disabled, 'sessionPlayback', 'eco')
+  assert.equal(eco.sessionFlow, true)
+  assert.equal(eco.sessionFlowStyle, 'electric')
+  assert.equal(eco.sessionPlayback, 'eco')
+  assert.equal(api.resetPreferenceGroup(eco, 'conversation').sessionPlayback, 'auto')
+  assert.deepEqual(api.updatePreferenceValue(eco, 'sessionPlayback', 'invalid'), eco)
+  assert.deepEqual(api.updatePreferenceValue(eco, 'sessionPlayback', 'off'), { ...eco, sessionFlow: false })
 })
 
 test('falls back after malformed, unsupported, and unavailable storage', () => {

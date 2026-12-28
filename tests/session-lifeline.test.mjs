@@ -217,6 +217,27 @@ test('idle flow preserves its selected speed, shares one deadline and releases a
   runFrame()
   assert.equal(frames.size, 1)
   assert.equal(timers.size, 1)
+
+  // Fixed modes have no inactivity timer. Only eco needs a frame timer.
+  const mode = value => {
+    document.documentElement.dataset.prtsSessionPlayback = value
+    animator.refreshMotion()
+  }
+  mode('eco')
+  assert.equal(frames.size, 0)
+  const start = time
+  for (let i = 0; i < 12; i++) {
+    document.dispatchEvent(new dom.window.Event('pointerdown'))
+    runTimer()
+  }
+  assert.ok(Math.abs(time - start - 1000) < .001)
+  assert.equal(frames.size, 0)
+  mode('full')
+  assert.equal(timers.size, 0)
+  runFrame()
+  assert.equal(frames.size, 1)
+  mode('auto')
+  assert.equal(timers.size, 1)
   animator.dispose()
   document.dispatchEvent(new dom.window.Event('keydown'))
   assert.equal(timers.size + frames.size, 0)

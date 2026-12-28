@@ -438,8 +438,8 @@ test('Rhodes mark overlay owns the complete visual controls without retired opti
     assert.equal(button.getAttribute('aria-label'), button.textContent.trim())
   }
   assert.deepEqual(
-    [...document.querySelector('select[data-prts-session-effect]').options].map(option => [option.value, option.textContent]),
-    [['off', '关闭'], ['flow', '会话流线'], ['electric', '电弧脉冲'], ['resonance', '声振粒子']],
+    [...document.querySelector('select[data-prts-menu-select="sessionFlowStyle"]').options].map(option => [option.value, option.textContent]),
+    [['flow', '会话流线'], ['electric', '电弧脉冲'], ['resonance', '声振粒子']],
   )
   assert.equal(document.querySelector('[data-prts-setting-switch="sessionGlow"]').getAttribute('role'), 'switch')
   assert.equal(document.querySelector('[data-prts-setting-row="sessionGlow"] [data-prts-setting-note]').textContent,
@@ -699,17 +699,22 @@ test('workbench uses inline reset confirmation and exposes persistence recovery'
     assert.deepEqual(calls.updates.at(-1), ['sessionPinStyle', style])
   }
   for (const [key, initial, next] of [['signalMode', 'full', 'all'], ['signalMeanMinutes', '30', 15], ['signalCooldown', '30', 0]]) {
-    const menu = panel.querySelector(`select[data-prts-signal-select="${key}"]`)
+    const menu = panel.querySelector(`select[data-prts-menu-select="${key}"]`)
     assert.equal(menu.value, initial)
     menu.value = String(next)
     menu.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
     assert.deepEqual(calls.updates.at(-1), [key, next])
   }
-  const sessionEffect = document.querySelector('[data-prts-session-effect]')
-  assert.equal(sessionEffect.value, 'off')
+  const playback = document.querySelector('[data-prts-menu-select="sessionPlayback"]')
+  assert.equal(playback.value, 'off')
+  playback.value = 'eco'
+  playback.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  assert.deepEqual(calls.updates.at(-1), ['sessionPlayback', 'eco'])
+  const sessionEffect = document.querySelector('[data-prts-menu-select="sessionFlowStyle"]')
+  assert.equal(sessionEffect.value, 'resonance')
   sessionEffect.value = 'electric'
   sessionEffect.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
-  assert.deepEqual(calls.updates.at(-1), ['sessionEffect', 'electric'])
+  assert.deepEqual(calls.updates.at(-1), ['sessionFlowStyle', 'electric'])
   const sessionGlowOn = document.querySelector('[data-prts-setting-switch="sessionGlow"]')
   assert.equal(sessionGlowOn.getAttribute('aria-checked'), 'false')
   sessionGlowOn.click()

@@ -172,6 +172,7 @@ export function createSessionLifelineAnimator({ document, window }) {
   function observeInput(enabled) {
     if (!window?.setTimeout) return
     if (enabled && deadline === undefined) {
+      idle = false
       deadline = now() + IDLE_DELAY
       for (const type of ACTIVITY_EVENTS) document.addEventListener(type, onInput, { capture: true, passive: true })
     } else if (!enabled && deadline !== undefined) {
@@ -312,12 +313,17 @@ export function createSessionLifelineAnimator({ document, window }) {
       if (!factory) render()
     }
     const enabled = canAnimate()
-    observeInput(enabled)
+    const mode = settings?.prtsSessionPlayback ?? 'auto'
+    const wasIdle = idle
+    observeInput(enabled && mode === 'auto')
+    if (mode !== 'auto' || !enabled) idle = mode === 'eco'
+    if (wasIdle !== idle) cancel()
     if (lifeline && factory) {
       pathEffect ??= factory(lifeline, readGeometry(lifeline))
-      if (!enabled && rest) {
-        rest = 0
-        pathEffect.setRest(0)
+      // A permanent baseline needs no startup animation, even on a new row.
+      if ((mode === 'eco' || !enabled) && rest !== Number(idle)) {
+        rest = Number(idle)
+        pathEffect.setRest(rest)
       }
       syncPath(enabled)
       return
@@ -357,7 +363,7 @@ export function createSessionLifelineAnimator({ document, window }) {
       motionObserver = new MotionObserver(syncMotion)
       motionObserver.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['data-prts-motion', 'data-prts-session-flow', 'data-prts-session-flow-style', 'data-prts-session-flow-speed'],
+        attributeFilter: ['data-prts-motion', 'data-prts-session-flow', 'data-prts-session-flow-style', 'data-prts-session-flow-speed', 'data-prts-session-playback'],
       })
     }
   }

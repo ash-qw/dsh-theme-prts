@@ -60,22 +60,25 @@ test('writes only changed fields and syncs remote updates',async()=>{
   x.remote({cursor:'system'});assert.equal(x.store.value.cursor,'system')
   assert.equal(x.changes.at(-1).status.phase,'saved')
 })
-test('a single effect selection saves its enabled state and renderer in one host mutation', async () => {
-  const x = setup({ sessionFlow: false, sessionFlowPalette: 'amber', sessionGlow: false, sessionFlowSpeed: 1.5 })
+test('playback changes save the enabled state and mode together without overwriting the effect', async () => {
+  const x = setup({ sessionFlow: false, sessionFlowStyle: 'electric', sessionFlowPalette: 'amber', sessionGlow: false, sessionFlowSpeed: 1.5 })
   x.store.bind(x.form)
-  x.store.update(updatePreferenceValue(x.store.value, 'sessionEffect', 'electric'))
+  x.store.update(updatePreferenceValue(x.store.value, 'sessionPlayback', 'eco'))
   await tick()
   assert.equal(x.writes.length, 1)
   assert.deepEqual(x.writes[0].ops, [
     { op: 'set', path: ['sessionFlow'], value: true },
-    { op: 'set', path: ['sessionFlowStyle'], value: 'electric' },
+    { op: 'set', path: ['sessionPlayback'], value: 'eco' },
     { op: 'set', path: ['preferencesInitialized'], value: true },
   ])
-  x.store.update(updatePreferenceValue(x.store.value, 'sessionEffect', 'off'))
+  x.store.update(updatePreferenceValue(x.store.value, 'sessionPlayback', 'off'))
   await tick()
   assert.equal(x.form.getSnapshot().value.sessionFlow, false)
   assert.equal(x.form.getSnapshot().value.sessionFlowStyle, 'electric')
-  x.store.update(updatePreferenceValue(x.store.value, 'sessionEffect', 'flow'))
+  x.store.update(updatePreferenceValue(x.store.value, 'sessionPlayback', 'full'))
+  await tick()
+  assert.equal(x.form.getSnapshot().value.sessionPlayback, 'full')
+  x.store.update(updatePreferenceValue(x.store.value, 'sessionFlowStyle', 'flow'))
   await tick()
   assert.equal(x.form.getSnapshot().value.sessionFlow, true)
   assert.equal(x.form.getSnapshot().value.sessionFlowStyle, 'flow')

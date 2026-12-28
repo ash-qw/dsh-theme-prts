@@ -18,6 +18,10 @@ async function openEffectSettings(page) {
   await page.locator('[data-prts-rail-brand]').click()
   await page.locator('#prts-tab-flow').click()
 }
+async function choosePlayback(page, name) {
+  await page.getByRole('combobox', {name:'播放模式', exact:true}).click()
+  await page.getByRole('option', {name, exact:true}).click()
+}
 async function chooseEffect(page, name) {
   await page.getByRole('combobox', {name:'动效样式', exact:true}).click()
   await page.getByRole('option', {name, exact:true}).click()
@@ -39,7 +43,7 @@ for (const width of [1440, 390]) {
     const trigger = page.getByRole('combobox', {name:'动效样式', exact:true})
     await trigger.click()
     const [labelBox, triggerBox, popupBox] = await Promise.all([
-      page.locator('[data-prts-setting-row="sessionEffect"] strong').boundingBox(),
+      page.locator('[data-prts-setting-row="sessionFlowStyle"] strong').boundingBox(),
       trigger.boundingBox(),
       page.getByRole('listbox', {name:'动效样式', exact:true}).boundingBox(),
     ])
@@ -56,7 +60,9 @@ for (const scheme of ['dark', 'light']) for (const motion of ['full', 'reduced']
     await setEffect(page, '会话流线')
     const row = page.locator('[data-prts-session-row]'), line = row.locator('[data-prts-session-lifeline]')
     await expect(line).toHaveCSS('opacity', '0.98')
-    await setEffect(page, '关闭')
+    await openEffectSettings(page)
+    await choosePlayback(page, '关闭动效')
+    await page.keyboard.press('Escape')
     await expect(page.locator('html')).toHaveAttribute('data-prts-session-flow', 'off')
     await expect(line).toHaveCSS('opacity', '0')
     for (const selection of ['native', 'optimistic', 'deselected']) {
@@ -83,7 +89,11 @@ for (const scheme of ['dark', 'light']) for (const motion of ['full', 'reduced']
     await page.mouse.move(900, 800)
     await expect(line).toHaveCSS('opacity', '0')
     if (!await page.locator('[data-prts-rail-brand]').isVisible()) await page.locator('[data-prts-rail-launcher]').click()
-    await setEffect(page, '会话流线')
+    await openEffectSettings(page)
+    await choosePlayback(page, '智能节能')
+    await expect(page.getByRole('combobox', {name:'动效样式'})).toHaveText('会话流线')
+    await page.keyboard.press('Escape')
+    await page.mouse.move(900, 800)
     await expect(line).toHaveCSS('opacity', '0.98')
     if (motion === 'full') {
       const before = await paths(page)
@@ -91,6 +101,39 @@ for (const scheme of ['dark', 'light']) for (const motion of ['full', 'reduced']
     }
   })
 }
+test('playback mode persists independently of style, with speed controls only for moving effects', async ({ page }) => {
+  await mount(page, 'dark', 'system')
+  await openEffectSettings(page)
+  const menu = page.getByRole('combobox', { name: '播放模式' })
+  const note = page.locator('#prts-sessionPlayback-note')
+  const speed = page.getByLabel('当前会话动效速度')
+  await expect(menu).toHaveText('智能节能')
+  await expect(note).toContainText('15 秒')
+  await choosePlayback(page, '始终节能')
+  await expect(speed).toBeHidden()
+  await expect(note).toContainText('粒子静止')
+  await chooseEffect(page, '会话流线')
+  await expect(speed).toBeVisible()
+  await expect(note).toContainText('12 帧')
+  await chooseEffect(page, '电弧脉冲')
+  await expect(speed).toBeHidden()
+  await expect(note).toContainText('水平线')
+  await expect(page.locator('[data-prts-session-electricity] line')).toHaveCSS('opacity', '1')
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.prtsFixtureNativeConfig).value.sessionFlowStyle)).toBe('electric')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-prts-session-playback', 'eco')
+  await openEffectSettings(page)
+  await expect(menu).toHaveText('始终节能')
+  await choosePlayback(page, '持续播放')
+  await expect(speed).toBeVisible()
+  await expect(page.locator('[data-prts-session-electricity] line')).toHaveCSS('opacity', '0')
+  await choosePlayback(page, '关闭动效')
+  await expect(page.getByRole('combobox', { name: '动效样式' })).toBeHidden()
+  await expect(page.locator('[data-prts-session-electricity]')).toHaveCount(0)
+  await choosePlayback(page, '智能节能')
+  await expect(page.getByRole('combobox', { name: '动效样式' })).toHaveText('电弧脉冲')
+})
+
 test('upgrading an enabled flow-only profile shows sand until another effect is saved', async ({page}) => {
   await mount(page, 'dark', 'system')
   await expect(page.locator('[data-prts-session-resonance]')).toBeVisible()
@@ -126,6 +169,7 @@ for (const scheme of ['dark', 'light']) test('saved off preference hides the ini
 test('plays the saved electric style without rewriting SVG paths and pauses when the card is obscured', async ({page}) => {
   await mount(page, 'dark', 'system', false)
   await openEffectSettings(page)
+  await choosePlayback(page, '智能节能')
   await chooseEffect(page, '电弧脉冲')
   const html = page.locator('html')
   await expect(html).toHaveAttribute('data-prts-session-flow', 'on')

@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
 
-async function open(page, style) {
+async function open(page, style, mode) {
   await page.clock.install()
-  await page.addInitScript(sessionFlowStyle => {
+  await page.addInitScript(([sessionFlowStyle, sessionPlayback]) => {
     localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({ revision: 1, value: {
-      enabled: true, bootAnimation: false, motion: 'full', sessionFlowStyle, sessionFlowSpeed: 1.5,
+      enabled: true, bootAnimation: false, motion: 'full', sessionFlowStyle, sessionPlayback, sessionFlowSpeed: 1.5,
     } }))
-  }, style)
+  }, [style, mode])
   await page.goto('/tests/fixtures/rc7-harness.html?native-forms')
   const row = page.locator('[data-prts-session-row][aria-selected="true"]')
   await expect(row).toBeVisible()
@@ -134,3 +134,33 @@ test('flow caps idle geometry updates and stops updating outside the viewport', 
   await page.clock.runFor(250)
   expect(await writes()).toBeGreaterThan(5)
 })
+
+
+for (const style of ['electric', 'resonance']) {
+  test(style + ' stays settled from first paint in eco mode and resumes when continuous playback is selected', async ({ page }) => {
+    const row = await open(page, style, 'eco')
+    const target = row.locator(style === 'electric' ? '[data-prts-electricity-strand="0"]' : '[data-prts-sand-frames]')
+    const states = () => target.evaluate(node => node.getAnimations().map(a => a.playState))
+    expect(await states()).toEqual([])
+    await page.mouse.move(945, 610)
+    await page.keyboard.press('Shift')
+    await page.clock.runFor(600)
+    expect(await states()).toEqual([])
+    if (style === 'electric') await expect(row.locator('[data-prts-session-electricity] line')).toHaveCSS('opacity', '1')
+    else await expect(target).toBeHidden()
+    const switchMode = async mode => page.evaluate(value => { document.documentElement.dataset.prtsSessionPlayback = value }, mode)
+    await switchMode('full')
+    await page.clock.runFor(500)
+    await page.clock.fastForward(20000)
+    await page.clock.runFor(1800)
+    expect(await states()).toEqual(['running'])
+    await switchMode('auto')
+    await page.clock.fastForward(15000)
+    await page.clock.runFor(1800)
+    expect(await states()).toEqual(['paused'])
+    await switchMode('eco')
+    await page.mouse.move(949, 616)
+    await page.clock.runFor(500)
+    expect(await states()).toEqual(['paused'])
+  })
+}

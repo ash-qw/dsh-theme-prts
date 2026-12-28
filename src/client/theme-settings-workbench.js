@@ -51,10 +51,10 @@ function previewSetting(key, label, description, state) {
   return settingButtons(key, label, []).replace('<strong>', key === 'aiToolsEnabled' ? '<strong data-prts-settings-group-title role="heading" aria-level="3">' : '<strong>' + (state ? '<span data-prts-settings-status-marker="' + state + '">' + sessionStatusSignalMarkup(state) + '</span>' : '')).replace('</strong>', `</strong><small data-prts-preview-setting-description>${description}</small>`)
 }
 
-function signalMenu(key, label, options, note) {
-  return `<label data-prts-setting-row="${key}" data-prts-signal-menu>
-    <span><strong>${label}</strong><small data-prts-setting-note id="prts-${key}-note">${note}</small></span>
-    <select data-prts-signal-select="${key}" aria-label="${label}" aria-describedby="prts-${key}-note">
+function settingMenu(key, label, options, note) {
+  return `<label data-prts-setting-row="${key}" data-prts-setting-menu>
+    <span><strong>${label}</strong>${note == null ? '' : `<small data-prts-setting-note id="prts-${key}-note">${note}</small>`}</span>
+    <select data-prts-menu-select="${key}" aria-label="${label}"${note == null ? '' : ` aria-describedby="prts-${key}-note"`}>
       ${options.map(([value, text]) => `<option value="${value}">${text}</option>`).join('')}
     </select>
   </label>`
@@ -218,7 +218,7 @@ export function themeSettingsMarkup() {
             <div data-prts-settings-common-grid>
               <section data-prts-settings-group="first" data-prts-signal-settings>
                 <h3 data-prts-settings-group-title>来自过去的注视</h3>
-                ${signalMenu('signalMode', '触发条件', [['off', '关闭'], ['full', '仅完全权限'], ['all', '所有权限']],
+                ${settingMenu('signalMode', '触发条件', [['off', '关闭'], ['full', '仅完全权限'], ['all', '所有权限']],
                   'AI 运行时生效，不改变权限。手机上或关闭动效时不显示。')}
                 <div data-prts-setting-row="signalFrequency" data-prts-setting-range-row>
                   <span><strong>初始出现概率</strong><small id="prts-signal-note" data-prts-setting-note>每轮开始时判定。抽中后约 0.5 秒出现，遇到阻挡最多等到第 5 秒。</small></span>
@@ -228,10 +228,10 @@ export function themeSettingsMarkup() {
                     <button type="button" data-prts-setting-key="signalFrequency" data-prts-setting-value="100" aria-pressed="false">每次</button>
                   </div>
                 </div>
-                ${signalMenu('signalMeanMinutes', '持续出现频率', SIGNAL_MEANS, '任务运行期间随机出现。')}
-                ${signalMenu('signalCooldown', '最短间隔', SIGNAL_COOLDOWNS.map(value => [value, value ? value + ' 分钟' : '不限']),
+                ${settingMenu('signalMeanMinutes', '持续出现频率', SIGNAL_MEANS, '任务运行期间随机出现。')}
+                ${settingMenu('signalCooldown', '最短间隔', SIGNAL_COOLDOWNS.map(value => [value, value ? value + ' 分钟' : '不限']),
                   '从上次出现时开始计时。')}
-                ${signalMenu('permissionSignalLevel', '完全权限信号干扰', [['off', '关闭'], ['light', '轻微'], ['standard', '标准']],
+                ${settingMenu('permissionSignalLevel', '完全权限信号干扰', [['off', '关闭'], ['light', '轻微'], ['standard', '标准']],
                   '确认切换至完全权限约 0.25 秒后播放。')}
               </section>
             </div>
@@ -334,13 +334,8 @@ export function themeSettingsMarkup() {
             ${spineColorMarkup()}
             ${sessionPinMarkup()}
             <div data-prts-settings-common-grid data-prts-settings-group><h3 data-prts-settings-group-title>当前会话动效</h3>
-              <label data-prts-setting-row="sessionEffect">
-                <span><strong>动效样式</strong></span>
-                <select data-prts-session-effect aria-label="动效样式">
-                  <option value="off">关闭</option>
-                  ${Object.entries(SESSION_EFFECT_STYLES).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
-                </select>
-              </label>
+              ${settingMenu('sessionPlayback', '播放模式', [['off', '关闭动效'], ['auto', '智能节能'], ['eco', '始终节能'], ['full', '持续播放']], '')}
+              ${settingMenu('sessionFlowStyle', '动效样式', Object.entries(SESSION_EFFECT_STYLES))}
               ${COMMON_CONTROLS.filter(([key]) => ['sessionGlow', 'sessionFlowPalette'].includes(key)).map(([key, label, options]) => settingButtons(key, label, options)).join('')}
               ${sessionFlowColorMarkup()}
               <div data-prts-setting-row="sessionSandPalette" hidden>
@@ -711,9 +706,8 @@ export function createThemeSettingsOverlay({
       ? '切换至完全权限时不播放干扰。此项不改变权限。'
       : '确认切换至完全权限约 0.25 秒后，' + (level === 'light'
         ? '画面轻微错位一次。' : '画面短暂撕裂、分色，随后出现两次逐渐减弱的干扰。'))
-    for (const select of panel.querySelectorAll('[data-prts-signal-select]')) {
-      const key = select.dataset.prtsSignalSelect
-      select.value = key === 'permissionSignalLevel' ? level : String(currentPreferences[key] ?? DEFAULT_PREFERENCES[key])
+    for (const key of ['signalMode', 'signalMeanMinutes', 'signalCooldown', 'permissionSignalLevel']) {
+      panel.querySelector(`[data-prts-menu-select="${key}"]`).value = key === 'permissionSignalLevel' ? level : currentPreferences[key] ?? DEFAULT_PREFERENCES[key]
     }
     for (const key of ['signalFrequency', 'signalMeanMinutes', 'signalCooldown']) {
       panel.querySelector(`[data-prts-setting-row="${key}"]`).hidden = currentPreferences.signalMode === 'off'
@@ -769,16 +763,25 @@ export function createThemeSettingsOverlay({
   }
 
   function renderSessionEffect() {
-    const sessionEffect = currentPreferences.sessionFlow === false ? 'off' : currentPreferences.sessionFlowStyle ?? DEFAULT_PREFERENCES.sessionFlowStyle
-    panel.querySelector('[data-prts-setting-row="sessionSandPalette"]').hidden = sessionEffect !== 'resonance'
-    const sessionEffectSelect = panel.querySelector('[data-prts-session-effect]')
-    if (sessionEffectSelect) sessionEffectSelect.value = sessionEffect
-    for (const key of ['sessionGlow', 'sessionFlowPalette', 'sessionFlowColors', 'sessionFlowSpeed']) {
-      const row = panel.querySelector(`[data-prts-setting-row="${key}"]`)
-      if (row) row.hidden = sessionEffect === 'off'
-        || ((key === 'sessionGlow' || key === 'sessionFlowPalette') && sessionEffect !== 'flow')
-        || (key === 'sessionFlowColors' && (sessionEffect !== 'flow' || activeSessionFlowPalette() !== 'custom'))
+    const { sessionFlow, sessionFlowStyle: style = 'resonance', sessionPlayback = 'auto' } = currentPreferences
+    const mode = sessionFlow === false ? 'off' : sessionPlayback
+    const flow = style === 'flow'
+    const still = mode === 'eco' && !flow
+    panel.querySelector('[data-prts-menu-select="sessionPlayback"]').value = mode
+    panel.querySelector('[data-prts-menu-select="sessionFlowStyle"]').value = style
+    const saving = flow ? '流线保持原速，每秒约 12 帧' : style === 'electric' ? '电弧收成水平线' : '粒子静止在底部'
+    setText(panel.querySelector('#prts-sessionPlayback-note'), mode === 'off' ? '隐藏当前会话动效，保留样式设置。'
+      : mode === 'full' ? '空闲时仍按设定速度播放。'
+      : (mode === 'auto' ? '无操作 15 秒后，' : '') + saving + '。')
+    const show = (key, visible = true) => {
+      panel.querySelector(`[data-prts-setting-row="${key}"]`).hidden = mode === 'off' || !visible
     }
+    show('sessionFlowStyle')
+    show('sessionSandPalette', style === 'resonance')
+    show('sessionGlow', flow)
+    show('sessionFlowPalette', flow)
+    show('sessionFlowColors', flow && activeSessionFlowPalette() === 'custom')
+    show('sessionFlowSpeed', !still)
   }
 
   // Opening the workbench initializes every control. Later updates can include
@@ -818,7 +821,7 @@ export function createThemeSettingsOverlay({
       const key = details.dataset.prtsPreviewDetails
       if (changed(key)) details.hidden = preferences[key] === false
     }
-    if (['sessionFlow', 'sessionFlowStyle', 'sessionFlowPalette'].some(changed)) renderSessionEffect()
+    if (['sessionFlow', 'sessionFlowStyle', 'sessionPlayback', 'sessionFlowPalette'].some(changed)) renderSessionEffect()
     if (PREFERENCE_GROUPS.conversation.some(key => key.startsWith('sessionSand') && changed(key))) renderSandColors()
     if (changed('sessionFlowPalette') || SESSION_FLOW_COLOR_CONTROLS.some(([key]) => changed(key))) renderSessionFlowColors()
     if (changed('sessionFlowSpeed')) renderSessionFlowSpeed()
@@ -1065,8 +1068,8 @@ export function createThemeSettingsOverlay({
   }
   const commitFromControl = event => {
     const target = event.target
-    if (target?.matches?.('[data-prts-signal-select]')) {
-      const key = target.dataset.prtsSignalSelect
+    if (target?.matches?.('[data-prts-menu-select]')) {
+      const key = target.dataset.prtsMenuSelect
       if (event.type !== 'change') return
       if (key === 'permissionSignalLevel') {
         stopPermissionSignal?.()
@@ -1080,7 +1083,6 @@ export function createThemeSettingsOverlay({
     }
     if (target?.matches?.('[data-prts-cursor-mode]')) { if (event.type === 'change') onPreferenceChange('cursor', target.value); return }
     if (target?.matches?.('[data-prts-sand-custom] input')) { if (event.type === 'change') onPreferenceChange(target.dataset.prtsSettingKey, target.value); return }
-    if (target?.matches?.('[data-prts-session-effect]')) { if (event.type === 'change') onPreferenceChange('sessionEffect', target.value); return }
     if (target?.matches?.('[data-prts-corner-color]')) { if (event.type === 'change') onPreferenceChange(cornerCustomKey(), target.value); return }
     if (target?.matches?.('[data-prts-spine-color]')) {
       if (event.type === 'change') onPreferenceChange(spineCustomColorKey(target.dataset.prtsSettingKey), target.value)
