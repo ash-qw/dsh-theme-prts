@@ -12,6 +12,7 @@ const MAX_SESSIONS = 5
 const MAX_WIDTHS = 2
 const MAX_REPLIES = 32
 const MAX_CANDIDATES = 64
+const MAX_PAGE_ENTRIES = 1024
 const MIN_HEIGHT = 300
 const STEP_EVENTS = new Set([
   'assistant/live-chunk', 'assistant/message', 'assistant/attempt', 'llm/retry', 'llm/retry-started',
@@ -49,7 +50,7 @@ export function createConversationLayout({ document, window, getSessions }) {
   // DSH's unsubscribe closure holds the feed and its entire history. Keep it
   // reachable only as long as DSH itself keeps that feed alive.
   const subscriptions = new WeakMap()
-  let operation, flow, sessions, timer, unsubscribe
+  let operation, flow, sessions, timer, unsubscribe, pendingScroll
   let resize, changes, typography, columnWidth, operationWidth
   let awaitingLayout = false
 
@@ -130,7 +131,7 @@ export function createConversationLayout({ document, window, getSessions }) {
     return true
   }
 
-  function acceptChange(id, entry, snapshot) {
+  function acceptChange(id, entry, snapshot, previous) {
     // Each delta covers exactly one revision. A later append cannot vouch for
     // an unseen retry or history replacement with the same turn/step keys.
     if (!Number.isSafeInteger(entry.revision) || snapshot?.revision !== entry.revision + 1) return false
@@ -139,6 +140,22 @@ export function createConversationLayout({ document, window, getSessions }) {
       for (const item of change.entries) {
         if (!acceptEvent(id, entry, item?.event)) return false
       }
+    } else if (change?.kind === 'replace' && snapshot.hasMore === true) {
+      // DSH bufferOlder() materializes the old window, then publishes its
+      // last page as a slice. Only reuse an exact, turn-aligned suffix.
+      // Same keys or sequence numbers alone cannot rule out a rewrite.
+      const tail = change.entries
+      const start = tail?.[0]?.event
+      const turn = start?.data?.turn
+      if (!Array.isArray(tail) || tail.length > MAX_PAGE_ENTRIES || start?.type !== 'turn/start'
+        || !Number.isSafeInteger(turn) || turn < 0) return false
+      const old = previous.entries
+      if (!Array.isArray(old) || old.length <= tail.length) return false
+      const offset = old.length - tail.length
+      for (let i = 0; i < tail.length; i++) {
+        if (!tail[i] || tail[i] !== old[offset + i]) return false
+      }
+      removeRules(id, entry, rule => rule.turn < turn || rule.turn === Infinity)
     } else if (change?.kind === 'settle-assistant') {
       // Retiring transient chunks alone cannot change a measured, settled reply.
       if (change.entry && !acceptEvent(id, entry, change.entry.event)) return false
@@ -154,7 +171,12 @@ export function createConversationLayout({ document, window, getSessions }) {
       snapshot: Number.isSafeInteger(snapshot.revision) ? undefined : new window.WeakRef(snapshot),
     }
     subscriptions.set(source, source.subscribe(() => {
-      if (recent.get(id) !== entry || acceptChange(id, entry, source.getSnapshot())) return
+      // Keep the previous window with its source, never in the LRU. Ordinary
+      // streaming updates only advance this reference without reading entries.
+      if (recent.get(id) !== entry) return
+      const previous = snapshot
+      snapshot = source.getSnapshot()
+      if (acceptChange(id, entry, snapshot, previous)) return
       drop(id)
       if (entry.current) schedule()
     }))
@@ -186,8 +208,14 @@ export function createConversationLayout({ document, window, getSessions }) {
     }
   }
 
+  function clearPendingScroll() {
+    pendingScroll?.removeEventListener('scroll', schedule)
+    pendingScroll = undefined
+  }
+
   function measure(useNow = false) {
     timer = undefined
+    clearPendingScroll()
     if (!flow?.isConnected || !operation.contains(flow)) return
     const id = flow.closest(MAIN)?.dataset.conversationSession
     // A skipped box may itself be using our fallback size. Never use it to
@@ -210,7 +238,8 @@ export function createConversationLayout({ document, window, getSessions }) {
       return true
     }
     const rows = flow.querySelectorAll(ROW)
-    const top = flow.closest('[data-conversation-scroll]').getBoundingClientRect().top
+    const scroll = flow.closest('[data-conversation-scroll]')
+    const top = scroll.getBoundingClientRect().top
     const scope = `[data-prts-region="operation"] [data-conversation-variant="main"][data-conversation-session="${window.CSS.escape(id)}"] [data-chat-flow]`
     const rules = new Map()
     let hasFoldableReply = false
@@ -253,7 +282,15 @@ export function createConversationLayout({ document, window, getSessions }) {
           + `{content-visibility:auto;contain-intrinsic-size:auto ${width}px auto ${height}px}`,
       })
     }
-    if (!rules.size) return
+    if (!rules.size) {
+      // A busy host can restore the reading position after our last timer.
+      // Wait for that move without measuring on every scroll or polling.
+      if (rows.length && scroll.scrollTop === 0 && scroll.scrollHeight > scroll.clientHeight) {
+        pendingScroll = scroll
+        scroll.addEventListener('scroll', schedule, { once: true, passive: true })
+      }
+      return
+    }
     const entry = cached ?? watch(id, source, snapshot)
     if (previous) entry.sizes.splice(entry.sizes.indexOf(previous), 1)
     entry.sizes.unshift({ operation: operationWidth, column: columnWidth, rules })
@@ -281,6 +318,7 @@ export function createConversationLayout({ document, window, getSessions }) {
   function bindFlow() {
     const next = operation.querySelector(FLOW)
     if (flow === next) return
+    clearPendingScroll()
     if (flow) resize.unobserve(flow)
     flow = next
     awaitingLayout = Boolean(flow)
@@ -347,6 +385,7 @@ export function createConversationLayout({ document, window, getSessions }) {
     unsubscribe = undefined
     for (const id of recent.keys()) drop(id)
     if (!operation) return
+    clearPendingScroll()
     resize.disconnect()
     changes.disconnect()
     typography.disconnect()

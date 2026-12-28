@@ -45,73 +45,58 @@ async function renderWallpaper(window, document, frame, options, current) {
 
 export function createWallpaperGlass({ window, document, backgroundImageUrl }) {
   const root = document.documentElement
-  let enabled = false, state = {}, frame, scroll
+  let enabled = false, state = {}, frame
   let key, options, pending, cached
   const resize = window.ResizeObserver && new window.ResizeObserver(invalidate)
   const settings = new window.MutationObserver(sync)
   const host = new window.MutationObserver(onChanges)
 
-  // The cached image is viewport-fixed. Switching to backdrop-filter on
-  // wheel or scroll changes the sampled colors even at a scroll boundary.
-  function show() {
-    if (!scroll) return
-    if (cached) scroll.toggleAttribute(GLASS, true)
-    else if (!pending && frame && options) {
-      const job = {}
-      pending = job
-      job.timer = window.setTimeout(() => prepare(job), SETTLE)
-    }
-  }
-
-  function detach() {
-    scroll?.removeAttribute(GLASS)
-    scroll?.style.removeProperty(IMAGE)
-    scroll = undefined
+  // Keep the texture on the persistent frame. A new scrollport can then
+  // paint it on first layout without invalidating the newly mounted history.
+  function schedule() {
+    if (cached || pending || !frame || !options || !frame.querySelector(MAIN)) return
+    const job = {}
+    pending = job
+    job.timer = window.setTimeout(() => prepare(job), SETTLE)
   }
 
   function bind() {
-    const nextFrame = document.querySelector(FRAME)
-    const next = nextFrame?.querySelector(MAIN)
-    if (scroll !== next) {
-      detach()
-      scroll = next
-      if (scroll && cached) scroll.style.setProperty(IMAGE, `url("${cached}")`)
-    }
-    if (frame !== nextFrame) {
+    const next = document.querySelector(FRAME)
+    if (frame !== next) {
       resize.disconnect()
-      frame = nextFrame
+      clear()
+      frame = next
       if (frame) resize.observe(frame)
-      invalidate()
     }
-    show()
+    schedule()
   }
 
   function onChanges(records) {
-    if ((frame && !frame.isConnected) || (scroll && !scroll.isConnected)) return bind()
+    if (!frame?.isConnected || !frame.matches(FRAME)) return bind()
+    if (cached || pending) return
     for (const { attributeName, addedNodes } of records) {
-      if (attributeName) return bind()
-      if (scroll) continue
+      if (attributeName) return schedule()
       for (const node of addedNodes) {
-        if (node.nodeType === 1 && (node.matches(MAIN) || node.querySelector(MAIN))) return bind()
+        if (node.nodeType === 1 && (node.matches(MAIN) || node.querySelector(MAIN))) return schedule()
       }
     }
   }
 
-  function invalidate() {
+  function clear() {
     window.clearTimeout(pending?.timer)
     pending = undefined
-    scroll?.removeAttribute(GLASS)
-    scroll?.style.removeProperty(IMAGE)
+    frame?.removeAttribute(GLASS)
+    frame?.style.removeProperty(IMAGE)
     if (cached) window.URL.revokeObjectURL(cached)
     cached = undefined
-    show()
+  }
+
+  function invalidate() {
+    clear()
+    schedule()
   }
 
   async function prepare(job) {
-    if (!scroll) {
-      pending = undefined
-      return
-    }
     const current = () => pending === job
     let url
     try {
@@ -123,8 +108,8 @@ export function createWallpaperGlass({ window, document, backgroundImageUrl }) {
       await decoded.decode()
       if (!current()) return
       cached = url
-      scroll?.style.setProperty(IMAGE, `url("${url}")`)
-      show()
+      frame.style.setProperty(IMAGE, `url("${url}")`)
+      frame.setAttribute(GLASS, '')
     } catch {
       // A failed decode, blocked blob or unavailable canvas keeps live glass.
     } finally {
@@ -156,7 +141,6 @@ export function createWallpaperGlass({ window, document, backgroundImageUrl }) {
       host.disconnect()
       resize.disconnect()
       window.removeEventListener('resize', invalidate)
-      detach()
       frame = undefined
     }
   }

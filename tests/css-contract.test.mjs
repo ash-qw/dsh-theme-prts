@@ -548,7 +548,7 @@ test('trajectory wallpaper changes only backing surfaces using native structural
   assert.ok(start >= 0)
   const material = background.slice(start, background.indexOf('\n}\n', start) + 3)
   assert.match(material, /background: transparent;/)
-  assert.ok(material.includes(':is(& *):has(> [data-trajectory-scroll])'))
+  assert.ok(material.includes(':is(& div):has(> [data-trajectory-scroll])'))
   assert.ok(material.includes('[data-trajectory-scroll] > table'))
   assert.match(material, /var\(--prts-panel\) 72%, transparent/)
   assert.doesNotMatch(material, /--dsw-[\w-]+\s*:|\[class|data-selected/)

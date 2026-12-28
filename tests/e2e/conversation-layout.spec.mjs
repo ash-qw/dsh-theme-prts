@@ -238,6 +238,36 @@ test('a retry hidden between chunks invalidates just the affected step in both w
   expect(await page.evaluate(() => window.readLayout().cached)).toEqual([all[0]])
 })
 
+test('buffering older turns keeps only the identical suffix and rejects a rewritten reply', async ({ page }) => {
+  await mount(page, 'deck-chat', { running: true })
+  const all = ['14:assistant-step1:1', '14:assistant-step2:1', '14:assistant-step2:2']
+  for (const scenario of ['trim', 'rewrite', 'partial-turn', 'gap', 'reload', 'oversized']) {
+    expect((await revisit(page)).cached).toEqual(all)
+    const cached = await page.evaluate(scenario => {
+      const { sessionEvents } = window.__PRTS_FIXTURE_RUNTIME__
+      const entries = [1, 2, 3].flatMap(turn => ['turn/start', 'assistant/message'].map(type =>
+        ({ type: 'event', event: { type, data: { turn, step: 1 } } })))
+      const chunk = { type: 'transient', event: { type: 'assistant/live-chunk', data: { turn: 3, step: 1 } } }
+      if (scenario === 'oversized') entries.push(...Array(1024).fill(chunk))
+      entries.push(chunk)
+      const revision = sessionEvents.getSnapshot().revision + 1
+      sessionEvents.set({ revision, entries, change: { kind: 'append', entries: [chunk] } })
+      window.showHistory(false)
+      const tail = entries.slice(scenario === 'partial-turn' ? 3 : 2)
+      if (scenario === 'rewrite') tail[1] = structuredClone(tail[1])
+      sessionEvents.set({
+        revision: revision + (scenario === 'gap' ? 2 : 1), hasMore: scenario !== 'reload',
+        entries: tail, change: { kind: 'replace', entries: tail },
+      })
+      window.appendEvent('assistant/live-chunk', 3)
+      return window.showHistory(true).cached
+    }, scenario)
+    expect(cached, scenario).toEqual(scenario === 'trim' ? all.slice(1) : [])
+    // The fixture restores its original full history for the next case.
+    await page.evaluate(() => window.publishChange({ kind: 'prepend', entries: [] }))
+  }
+})
+
 test('missed revisions and history replacement cannot be masked by a later live chunk', async ({ page }) => {
   await mount(page, 'native', { running: true })
   for (const change of ['gap', 'replace', 'prepend', 'unknown']) {
@@ -255,6 +285,8 @@ test('missed revisions and history replacement cannot be masked by a later live 
 
 test('a late scroll restoration still captures offscreen replies for the next visit', async ({ page }) => {
   const initial = await mount(page, 'native', { streaming: false, delayedScroll: true })
+  // Under load DSH may restore the scroll position after the 180 ms measurement.
+  await page.waitForTimeout(350)
   const beforeScroll = await page.evaluate(async () => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     const scroll = document.querySelector('[data-conversation-scroll]')

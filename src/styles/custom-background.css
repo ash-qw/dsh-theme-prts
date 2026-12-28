@@ -92,7 +92,7 @@ html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-f
   background: transparent;
   /* Check the trajectory scope before :has(). A bare :has() here makes
      Chromium track edits in every ancestor of the chat input. */
-  :is(& *):has(> [data-trajectory-scroll]), & [data-trajectory-scroll] > table { background: transparent; }
+  :is(& div):has(> [data-trajectory-scroll]), & [data-trajectory-scroll] > table { background: transparent; }
   & > :first-child, & > section > :first-child { background: color-mix(in srgb, var(--prts-panel) 72%, transparent); }
   &::before {
     content: "";
@@ -298,12 +298,14 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"]:is(
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 18'%3E%3Cpath d='M10 0H0V18Q0 6 10 0Z'/%3E%3C/svg%3E") right top / 10px 18px;
   mask-repeat: no-repeat;
 }
-& [data-prts-wallpaper-glass] [data-chat-flow]
+/* The frame outlives a session. Only its main transcript uses the texture,
+   including when another conversation is embedded inside that transcript. */
+& [data-prts-wallpaper-glass] :where([data-conversation-variant="main"] [data-conversation-scroll]) [data-chat-flow]
 :is(
   [data-prts-ai-surface],
   :is(:where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
   [data-chat-flow-kind="user"] :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))
-):not(:where([data-streaming], [data-streaming] *))::before {
+):not(:where([data-streaming], [data-streaming] *, [data-conversation-variant="embedded"] *))::before {
   --prts-glass-tint: var(--prts-bubble-surface, var(--prts-chat-user-surface));
   background: linear-gradient(var(--prts-glass-tint), var(--prts-glass-tint)),
     linear-gradient(var(--prts-background-wash), var(--prts-background-wash)),
