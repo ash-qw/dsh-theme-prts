@@ -646,7 +646,8 @@ html[data-dsh-prts] [data-prts-electricity-strand] {
 }
 
 html[data-dsh-prts] [data-prts-electricity-strand="-1"] { stroke: var(--prts-electricity-back); opacity: .6; }
-html[data-dsh-prts] [data-prts-electricity-strand="0"] {
+html[data-dsh-prts] [data-prts-electricity-strand="0"],
+html[data-dsh-prts] [data-prts-session-electricity] line {
   stroke-width: 1.2;
   filter: drop-shadow(0 0 1.7px var(--prts-electricity-back));
 }

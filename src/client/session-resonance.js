@@ -21,12 +21,21 @@ export function createSessionResonance(lifeline, geometry) {
   grains.setAttribute('data-prts-sand-frames', '')
   grains.style.width = `${SAND_SHEET.columns * 100}%`
   grains.style.height = `${sandRows * 100}%`
+  // Clip before scaling so adjacent rows of the sprite sheet can't show
+  // above the current frame as it settles. Keep the bed at full height.
+  const tile = document.createElement('span')
+  tile.style.cssText = 'position:absolute;inset:0;overflow:clip;transform-origin:bottom'
+  tile.append(grains)
   const bed = document.createElement('span')
   bed.setAttribute('data-prts-grain-bed', '')
-  group.append(grains, bed)
+  group.append(tile, bed)
   const effect = mountSessionPathEffect(lifeline, geometry, group, [grains], [sandFrames],
     SAND_SHEET.frames / SAND_SHEET.fps * 1000, lifeline.ownerSVGElement.parentElement)
   return {
+    setRest(amount) {
+      tile.style.scale = amount ? '1 ' + (1 - amount) : ''
+      tile.style.opacity = amount ? 1 - amount : ''
+    },
     sync(state) {
       grains.toggleAttribute('hidden', !state.running || state.reduced)
       effect.sync(state)

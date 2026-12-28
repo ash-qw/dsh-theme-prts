@@ -160,3 +160,64 @@ test('keeps every optical layer of a filament on the same flowing path', () => {
   assert.equal(new Set(paths).size, 1)
   assert.match(paths[0], /^M 8 16 C /)
 })
+
+test('idle flow preserves its selected speed, shares one deadline and releases all work', t => {
+  const dom = new JSDOM('<div aria-selected="true"><svg><g><path data-prts-session-lifeline-filament=""></path></g></svg></div>',
+    { pretendToBeVisual: true })
+  t.after(() => dom.window.close())
+  const { document } = dom.window
+  document.documentElement.dataset.prtsSessionFlowSpeed = '1.5'
+  const row = document.querySelector('div')
+  const line = document.querySelector('g')
+  const path = document.querySelector('path')
+  const geometry = { start: 12, end: 220, baseline: 24, lift: 14 }
+  configureSessionLifeline(line, geometry)
+  const timers = new Map(), frames = new Map()
+  let time = 0, id = 0
+  const window = {
+    performance: { now: () => time },
+    setTimeout(fn, delay) { timers.set(++id, { fn, due: time + delay }); return id },
+    clearTimeout(key) { timers.delete(key) },
+    requestAnimationFrame(fn) { frames.set(++id, fn); return id },
+    cancelAnimationFrame(key) { frames.delete(key) },
+  }
+  const runTimer = () => {
+    assert.equal(timers.size, 1)
+    const [[key, { fn, due }]] = timers
+    timers.delete(key)
+    time = due
+    fn()
+  }
+  const runFrame = () => {
+    assert.equal(frames.size, 1)
+    const [[key, fn]] = frames
+    frames.delete(key)
+    fn(time)
+  }
+  const animator = createSessionLifelineAnimator({ document, window })
+  animator.start()
+  animator.setTarget(row, line)
+  const first = [...timers.keys()]
+  time = 5000
+  for (let i = 0; i < 50; i++) document.dispatchEvent(new dom.window.Event('wheel'))
+  assert.deepEqual([...timers.keys()], first)
+  runTimer()
+  assert.equal(time, 15000)
+  runTimer()
+  assert.equal(time, 20000)
+  runFrame()
+  assert.equal(frames.size, 0)
+  for (let i = 0; i < 12; i++) {
+    animator.setTarget(row, line)
+    runTimer()
+  }
+  assert.ok(Math.abs(time - 21000) < .001)
+  assert.equal(path.getAttribute('d'), createSessionLifelinePath(geometry, 2.4 + 1.5))
+  document.dispatchEvent(new dom.window.Event('pointerdown'))
+  runFrame()
+  assert.equal(frames.size, 1)
+  assert.equal(timers.size, 1)
+  animator.dispose()
+  document.dispatchEvent(new dom.window.Event('keydown'))
+  assert.equal(timers.size + frames.size, 0)
+})

@@ -106,5 +106,26 @@ export function createSessionElectricity(lifeline, geometry) {
     group.append(path)
     return path
   })
-  return mountSessionPathEffect(lifeline, geometry, group, paths, frames, (frames[0].length - 1) * ELECTRICITY_POSE_MS)
+  // A zero-height SVG transform has no stroke. Leave a separate, truly
+  // horizontal line in the same coordinate system when the arc settles.
+  const baseline = svg('line')
+  baseline.setAttribute('x2', SESSION_EFFECT_WIDTH)
+  baseline.setAttribute('stroke', paths[1].getAttribute('stroke'))
+  baseline.setAttribute('vector-effect', 'non-scaling-stroke')
+  baseline.style.opacity = 0
+  group.append(baseline)
+  const effect = mountSessionPathEffect(lifeline, geometry, group, paths, frames, (frames[0].length - 1) * ELECTRICITY_POSE_MS)
+  return {
+    sync: effect.sync,
+    setRest(amount) {
+      // Fade the non-scaling strokes before the transform collapses. Let
+      // the baseline build up first so the overlapping strokes stay bright.
+      for (const path of paths) {
+        path.style.scale = amount ? '1 ' + (1 - amount) : ''
+        path.style.strokeOpacity = amount ? 1 - amount * amount : ''
+      }
+      baseline.style.opacity = amount
+    },
+    dispose: effect.dispose,
+  }
 }

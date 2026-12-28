@@ -7,6 +7,11 @@ const SESSION_PATH_EFFECTS = new Map([
   ['resonance', createSessionResonance],
 ])
 const HOVER_SETTLE = 180
+const IDLE_DELAY = 15000
+const IDLE_FLOW_FRAME = 1000 / 12
+const SETTLE_MS = 1600
+const WAKE_MS = 320
+const ACTIVITY_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel']
 const STATIC_TIME = 2.4
 const POINT_COUNT = 9
 const DEFAULT_FLOW_SPEED = 1
@@ -124,6 +129,9 @@ export function createSessionLifelineAnimator({ document, window }) {
   const MotionObserver = window?.MutationObserver
 
   let frame
+  let idleTimer, deadline, flowTimer, nextDraw
+  let idle = false
+  let rest = 0
   let lastTime
   let flowTime = STATIC_TIME
   let strength = 1
@@ -137,6 +145,43 @@ export function createSessionLifelineAnimator({ document, window }) {
   let rowVisible = true
   let pathEffect
   let effectFactory
+
+  // Only input moves the deadline. Streaming updates and repeated scans of
+  // the same card must not restart either the timer or a settled effect.
+  const now = () => window.performance?.now() ?? Date.now()
+  function onInput(event) {
+    if (event.type === 'pointermove' && !event.movementX && !event.movementY) return
+    deadline = now() + IDLE_DELAY
+    if (idle) {
+      idle = false
+      cancel()
+      syncMotion()
+    }
+  }
+
+  function checkIdle() {
+    idleTimer = undefined
+    const remaining = deadline - now()
+    if (remaining > 0) idleTimer = window.setTimeout(checkIdle, remaining)
+    else {
+      idle = true
+      syncMotion()
+    }
+  }
+
+  function observeInput(enabled) {
+    if (!window?.setTimeout) return
+    if (enabled && deadline === undefined) {
+      deadline = now() + IDLE_DELAY
+      for (const type of ACTIVITY_EVENTS) document.addEventListener(type, onInput, { capture: true, passive: true })
+    } else if (!enabled && deadline !== undefined) {
+      for (const type of ACTIVITY_EVENTS) document.removeEventListener(type, onInput, true)
+      window.clearTimeout(idleTimer)
+      deadline = idleTimer = undefined
+      idle = false
+    }
+    if (enabled && !idle && idleTimer === undefined) idleTimer = window.setTimeout(checkIdle, deadline - now())
+  }
 
   function render() {
     const geometry = readGeometry(lifeline)
@@ -152,7 +197,7 @@ export function createSessionLifelineAnimator({ document, window }) {
     return Boolean(
       // The sand sheet moves on the compositor. Hiding and rebuilding it on
       // every wheel burst costs more than keeping the visible sheet moving.
-      (!scrolling || effectFactory === createSessionResonance) && row?.isConnected
+      rowVisible && (!scrolling || effectFactory === createSessionResonance) && row?.isConnected
       && lifeline?.isConnected
       && !touchPointer?.matches
       && !row.hasAttribute('data-prts-session-touch')
@@ -171,7 +216,8 @@ export function createSessionLifelineAnimator({ document, window }) {
 
   function cancel() {
     if (frame !== undefined) cancelFrame?.(frame)
-    frame = undefined
+    if (flowTimer !== undefined) window.clearTimeout(flowTimer)
+    flowTimer = nextDraw = frame = undefined
     lastTime = undefined
   }
 
@@ -180,8 +226,18 @@ export function createSessionLifelineAnimator({ document, window }) {
   }
 
   function schedule() {
-    if (frame !== undefined || !needsFrame()) return
-    frame = requestFrame?.(tick)
+    if (frame !== undefined || flowTimer !== undefined || !needsFrame()) return
+    if (idle && !hovered) {
+      // No full-refresh polling. Keep simulation time independent of the
+      // timer cadence and skip missed samples instead of replaying them.
+      const time = now()
+      nextDraw = (nextDraw ?? time) + IDLE_FLOW_FRAME
+      if (nextDraw <= time) nextDraw = time + IDLE_FLOW_FRAME
+      flowTimer = window.setTimeout(() => {
+        flowTimer = undefined
+        tick(now())
+      }, nextDraw - time)
+    } else frame = requestFrame?.(tick)
   }
 
   function tick(time) {
@@ -192,7 +248,7 @@ export function createSessionLifelineAnimator({ document, window }) {
     }
     const now = Number.isFinite(time) ? time : Date.now()
     if (lastTime === undefined) lastTime = now
-    const elapsed = Math.min(100, Math.max(0, now - lastTime))
+    const elapsed = Math.min(idle ? Infinity : 100, Math.max(0, now - lastTime))
     lastTime = now
     flowTime += elapsed / 1000 * currentFlowSpeed()
     const target = hovered ? 0 : 1
@@ -215,25 +271,58 @@ export function createSessionLifelineAnimator({ document, window }) {
     return !touchPointer?.matches && !row?.hasAttribute('data-prts-session-touch') && Boolean(row?.hasAttribute('data-prts-row-hover'))
   }
 
+  function restAmount() {
+    return rest * rest * (3 - 2 * rest)
+  }
+
+  function syncPath(enabled = canAnimate()) {
+    const selecting = effectFactory === createSessionResonance && row.getAttribute('data-prts-selection-target') === 'true'
+    const visible = (!hovered || selecting) && enabled
+    const amount = restAmount()
+    pathEffect.sync({
+      running: visible && rest < 1, reduced: motionReduced(),
+      speed: currentFlowSpeed() * (1 - amount),
+    })
+    if (visible && rest !== Number(idle) && frame === undefined) {
+      lastTime ??= now()
+      frame = requestFrame(settlePath)
+    } else if (!visible) cancel()
+  }
+
+  function settlePath(time) {
+    frame = undefined
+    const elapsed = Math.max(0, time - lastTime)
+    lastTime = time
+    rest = clamp(rest + elapsed / (idle ? SETTLE_MS : -WAKE_MS), 0, 1)
+    pathEffect.setRest(restAmount())
+    if (rest === Number(idle)) lastTime = undefined
+    syncPath()
+  }
+
   function syncMotion() {
     hovered = rowHovered()
     const settings = document?.documentElement?.dataset
     const factory = settings?.prtsSessionFlow === 'off' ? undefined : SESSION_PATH_EFFECTS.get(settings?.prtsSessionFlowStyle)
     if (factory !== effectFactory) {
+      cancel()
+      rest = 0
       pathEffect?.dispose()
       pathEffect = undefined
       effectFactory = factory
       if (!factory) render()
     }
+    const enabled = canAnimate()
+    observeInput(enabled)
     if (lifeline && factory) {
-      cancel()
       pathEffect ??= factory(lifeline, readGeometry(lifeline))
-      // Start the pressed card immediately, then let hover take over on selection.
-      const selecting = factory === createSessionResonance && row.getAttribute('data-prts-selection-target') === 'true'
-      pathEffect.sync({ running: rowVisible && (!hovered || selecting) && canAnimate(), reduced: motionReduced(), speed: currentFlowSpeed() })
+      if (!enabled && rest) {
+        rest = 0
+        pathEffect.setRest(0)
+      }
+      syncPath(enabled)
       return
     }
-    if (canAnimate()) {
+    if (enabled) {
       schedule()
       return
     }
@@ -246,6 +335,7 @@ export function createSessionLifelineAnimator({ document, window }) {
   }
 
   function detachRow() {
+    rest = 0
     if (row) visibilityObserver?.unobserve(row)
     pathEffect?.dispose()
     pathEffect = undefined
@@ -259,7 +349,7 @@ export function createSessionLifelineAnimator({ document, window }) {
         for (const entry of entries) {
           if (entry.target === row) rowVisible = entry.isIntersecting
         }
-        if (pathEffect) syncMotion()
+        syncMotion()
       })
       if (row) visibilityObserver.observe(row)
     }
@@ -306,6 +396,7 @@ export function createSessionLifelineAnimator({ document, window }) {
     },
     dispose() {
       scrolling = false
+      observeInput(false)
       cancel()
       detachRow()
       row = undefined

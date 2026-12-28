@@ -90,7 +90,13 @@ for (const [mode, create] of [['electric', createSessionElectricity], ['resonanc
       assert.equal(frames[SAND_SHEET.columns].transform, `translate(0%, ${-100 / rows}%)`)
       assert.equal(new Set(frames.map(frame => frame.transform)).size, SAND_SHEET.frames)
       assert.equal(frames.at(-1).transform, frames[0].transform)
-      assert.equal(grains.parentElement.style.width, '176px')
+      const tile = grains.parentElement
+      assert.equal(tile.style.overflow, 'clip')
+      assert.equal(tile.parentElement.style.width, '176px')
+      effect.setRest(.5)
+      assert.equal(tile.style.scale, '1 0.5')
+      assert.equal(tile.style.opacity, '0.5')
+      assert.equal(get('[data-prts-grain-bed]').style.scale, '')
     }
     effect.sync({ ...running, reduced: true })
     assert.ok(animations.every(animation => animation.playState === 'idle'))
