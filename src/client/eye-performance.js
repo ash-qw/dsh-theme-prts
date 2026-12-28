@@ -150,12 +150,18 @@ export function planEyeMotion({ random = Math.random, kind, line, first = false,
   return { mood, blink, beats, gaze, lids, pupil, wet, opening: between(1390,1455), smile: between(6015,6045) }
 }
 
+export const lidAnimation = /^prts-eye-(open|lower|shade|lash|highlight|lashes|crease|corner|fold|wet|contour|sheen|bristles|flicks|moisture)$/
+const gazeAnimation = /^prts-eye-(lag|adjust|film|ripple|focus|window|depth|visitor)$/
+
 export function applyEyeMotion(eye, plan) {
   if (!eye?.getAnimations) return
   const animations = eye.getAnimations({ subtree: true })
   const pending = []
   for (const { animationName, effect } of animations) {
-    if (!animationName?.startsWith('prts-eye-') || !effect?.getKeyframes || !effect.setKeyframes) continue
+    // Reading resolved keyframes also resolves SVG URLs on untouched tracks
+    // such as the two scan masks. Only read tracks we actually rewrite.
+    if (!lidAnimation.test(animationName) && !gazeAnimation.test(animationName)) continue
+    if (!effect?.getKeyframes || !effect.setKeyframes) continue
     const name = animationName.slice(9)
     const duration = effect.getTiming().duration
     if (duration !== 9000) continue

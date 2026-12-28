@@ -160,6 +160,7 @@ export function applyPrtsPlugin(ctx, environment) {
     : contextService(ctx, 'uiSession')?.sessionStatus
   const signal = createConversationSignal({
     document, window, getSessionStatus, getSessions: () => contextService(ctx, 'sessions'),
+    signalCss: environment.signalCss,
   })
   const sidebarControls = createSidebarControlAdapter({
     document,
@@ -548,7 +549,7 @@ export function createPrtsModule(loadHostModule, environment) {
     inject,
     assets: Object.freeze(environment.assets),
     cssText: environment.cssText + ' ' + environment.sessionPreviewCss,
-    applyPrtsPlugin,
+    applyPrtsPlugin: (ctx, options) => applyPrtsPlugin(ctx, { signalCss: environment.signalCss, ...options }),
     apply(ctx) {
       const React = loadHostModule('react')
       const { defineStore } = loadHostModule('@deepseek-ai/dsh-client-store')

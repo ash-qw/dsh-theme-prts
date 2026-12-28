@@ -36,6 +36,16 @@ test('first greeting and interruptions take precedence over random variation', (
   }
 })
 
+test('untouched SVG scan masks never need resolved keyframes', () => {
+  const effect = {
+    getTiming: () => ({ duration: 9000 }),
+    getKeyframes: () => assert.fail('resolved a static scan track'),
+    setKeyframes: () => assert.fail('rewrote a static scan track'),
+  }
+  const eye = { getAnimations: () => [{ animationName: 'prts-eye-trail', effect }] }
+  applyEyeMotion(eye, planEyeMotion({ first: true }))
+})
+
 test('a browser rejecting a keyframe leaves the original scene intact', () => {
   const frames = [{ offset: 0, transform: 'none' }]
   let current = frames

@@ -248,10 +248,10 @@ export function signalEyeCss() {
     }`)
     // After the relay, return all the way to eye contact before smiling.
     const target = part === 'lash' ? ':is([data-prts-eye-lash],[data-prts-cast-ink])' : part === 'moisture' ? ':is([data-prts-eye-mask],[data-prts-eye-moisture])' : `[data-prts-eye-${part}]`
-    rules.push(`html[data-dsh-prts] [data-prts-signal-relay] ${target} {
+    rules.push(`[data-prts-signal-relay] ${target} {
       --prts-relay-rest: ${path(open)};
     }`)
-    rules.push(`html[data-dsh-prts] [data-prts-amiya-lid="${part}"] {
+    rules.push(`[data-prts-amiya-lid="${part}"] {
       --prts-relay-shape: ${path(relay)};
       --prts-relay-startled: ${path(startled)};
     }`)

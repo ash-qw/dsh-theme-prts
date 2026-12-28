@@ -1,78 +1,8 @@
-/* A manual popover samples the whole window, even above the modal settings
-   panel. Reset the user agent's popover box and keep both layers inert. */
-html[data-dsh-prts] [data-prts-permission-signal] {
-  position: fixed;
-  inset: 0;
-  width: auto;
-  height: auto;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  overflow: hidden;
-  z-index: 2147483647;
-  pointer-events: none;
-  user-select: none;
-  &::backdrop { display: none; }
-}
-
-/* The same sampled surface loses sync, breaks into packets and settles.
-   Release the backdrop between hits, including both quiet echo intervals. */
-html[data-dsh-prts] [data-prts-permission-signal] {
-  & > svg { position: absolute; }
-  & > div {
-    position: absolute;
-    inset: 0;
-    background: none center / 100% 100% no-repeat;
-    animation: prts-access-break 360ms steps(1) both, var(--prts-access-echo, none);
-  }
-  &[data-prts-permission-light] > div {
-    animation: prts-access-slip 180ms ease-out both;
-  }
-  &[data-prts-permission-signal="conversation"] {
-    --prts-access-echo: prts-access-echo 95ms steps(1) 1050ms, prts-access-tail 75ms steps(1) 2130ms;
-  }
-  @media (forced-colors: active) {
-    display: none;
-  }
-}
-html[data-prts-motion="reduced"] [data-prts-permission-signal] { display: none; }
-
-@keyframes prts-access-slip {
-  from { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .55; }
-  to { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: 0; }
-}
-@keyframes prts-access-break {
-  0% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .62; }
-  12% { backdrop-filter: var(--prts-burst-tear); background-image: var(--prts-noise-tear); opacity: 1; }
-  33% { backdrop-filter: var(--prts-burst-blocks); background-image: var(--prts-noise-blocks); opacity: .96; }
-  51% { backdrop-filter: none; background-image: none; opacity: 0; }
-  63% { backdrop-filter: var(--prts-burst-tear); background-image: var(--prts-noise-tear); opacity: .53; }
-  76% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .36; }
-  90% { backdrop-filter: none; opacity: .16; }
-  100% { backdrop-filter: none; background-image: none; opacity: 0; }
-}
-@keyframes prts-access-echo {
-  0% { backdrop-filter: var(--prts-burst-blocks); background-image: var(--prts-noise-blocks); opacity: .31; }
-  58% { backdrop-filter: none; opacity: .17; }
-  100% { backdrop-filter: none; background-image: none; opacity: 0; }
-}
-@keyframes prts-access-tail {
-  0% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .22; }
-  60% { backdrop-filter: none; opacity: .12; }
-  100% { backdrop-filter: none; background-image: none; opacity: 0; }
-}
-
-/* The particle canvas stays mounted so its position survives an interruption. */
-html[data-dsh-prts] [data-prts-region="operation"] > [data-prts-particle-layer]:has(~ [data-prts-conversation-signal]) {
-  opacity: 0 !important;
-  transition: opacity .55s ease-out;
-}
+/* Keep the shadow host out of the positioning and stacking hierarchy. */
+:host { display: contents; }
 
 /* Above the transcript and composer, below the theme's floating controls. */
-html[data-dsh-prts] [data-prts-conversation-signal] {
+[data-prts-conversation-signal] {
   position: absolute;
   z-index: 99;
   pointer-events: none;
@@ -89,19 +19,21 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
 
   /* Clip the artwork and the sampled backdrop to the same transcript
      bounds, including during a relay or an interrupted transmission. */
-  & [data-prts-signal-local], & [data-prts-signal-screen] {
+  & [data-prts-signal-local], & [data-prts-signal-screen], & [data-prts-relay-bands] {
     position: absolute;
     inset: var(--prts-signal-inset, 0);
     overflow: clip;
   }
   & [data-prts-signal-local] { z-index: 1; }
-  & [data-prts-signal-screen] {
+  & [data-prts-signal-screen], & [data-prts-relay-bands] {
     z-index: 3;
     /* Resting pupil (296,139) relative to the frame centre (320,150).
        Share the frame geometry so moving the caption needs no layout read. */
     --prts-eye-unit: calc(var(--prts-eye-width) / 640);
     --prts-iris-mask: radial-gradient(ellipse calc(174 * var(--prts-eye-unit)) calc(132 * var(--prts-eye-unit))
       at calc(50% - 24 * var(--prts-eye-unit)) calc(var(--prts-eye-local-y) - 11 * var(--prts-eye-unit)), transparent 54%, black);
+  }
+  & [data-prts-signal-screen] {
     animation: prts-signal-distort var(--prts-signal-duration) steps(1) both, var(--prts-link-distort, none);
   }
 
@@ -113,7 +45,7 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
     width: var(--prts-eye-width);
     aspect-ratio: 640/300;
     transform: translate(-50%, -50%);
-    color: #8580ae;
+    color: var(--prts-eye-ink, #8580ae);
   }
   /* Feather the shadow with gradients. A live blur would resample the
      moving transcript behind the eye for the entire nine seconds. */
@@ -122,8 +54,8 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
     position: absolute;
     inset: -24% -15%;
     transform: rotate(-5deg);
-    background: radial-gradient(ellipse 45% 40%, #2b213dfa, #251d37d4 40%, #1a162f63 70%, transparent),
-      radial-gradient(ellipse 47% 45% at 53% 46%, #8275c340, transparent);
+    background: var(--prts-eye-shade, radial-gradient(ellipse 45% 40%, #2b213dfa, #251d37d4 40%, #1a162f63 70%, transparent),
+      radial-gradient(ellipse 47% 45% at 53% 46%, #8275c340, transparent));
     mask-image: radial-gradient(ellipse 49% 48%, black 35%, transparent);
     animation: prts-eye-shade-in var(--prts-signal-duration) ease-in-out both, var(--prts-light-off, none);
   }
@@ -194,9 +126,9 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
     line-break: strict;
     font: 400 clamp(17px, 4.6cqw, 22px)/1.8 "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
     letter-spacing: .14em;
-    color: #f0efff;
-    --prts-caption-halo: #100f20;
-    --prts-caption-code: #ace2f8;
+    color: var(--prts-eye-caption, #f0efff);
+    --prts-caption-halo: var(--prts-eye-halo, #100f20);
+    --prts-caption-code: var(--prts-eye-code, #ace2f8);
     /* Keep contrast on the strokes so the wallpaper shows between columns
        and behind the part of the line that has not decoded yet. */
     text-shadow: 1px 0 1px var(--prts-caption-halo), -1px 0 1px var(--prts-caption-halo),
@@ -309,7 +241,7 @@ html[data-dsh-prts] [data-prts-conversation-signal] {
 
 /* Ordinary signal loss leaves the eye open. Keep the existing entry and
    override only the last second, with a brief clear picture after the tear. */
-html[data-dsh-prts] [data-prts-conversation-signal][data-prts-signal-drop] {
+[data-prts-conversation-signal][data-prts-signal-drop] {
   --prts-drop-time: var(--prts-drop-duration) steps(1) var(--prts-drop-at) forwards;
   --prts-link-cut: prts-link-cut var(--prts-drop-time);
   --prts-link-static: prts-link-static var(--prts-drop-time);
@@ -497,7 +429,7 @@ html[data-dsh-prts] [data-prts-conversation-signal][data-prts-signal-drop] {
   5.333%, 100% { opacity: 1; }
 }
 
-html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
+[data-prts-conversation-signal="gaze"] {
   --prts-lid-time: var(--prts-signal-duration) cubic-bezier(.3333, 0, .6667, 1) both;
   & [data-prts-eye-opening] { animation: prts-eye-open var(--prts-lid-time); }
   & [data-prts-eye-lower] { animation: prts-eye-lower var(--prts-lid-time); }
@@ -544,21 +476,9 @@ html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
   }
   & [data-prts-eye-diamond] { animation: prts-eye-diamond var(--prts-signal-duration) ease-in-out both; }
 }
-html[data-dsh-prts][data-prts-scheme="light"] [data-prts-conversation-signal="gaze"] {
-  & [data-prts-signal-frame] { color: #30263f; }
-  & [data-prts-signal-frame]::before {
-    background: radial-gradient(ellipse 45% 40%, #594a75bb, #72618985 44%, #8d80a93b 70%, transparent);
-  }
-  & [data-prts-signal-caption] {
-    color: #291f3d;
-    --prts-caption-halo: #f6f6ff;
-    --prts-caption-code: #175f7d;
-  }
-}
-
 /* A reflection moves on the front surface, much less than the iris.
    In contrast, the refracted light rides slightly behind the fibres. */
-html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
+[data-prts-conversation-signal="gaze"] {
   --prts-eye-cue: var(--prts-signal-duration) ease-in-out both;
   & [data-prts-eye-depth] { animation: prts-eye-depth var(--prts-eye-cue); }
   & [data-prts-eye-window] { animation: prts-eye-window var(--prts-eye-cue); }
@@ -701,14 +621,24 @@ html[data-dsh-prts] [data-prts-conversation-signal="gaze"] {
 }
 
 /* Both feeds are opaque. Only their common tear boundary changes. */
-html[data-dsh-prts] [data-prts-signal-relay] {
+[data-prts-signal-relay] {
   --prts-data-damage: prts-relay-edges var(--prts-relay-time) steps(1);
   --prts-relay-time: 1000ms 5360ms;
   --prts-relay: var(--prts-relay-time) ease-in-out;
   --prts-relay-light: prts-relay-light var(--prts-relay);
   --prts-link-scan: prts-relay-scan var(--prts-relay-time) steps(1);
-  --prts-link-distort: prts-signal-cut 190ms 5360ms steps(1), prts-signal-cut 190ms 6100ms steps(1);
   --prts-link-static: prts-relay-grain var(--prts-relay);
+  & [data-prts-relay-bands] > div {
+    position: absolute;
+    inset-inline: 0;
+    /* Keep software compositing from padding the masked backdrop. */
+    clip-path: inset(0);
+    opacity: 0;
+    mask-image: var(--prts-iris-mask);
+  }
+  & [data-prts-signal-screen]:last-child {
+    --prts-link-distort: prts-signal-cut 190ms 5360ms steps(1), prts-signal-cut 190ms 6100ms steps(1);
+  }
   & [data-prts-priestess-eye] {
     --prts-cut-0: url(#prts-front-0);
     --prts-cut-1: url(#prts-front-1);
@@ -760,7 +690,7 @@ html[data-dsh-prts] [data-prts-signal-relay] {
   0%, 55%, 100% { d: var(--prts-relay-shape); }
   71%, 74% { d: var(--prts-relay-startled); }
 }
-html[data-dsh-prts] [data-prts-signal-relay] {
+[data-prts-signal-relay] {
   & [data-prts-amiya-lid] { animation: prts-amiya-lid var(--prts-relay) both; }
   & [data-prts-amiya-lid="lashes"] { animation-name: prts-amiya-fan; }
   & [data-prts-amiya-focus] { animation: prts-amiya-focus var(--prts-relay); }

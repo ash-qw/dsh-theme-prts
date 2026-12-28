@@ -1,9 +1,9 @@
 import { LINES, DISCONNECT, renderCaption } from './signal-lines.js'
 import { isMotionReduced, MOTION_QUERY, themeMotionReduced } from './motion.js'
-import { planEyeMotion, applyEyeMotion } from './eye-performance.js'
+import { planEyeMotion, applyEyeMotion, lidAnimation } from './eye-performance.js'
 import { signalEye } from './signal-eye.js'
 import { animateDrift, prepareDrift } from './signal-corruption.js'
-import { signalFilters } from './signal-glitch.js'
+import { prepareRelayBands, signalFilters } from './signal-glitch.js'
 
 const MAIN = '[data-conversation-variant="main"][data-conversation-session]'
 const LAST_SIGNAL = 'dsh.ui.prts.lastSignal'
@@ -67,7 +67,8 @@ function renderSignalFrame(document, { line, dropAt, relay, extra }, remember) {
   const frame = document.createElement('div')
   frame.setAttribute('data-prts-signal-frame', '')
   if (relay) layer.setAttribute('data-prts-signal-relay', '')
-  frame.innerHTML = signalEye(relay, dropAt !== undefined || line === DISCONNECT)
+  const bands = relay && frame.animate ? [] : undefined
+  frame.innerHTML = signalEye(relay, dropAt !== undefined || line === DISCONNECT, bands)
   const eye = frame.firstElementChild
   eye.remove()
   const scan = document.createElement('div')
@@ -97,7 +98,8 @@ function renderSignalFrame(document, { line, dropAt, relay, extra }, remember) {
   const screen = document.createElement('div')
   screen.setAttribute('data-prts-signal-screen', '')
   layer.append(local, screen)
-  return { layer, frame, eye }
+  const relayBands = bands && prepareRelayBands(layer, eye, bands)
+  return { layer, frame, eye, relayBands }
 }
 
 function planDrift(document, scene, beats) {
@@ -129,7 +131,7 @@ function holdGaze(layer, { dropAt, relay, extra, duration: sceneDuration }) {
       animation.effect.updateTiming({ iterations: Math.min(iterations, (dropAt + stop * DROP_DURATION_MS - delay) / duration) })
       continue
     }
-    if (!/^prts-eye-(open|lower|shade|lash|highlight|lashes|crease|corner|fold|wet|contour|sheen|bristles|flicks|moisture)$/.test(animation.animationName)) continue
+    if (!lidAnimation.test(animation.animationName)) continue
     if (relay) {
       // Hold through the signal interruption (6.36s), then smile and catch up
       // during the still pose before the usual closing blink.
@@ -204,7 +206,7 @@ function placeCaption(caption, frame, side) {
 }
 
 // Reserve space above the sticky composer for the complete decoded line.
-function trackGazeBounds(window, main, layer) {
+function trackGazeBounds(window, main, { layer, relayBands }) {
   const scroll = main.querySelector('[data-conversation-scroll]') ?? main
   const seat = scroll.querySelector(':scope > [data-composer-seat]') ?? main.querySelector('[data-composer-seat]')
   const caption = layer.querySelector('[data-prts-signal-caption]')
@@ -220,6 +222,7 @@ function trackGazeBounds(window, main, layer) {
     layer.style.setProperty('--prts-signal-inset', inset.map(px => Math.max(0, px) + 'px').join(' '))
     layer.style.setProperty('--prts-signal-top', Math.max(0, inset[0]) + 'px')
     if (caption) placeCaption(caption, frame, side)
+    relayBands?.resize()
   }
   measure()
   if (!window.ResizeObserver) return
@@ -251,7 +254,7 @@ export function playPermissionSignal(target, scope = 'settings', light = false) 
   let layer = document.createElement('div')
   layer.dataset.prtsPermissionSignal = scope
   if (light) layer.dataset.prtsPermissionLight = ''
-  layer.innerHTML = '<svg width="0" height="0" focusable="false"><defs>' + signalFilters(prefix, layer, light)
+  layer.innerHTML = '<svg width="0" height="0" focusable="false"><defs>' + signalFilters(prefix, { layer, light })
     + '</defs></svg><div></div>'
   target.append(layer)
   showPermissionScreen(layer)
@@ -265,14 +268,14 @@ export function playPermissionSignal(target, scope = 'settings', light = false) 
   return stop
 }
 
-export function createConversationSignal({ document, window, getSessionStatus, getSessions, random = Math.random }) {
+export function createConversationSignal({ document, window, getSessionStatus, getSessions, signalCss, random = Math.random }) {
   const runs = new Map()
   let preferences, operation, main, sessionId, status, sessions, permission
   const motionMedia = window.matchMedia?.(MOTION_QUERY)
-  let observer, gazeBounds, suppressed, stopStatus, stopList, stopPermission, retry, timer, layer
+  let observer, gazeBounds, suppressed, stopStatus, stopList, stopPermission, retry, timer, activeView
   let lastShown = 0
   let lastLine
-  let idle, opening, modalObserver
+  let idle, opening, modalObserver, signalSheet
   let stopBurst, turnSource, stopTurns
 
   function rememberLine(line) {
@@ -293,8 +296,8 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     opening = undefined
     gazeBounds?.disconnect()
     gazeBounds = undefined
-    layer?.remove()
-    layer = undefined
+    activeView?.host.remove()
+    activeView = undefined
   }
 
   function cooldownEnd() {
@@ -326,6 +329,27 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     const scene = chooseScene(previous, random)
     const view = renderSignalFrame(document, scene, rememberLine)
     const motion = planEyeMotion({ first: !previous, ...scene })
+    // Isolate the animated SVG from the host application’s document-wide
+    // selectors. Keep all local fragment references in the same tree.
+    view.host = view.layer
+    if (signalCss) {
+      const host = document.createElement('div')
+      host.setAttribute('data-prts-signal-host', '')
+      const root = host.attachShadow({ mode: 'open' })
+      if ('adoptedStyleSheets' in root && window.CSSStyleSheet?.prototype.replaceSync) {
+        if (!signalSheet) {
+          signalSheet = new window.CSSStyleSheet()
+          signalSheet.replaceSync(signalCss)
+        }
+        root.adoptedStyleSheets = [signalSheet]
+      } else {
+        const style = document.createElement('style')
+        style.textContent = signalCss
+        root.append(style)
+      }
+      root.append(view.layer)
+      view.host = host
+    }
     return { previous, scene, view, motion }
   }
 
@@ -349,13 +373,14 @@ export function createConversationSignal({ document, window, getSessionStatus, g
         if (!ready.view.eye.animate) return
       } else if (!ready.drift) {
         ready.drift = planDrift(document, ready.scene, ready.motion.beats)
-        images = [...ready.drift.filters.querySelectorAll('feImage'), ...ready.view.eye.querySelectorAll('feImage, image')]
+        const sources = [...ready.drift.filters.querySelectorAll('feImage'), ...ready.view.eye.querySelectorAll('feImage, image')]
+        images = [...new Set(sources.map(image => image.getAttribute('href')))]
       } else {
         // SVG feImage starts decoding when connected. Seed the image cache
         // in small batches because decoding continues after this callback.
         for (let i = 0; i < 4 && images.length && deadline.timeRemaining() > 2; i++) {
           const image = new window.Image()
-          image.src = images.pop().getAttribute('href')
+          image.src = images.pop()
         }
         if (!images.length) return
       }
@@ -397,12 +422,14 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     // A different tab can finish another line during the delay.
     if (!ready || ready.previous !== lastLine) ready = prepare(lastLine)
     const { scene, view, motion } = ready
-    layer = view.layer
-    operation.append(layer)
+    const { layer } = view
+    activeView = view
+    operation.append(view.host)
     // The frame has a fixed aspect ratio. Resolve the transcript insets and
     // caption before attaching the SVG so it only needs the final layout.
-    gazeBounds = trackGazeBounds(window, main, layer)
+    gazeBounds = trackGazeBounds(window, main, view)
     view.frame.prepend(view.eye)
+    view.relayBands?.play()
     lastShown = Date.now()
     try { window.localStorage.setItem(LAST_SIGNAL, String(lastShown)) } catch {}
     run.repeat = nextAppearance(lastShown)
@@ -468,7 +495,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     const run = runs.get(sessionId)
     if (!canDisplay()) {
       if (document.hidden && run) run.attempted = true
-      if (timer !== undefined || layer || opening) cancel()
+      if (timer !== undefined || activeView || opening) cancel()
       return
     }
     if (state?.pendingInteraction) {
@@ -481,12 +508,12 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     // Finishing a reply may cancel the delay, but let an eye already on
     // screen close naturally. A new turn always takes over its own timer.
     if (state?.running !== true) {
-      if (!layer && (timer !== undefined || opening)) cancel()
+      if (!activeView && (timer !== undefined || opening)) cancel()
       return
     }
     if (!run || run.ended) return
     if (!run.attempted || (opening === run && timer === undefined)) {
-      if (layer) cancel()
+      if (activeView) cancel()
       const elapsed = window.performance.now() - run.startedAt
       if (elapsed >= START_WINDOW_MS) {
         run.attempted = true
@@ -504,7 +531,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
       } else opening = undefined
     }
     // An opening miss or a turn that began during cooldown still participates.
-    if (!layer && (timer === undefined || run.repeat)) scheduleRepeat(run)
+    if (!activeView && (timer === undefined || run.repeat)) scheduleRepeat(run)
   }
 
   // The DSH driver can close one turn and start another without going idle.
@@ -521,7 +548,7 @@ export function createConversationSignal({ document, window, getSessionStatus, g
         run.turn = turn
         run.ended = true
         run.repeat = undefined
-        if (!layer) cancel()
+        if (!activeView) cancel()
       } else if (run.turn === undefined && !run.initial) {
         // This start already owns the status timer (or its probability miss).
         run.turn = turn
@@ -581,9 +608,9 @@ export function createConversationSignal({ document, window, getSessionStatus, g
       const previous = runs.get(sessionId)
       if (previous) previous.attempted = true
       cancel()
-    } else if (layer) {
+    } else if (activeView) {
       gazeBounds?.disconnect()
-      gazeBounds = trackGazeBounds(window, next, layer)
+      gazeBounds = trackGazeBounds(window, next, activeView)
     }
     stopBurst?.()
     main = next

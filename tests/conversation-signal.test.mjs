@@ -40,6 +40,7 @@ function mount(t, options = {}, chance = .1) {
   let rolls = 0, ready = !options.late
   const signal = createConversationSignal({
     window, document, getSessionStatus: () => ready && status, getSessions: () => sessions,
+    signalCss: options.signalCss,
     random: () => { rolls++; return Array.isArray(chance) ? chance.shift() : chance },
   })
   const update = patch => { Object.assign(options, patch); signal.update(normalizePreferences(options)) }
@@ -558,6 +559,7 @@ test('after the greeting, the 8% relay, 35% signal loss and 2% disconnect are mu
     const layer = f.document.querySelector('[data-prts-conversation-signal]')
     const relay = layer.hasAttribute('data-prts-signal-relay')
     assert.equal(layer.querySelectorAll('[data-prts-amiya-eye]').length, relay ? 1 : 0)
+    assert.equal(layer.querySelectorAll('[data-prts-relay-bands]').length, relay && layer.animate ? 1 : 0)
     assert.equal(layer.querySelectorAll('[data-prts-priestess-eye]').length, relay ? 1 : 0)
     const drop = layer.hasAttribute('data-prts-signal-drop')
     const disconnect = layer.hasAttribute('data-prts-signal-disconnect')
@@ -1027,6 +1029,20 @@ test('every run skips the probability draw and still observes permissions and co
   f.running(false)
   f.update({ signalFrequency: 99 })
   f.running()
+  assert.equal(f.timers.size, 0)
+})
+
+test('a browser without constructable sheets keeps the scene and its styles together until cancellation', t => {
+  const signalCss = ':host { display: contents; }'
+  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalCss })
+  f.running()
+  f.fire(500)
+  const host = f.document.querySelector('[data-prts-signal-host]')
+  assert.equal(host.shadowRoot.querySelector('style').textContent, signalCss)
+  assert.ok(host.shadowRoot.querySelector('[data-prts-signal-eye]'))
+  assert.equal(f.document.querySelector('[data-prts-signal-eye]'), null)
+  f.running(true, { kind: 'approval' })
+  assert.equal(host.isConnected, false)
   assert.equal(f.timers.size, 0)
 })
 

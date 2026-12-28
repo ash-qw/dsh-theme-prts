@@ -3,10 +3,10 @@ import { signalFilters } from './signal-glitch.js'
 
 // Isolate the eye on the viewer's right in 60_i25. The moving lid masks a
 // full, round iris. The static fallback matches the open pose in scripts/signal-eye.mjs.
-export function signalEye(relay, loss = false) {
+export function signalEye(relay, loss = false, relayBands) {
   return `<svg data-prts-signal-eye viewBox="0 0 640 300" aria-hidden="true" focusable="false">
   <defs>
-    ${signalFilters('prts-signal')}
+    ${signalFilters('prts-signal', { relayBands })}
     ${corruptionDefs(relay, loss)}
     <!-- Cool skylight on the convex surface, warm light through the fibres. -->
     <linearGradient id="prts-crystal" gradientUnits="userSpaceOnUse" x1="261" y1="66" x2="289" y2="234">

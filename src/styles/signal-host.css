@@ -1,0 +1,82 @@
+/* A manual popover samples the whole window, even above the modal settings
+   panel. Reset the user agent's popover box and keep both layers inert. */
+html[data-dsh-prts] [data-prts-permission-signal] {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  z-index: 2147483647;
+  pointer-events: none;
+  user-select: none;
+  &::backdrop { display: none; }
+}
+
+/* The same sampled surface loses sync, breaks into packets and settles.
+   Release the backdrop between hits, including both quiet echo intervals. */
+html[data-dsh-prts] [data-prts-permission-signal] {
+  & > svg { position: absolute; }
+  & > div {
+    position: absolute;
+    inset: 0;
+    background: none center / 100% 100% no-repeat;
+    animation: prts-access-break 360ms steps(1) both, var(--prts-access-echo, none);
+  }
+  &[data-prts-permission-light] > div {
+    animation: prts-access-slip 180ms ease-out both;
+  }
+  &[data-prts-permission-signal="conversation"] {
+    --prts-access-echo: prts-access-echo 95ms steps(1) 1050ms, prts-access-tail 75ms steps(1) 2130ms;
+  }
+  @media (forced-colors: active) {
+    display: none;
+  }
+}
+html[data-prts-motion="reduced"] [data-prts-permission-signal] { display: none; }
+
+@keyframes prts-access-slip {
+  from { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .55; }
+  to { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: 0; }
+}
+@keyframes prts-access-break {
+  0% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .62; }
+  12% { backdrop-filter: var(--prts-burst-tear); background-image: var(--prts-noise-tear); opacity: 1; }
+  33% { backdrop-filter: var(--prts-burst-blocks); background-image: var(--prts-noise-blocks); opacity: .96; }
+  51% { backdrop-filter: none; background-image: none; opacity: 0; }
+  63% { backdrop-filter: var(--prts-burst-tear); background-image: var(--prts-noise-tear); opacity: .53; }
+  76% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .36; }
+  90% { backdrop-filter: none; opacity: .16; }
+  100% { backdrop-filter: none; background-image: none; opacity: 0; }
+}
+@keyframes prts-access-echo {
+  0% { backdrop-filter: var(--prts-burst-blocks); background-image: var(--prts-noise-blocks); opacity: .31; }
+  58% { backdrop-filter: none; opacity: .17; }
+  100% { backdrop-filter: none; background-image: none; opacity: 0; }
+}
+@keyframes prts-access-tail {
+  0% { backdrop-filter: var(--prts-burst-shift); background-image: var(--prts-noise-shift); opacity: .22; }
+  60% { backdrop-filter: none; opacity: .12; }
+  100% { backdrop-filter: none; background-image: none; opacity: 0; }
+}
+
+/* The particle canvas stays mounted so its position survives an interruption. */
+html[data-dsh-prts] [data-prts-region="operation"] > [data-prts-particle-layer]:has(~ [data-prts-signal-host]) {
+  opacity: 0 !important;
+  transition: opacity .55s ease-out;
+}
+
+/* Pass the palette through the shadow host so a live scheme change also
+   reaches a scene that is already playing. */
+html[data-dsh-prts][data-prts-scheme="light"] [data-prts-signal-host] {
+  --prts-eye-ink: #30263f;
+  --prts-eye-shade: radial-gradient(ellipse 45% 40%, #594a75bb, #72618985 44%, #8d80a93b 70%, transparent);
+  --prts-eye-caption: #291f3d;
+  --prts-eye-halo: #f6f6ff;
+  --prts-eye-code: #175f7d;
+}

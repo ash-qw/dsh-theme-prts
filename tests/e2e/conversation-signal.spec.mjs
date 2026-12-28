@@ -726,7 +726,7 @@ test('a torn row displaces the live transcript at eye height and follows a resiz
   const layer = page.locator('[data-prts-conversation-signal]')
   await expect(layer.locator('[data-prts-signal-row]')).toHaveCount(2)
   await layer.evaluate(node => {
-    node.signalAnimations = document.getAnimations()
+    node.signalAnimations = [...new Set([...document.getAnimations(), ...node.getAnimations({ subtree: true })])]
     for (const a of node.signalAnimations) a.pause()
   })
   const seek = ms => layer.evaluate((node, ms) => {
@@ -767,8 +767,11 @@ test('a torn row displaces the live transcript at eye height and follows a resiz
   [data-prts-region="operation"]::after {
     content:""; position:absolute; inset:0; z-index:98; pointer-events:none;
     background:repeating-linear-gradient(90deg,#142339 0 35px,#8c9bac 35px 39px);
-  } [data-prts-signal-row] { background-image:none !important; }` })
-  const sample = async style => sharp(await page.screenshot({ style })).removeAlpha().raw().toBuffer()
+  }` })
+  // Screenshot styles also reach the animated rows inside the shadow root.
+  const sample = async style => sharp(await page.screenshot({
+    style: '[data-prts-signal-row] { background-image:none !important; }' + style,
+  })).removeAlpha().raw().toBuffer()
   const broken = await sample('')
   const clear = await sample('[data-prts-signal-row] { visibility:hidden !important; }')
   let before = 0, after = 0, outside = 0
@@ -791,6 +794,67 @@ test('a torn row displaces the live transcript at eye height and follows a resiz
   expect(resized.height).toBeCloseTo(6, 0)
   expect((await seek(5580)).filter).toContain('prts-signal-fringe')
   expect((await seek(5732)).filter).toBe('none')
+})
+
+test('relay strips match the original full transcript tear across a resize', async ({ page }) => {
+  await page.clock.install()
+  await page.addInitScript(() => {
+    localStorage.setItem('dsh.ui.prts.lastSignalLine', '好久不见。')
+    const random = Math.random
+    Math.random = () => window.relayRoll ?? random()
+  })
+  await mount(page, singleScene)
+  await page.evaluate(() => {
+    const main = document.querySelector('[data-slot="conversation"]')
+    main.dataset.conversationVariant = 'main'
+    main.dataset.conversationSession = 'fixture-session'
+    document.querySelector('[data-conversation-scroll]').style.height = 'calc(100vh - 60px)'
+    document.querySelector('[data-composer-seat]').style.cssText = 'position:absolute;inset:auto 0 20px'
+    window.relayRoll = .4
+  })
+  await startSeekableRun(page)
+  const layer = page.locator('[data-prts-signal-relay]')
+  await layer.evaluate(node => {
+    // Isolate the live backdrop against a line grid. The next test
+    // checks the animated artwork and the centre of the iris separately.
+    node.querySelector('[data-prts-signal-local]').style.opacity = '0'
+    node.signalAnimations = node.getAnimations({ subtree: true })
+    for (const animation of node.signalAnimations) animation.pause()
+  })
+  await page.addStyleTag({ content: `
+    [data-prts-region="operation"]::after {
+      content:""; position:absolute; inset:0; z-index:98; pointer-events:none;
+      background:repeating-linear-gradient(90deg,#142339 0 35px,#8c9bac 35px 39px);
+    }` })
+  for (const [time, kind, opacity] of [[5400, 'shift', .48], [5470, 'tear', .66], [6240, 'blocks', .35]]) {
+    if (time === 5470) await page.setViewportSize({ width: 960, height: 720 })
+    await layer.evaluate((node, ms) => {
+      for (const animation of node.signalAnimations) animation.currentTime = ms
+    }, time)
+    const bands = layer.locator('[data-prts-relay-bands]')
+    await expect.poll(() => bands.evaluate(node =>
+      node.firstElementChild.style.maskSize === '100% ' + node.clientHeight + 'px')).toBe(true)
+    const clip = await bands.boundingBox()
+    const capture = async style => sharp(await page.screenshot({ clip, style })).removeAlpha().raw().toBuffer()
+    const actual = await capture('')
+    const full = await capture(`
+      [data-prts-relay-bands] { visibility:hidden !important; }
+      [data-prts-signal-screen] {
+        backdrop-filter:url(#prts-signal-${kind}) !important;
+        mask-image:var(--prts-iris-mask) !important;
+        opacity:${opacity} !important;
+      }`)
+    // Allow colour rounding and an occasional edge that lands exactly
+    // between two scanlines. A shift of the entire map fails both checks.
+    let changed = 0, error = 0
+    for (let i = 0; i < full.length; i++) {
+      const delta = Math.abs(full[i] - actual[i])
+      if (delta > 3) changed++
+      error += delta
+    }
+    expect(changed / full.length).toBeLessThan(.001)
+    expect(error / full.length).toBeLessThan(.5)
+  }
 })
 
 test('a relay erases only part of the foreground and restores it before the smile', async ({ page }, testInfo) => {
@@ -853,6 +917,10 @@ test('a relay erases only part of the foreground and restores it before the smil
       opening: style('[data-prts-eye-opening]').d,
       diamond: Number(style('[data-prts-eye-diamond]').opacity),
       screen: style('[data-prts-signal-screen]').backdropFilter,
+      bands: Array.from(node.querySelectorAll('[data-prts-relay-bands] > div'), strip => {
+        const { backdropFilter, maskImage, opacity } = getComputedStyle(strip)
+        return { backdropFilter, maskImage, opacity, height: strip.offsetHeight }
+      }).filter(band => band.backdropFilter !== 'none'),
       damage: style('[data-prts-eye-feed]').filter,
       drift: style('[data-prts-eye-drift]').filter,
       gap: style('[data-prts-eye-drift]').clipPath,
@@ -901,7 +969,30 @@ test('a relay erases only part of the foreground and restores it before the smil
   expect(entering.beat).toBeCloseTo(1)
   expect(entering.foreground).toContain('prts-front-1')
   expect(entering.incoming).toContain('prts-back-1')
-  expect(entering.screen).toContain('prts-signal-tear')
+  const screen = layer.locator('[data-prts-signal-screen]')
+  const transcript = await layer.locator('[data-prts-signal-local]').boundingBox()
+  expect(await screen.boundingBox()).toEqual(transcript)
+  expect(await layer.locator('[data-prts-relay-bands]').boundingBox()).toEqual(transcript)
+  const expectCut = (pose, kind, opacity) => {
+    expect(pose.screen).toBe('none')
+    expect(pose.bands.length).toBeGreaterThan(0)
+    expect(pose.bands.reduce((sum, band) => sum + band.height, 0)).toBeLessThan(transcript.height)
+    for (const band of pose.bands) {
+      expect(band.backdropFilter).toContain('prts-signal-' + kind + '-')
+      expect(band.maskImage).toContain('radial-gradient')
+      expect(Number(band.opacity)).toBe(opacity)
+    }
+  }
+  expectCut(entering, 'tear', .66)
+  for (const start of [5360, 6100]) {
+    expect((await seek(start - 1)).bands).toEqual([])
+    expectCut(await seek(start), 'shift', .48)
+    expectCut(await seek(start + 53), 'shift', .48)
+    expectCut(await seek(start + 54), 'tear', .66)
+    expectCut(await seek(start + 123), 'tear', .66)
+    expectCut(await seek(start + 124), 'blocks', .35)
+    expect((await seek(start + 190)).bands).toEqual([])
+  }
   expect(entering.damage).toContain('prts-edge-slip')
   expect(await layer.locator('#prts-signal-tear feDisplacementMap').count()).toBe(3)
   expect(entering.scan).toBeGreaterThan(0)
@@ -926,7 +1017,7 @@ test('a relay erases only part of the foreground and restores it before the smil
     expect((await seek(ms)).offset).toBeLessThan(.1)
   }
   const leaving = await seek(6235)
-  expect(leaving.screen).toContain('prts-signal-blocks')
+  expectCut(leaving, 'blocks', .35)
   expect(leaving.damage).toContain('prts-edge-break')
   expect(leaving.scan).toBeGreaterThan(0)
   // The rear lid has its own shape. The foreground does not morph into it.
@@ -947,7 +1038,7 @@ test('a relay erases only part of the foreground and restores it before the smil
   const capture = async style => sharp(await page.screenshot({ clip, style })).raw().toBuffer()
   // Check local damage separately, then verify that the transcript
   // tear also leaves the central diamond clear.
-  const hideScreen = '[data-prts-signal-screen] { visibility: hidden !important; }'
+  const hideScreen = '[data-prts-signal-screen], [data-prts-relay-bands] { visibility: hidden !important; }'
   for (const [ms, activeSide] of [[5470, 'left'], [6235, 'right']]) {
     await seek(ms)
     const broken = await capture(hideScreen)
@@ -962,9 +1053,6 @@ test('a relay erases only part of the foreground and restores it before the smil
     }
     expect(edges[activeSide]).toBeGreaterThan(350)
     expect(edges[activeSide === 'left' ? 'right' : 'left']).toBeLessThan(50)
-    const screen = layer.locator('[data-prts-signal-screen]')
-    await expect(screen).toHaveCSS('mask-image', /radial-gradient/)
-    expect(await screen.boundingBox()).toEqual(await layer.locator('[data-prts-signal-local]').boundingBox())
     const complete = await capture('')
     const pupil = { left: Math.round(clip.width * 256 / 640), top: Math.round(clip.width * 96 / 640),
       width: Math.round(clip.width * 80 / 640), height: Math.round(clip.width * 86 / 640) }
@@ -1706,7 +1794,9 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
     const x = eye.x + eye.width / 2, y = eye.y + eye.height / 2
     seat.style.translate = `${x - input.x - input.width / 2}px ${y - input.y - input.height / 2}px`
     node.style.pointerEvents = 'auto'
-    const onTop = node.contains(document.elementFromPoint(x, y))
+    // Document hit testing retargets shadow descendants to their host.
+    const root = node.getRootNode()
+    const onTop = document.elementFromPoint(x, y) === root.host && node.contains(root.elementFromPoint(x, y))
     node.style.removeProperty('pointer-events')
     return { x, y, onTop }
   })
@@ -1742,6 +1832,15 @@ test('a returning greeting keeps the single-eye composition and scan effects', a
   await expect(layer.locator('[data-prts-signal-eye]')).toHaveAttribute('viewBox', '0 0 640 300')
   await expect(layer.locator('[data-prts-eye-drift] [data-prts-eye-iris]')).toHaveCount(1)
   await expect(layer.locator('[data-prts-eye-lag]')).toHaveCount(1)
+  const host = page.locator('[data-prts-signal-host]')
+  await expect(host).toHaveCount(1)
+  await page.addStyleTag({ content: '[data-prts-region="operation"] svg { display: none !important; }' })
+  await expect(layer.locator('[data-prts-signal-eye]')).toHaveCSS('display', 'block')
+  const frame = layer.locator('[data-prts-signal-frame]')
+  await expect(frame).toHaveCSS('color', 'rgb(133, 128, 174)')
+  await page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.theme.setTheme('light'))
+  await expect(frame).toHaveCSS('color', 'rgb(48, 38, 63)')
   await page.clock.fastForward(9000)
   await expect(layer).toHaveCount(0)
+  await expect(host).toHaveCount(0)
 })

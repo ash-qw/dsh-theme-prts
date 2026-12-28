@@ -150,8 +150,9 @@ const timelineCss = (await readFile(resolve(root, 'src/styles/timeline.css'), 'u
   .replace('__PRTS_TIMELINE_FORK__', await svgData('src/vendor/phosphor/git-fork.svg'))
   .replace('__PRTS_TIMELINE_MAP__', await svgData('src/assets/topographic-map.svg'))
 
-const signalCss = (await readFile(resolve(root, 'src/styles/conversation-signal.css'), 'utf8'))
-  .replace('/* __PRTS_EYE_POSES__ */', signalEyeCss())
+const signalHostCss = await readFile(resolve(root, 'src/styles/signal-host.css'), 'utf8')
+const signalCss = await compileThemeCss((await readFile(resolve(root, 'src/styles/conversation-signal.css'), 'utf8'))
+  .replace('/* __PRTS_EYE_POSES__ */', signalEyeCss()))
 
 const goalCss = (await readFile(resolve(root, 'src/styles/goal.css'), 'utf8'))
   .replace('__PRTS_GOAL_CARD__', await svgData('src/assets/goal-card.svg'))
@@ -201,7 +202,7 @@ const [sandSheet, runningOrbit] = await Promise.all([buildSandSheet(), buildRunn
 const facilityCss = facilityVectorCss
   .replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))
   .replace('__PRTS_RUNNING_ORBIT__', `data:image/webp;base64,${runningOrbit.toString('base64')}`)
-const cssAfterWorkbench = await compileThemeCss(`${facilityCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${accessConfirmationCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const cssAfterWorkbench = await compileThemeCss(`${facilityCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${accessConfirmationCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalHostCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
 const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
 const workbenchCssStart = cssBeforeWorkbench.length + 1
 const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]
@@ -265,24 +266,27 @@ const bundle = await build({
 })
 // Encode recurring declarations, selectors and identifiers once. Expand synchronously in
 // the factory so the first paint and workbench offsets use the original CSS.
+function unpackStyles(packed, words) {
+  return packed.replace(/[\u0100-\u04ff\ue400-\uf8ff]/g, c => words[c.charCodeAt(0) - (c < '\ue400' ? 0x100 : 0xe000)])
+}
 function packStyles(css) {
   const tokens = /[-\w]+:[-\w.]+(?=[;}!])|html\[data-dsh-prts\]|\[[^\]]+\]|[-a-zA-Z0-9.#_%]+|:[a-z-]+\(/g
   const counts = new Map()
   for (const [token] of css.matchAll(tokens)) {
     if (token.length > 3) counts.set(token, (counts.get(token) ?? 0) + 1)
   }
-  // A private-use character costs three UTF-8 bytes. Reserve its value
-  // only when the savings cover the dictionary entry and JSON separators.
+  // Use two-byte codes for the most frequent words, then private-use codes.
+  // Only reserve words that cover the dictionary cost even in the longer range.
   const words = [...counts].filter(([word, n]) => (word.length - 3) * (n - 1) > 6)
-    .map(([word]) => word).slice(0, 0x1900)
-  const codes = new Map(words.map((word, i) => [word, String.fromCharCode(0xe000 + i)]))
+    .sort((a, b) => b[1] - a[1]).map(([word]) => word).slice(0, 0x1900)
+  const codes = new Map(words.map((word, i) => [word, String.fromCharCode(i < 0x400 ? 0x100 + i : 0xe000 + i)]))
   const packed = css.replace(tokens, token => codes.get(token) ?? token)
-  if (packed.replace(/[\ue000-\uf8ff]/g, c => words[c.charCodeAt(0) - 0xe000]) !== css) {
+  if (unpackStyles(packed, words) !== css) {
     throw new Error('CSS dictionary did not round-trip')
   }
   return { packed, words }
 }
-const { packed, words } = packStyles(cssText)
+const { packed, words } = packStyles(cssText + signalCss)
 const environment = {
   version, workbenchCssRange, sessionPreviewCss,
   assets: {
@@ -307,8 +311,8 @@ window.__ModuleLoader__.load({
   factory: (require) => {
     ${bundle.outputFiles[0].text}
     const words = ${JSON.stringify(words)};
-    const cssText = ${JSON.stringify(packed)}.replace(/[\\ue000-\\uf8ff]/g, c => words[c.charCodeAt(0) - 0xe000]);
-    return PrtsClient.createPrtsModule(require, { cssText, ...${JSON.stringify(environment)} });
+    const styles = (${unpackStyles})(${JSON.stringify(packed)}, words);
+    return PrtsClient.createPrtsModule(require, { cssText: styles.slice(0, ${cssText.length}), signalCss: styles.slice(${cssText.length}), ...${JSON.stringify(environment)} });
   }
 });
 `
