@@ -41,7 +41,7 @@ const NON_CSS_KEYS = new Set([
   ...SIGNAL_KEYS, 'aiToolsEnabled', 'bootAnimation', 'railDefaultHidden', 'composerGlass', 'conversationEmblem',
   'heroParticleDensity', 'conversationParticleDensity', 'particleTraversalSpeed', 'heroContrast',
 ])
-const isPreviewKey = key => key === 'sessionPreview' || key.startsWith('preview')
+const isSidebarKey = key => key === 'workspaceOrganizer' || key === 'workspacePresets' || key === 'workspacePresetsOnly' || key === 'sessionPreview' || key.startsWith('preview')
 
 
 function contextService(ctx, name) {
@@ -170,6 +170,12 @@ export function applyPrtsPlugin(ctx, environment) {
     getUiWorkspace: () => contextService(ctx, 'uiWorkspace'),
     getSessions: () => contextService(ctx, 'sessions'),
     getWorkspaces: () => contextService(ctx, 'workspaces'),
+    // Both supported RC lines expose the shared viewing store on the workspace slot.
+    getWorkspaceView() {
+      const handle = ctx.slots.entries?.('sidebar.workspaces')?.[0]?.store
+      const view = handle?.create?.()
+      return typeof view?.actions?.setGroupExpanded === 'function' ? view : undefined
+    },
     getUiConversation: () => contextService(ctx, 'uiConversation'),
     onPreviewVisibilityChange: theme.setSessionPreviewOpen,
   })
@@ -400,7 +406,7 @@ export function applyPrtsPlugin(ctx, environment) {
       return
     }
     if (safeMode || !preferences.enabled) return
-    if (changed.some(key => !NON_CSS_KEYS.has(key) && !isPreviewKey(key))) theme.apply(preferences)
+    if (changed.some(key => !NON_CSS_KEYS.has(key) && !isSidebarKey(key))) theme.apply(preferences)
     if (changed.includes('backgroundMode')) backgroundStore?.setEnabled(preferences.backgroundMode !== 'off')
     // A pending native loader or incomplete host layout will mount with the latest values.
     if (!operations) return
@@ -408,7 +414,7 @@ export function applyPrtsPlugin(ctx, environment) {
     if (changed.some(key => PARTICLE_KEYS.has(key))) particleField.update(preferences)
     if (changed.some(key => ASSISTANT_KEYS.has(key))) updateConversationStyle()
     if (changed.some(key => key === 'motion' || SIGNAL_KEYS.includes(key))) signal.update(preferences)
-    if (changed.some(isPreviewKey)) sidebarControls.start(preferences)
+    if (changed.some(isSidebarKey)) sidebarControls.start(preferences)
     if (changed.includes('composerGlass') || changed.includes('backgroundMode')) updateComposerSurface()
   }
 

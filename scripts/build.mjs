@@ -196,13 +196,15 @@ const cursorCss = (await readFile(resolve(root, 'src/styles/cursor.css'), 'utf8'
   .replaceAll('__PRTS_NOT_ALLOWED__', await cursorImage('prts-not-allowed.png'))
 const glassSurfaceCss = await readFile(resolve(root, 'src/vendor/react-bits/GlassSurface.css'), 'utf8')
 const cssBeforeWorkbench = await compileThemeCss(`${rawCssText}\n${stabilizationCss}\n${refinementCss}`)
-const workbenchCss = await compileThemeCss(themeSettingsWorkbenchCss)
+const workspacePresetsCss = await readFile(resolve(root, 'src/styles/workspace-presets.css'), 'utf8')
+const workbenchCss = await compileThemeCss(`${themeSettingsWorkbenchCss}\n${workspacePresetsCss}`)
 const sessionPreviewCss = await compileThemeCss(await readFile(resolve(root, 'src/styles/session-preview.css'), 'utf8'))
 const [sandSheet, runningOrbit] = await Promise.all([buildSandSheet(), buildRunningOrbit()])
+const organizerCss = await readFile(resolve(root, 'src/styles/workspace-organizer.css'), 'utf8')
 const facilityCss = facilityVectorCss
   .replace('__PRTS_SAND_REV__', createHash('sha256').update(sandSheet).digest('hex').slice(0, 12))
   .replace('__PRTS_RUNNING_ORBIT__', `data:image/webp;base64,${runningOrbit.toString('base64')}`)
-const cssAfterWorkbench = await compileThemeCss(`${facilityCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${accessConfirmationCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalHostCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
+const cssAfterWorkbench = await compileThemeCss(`${organizerCss}\n${facilityCss}\n${startupSequenceCss}\n${rightSidebarCss}\n${backgroundCss}\n${menuCardCss}\n${accessConfirmationCss}\n${questionRecordCss}\n${missionDispatchCss}\n${engineeringRecordCss}\n${taskRegisterCss}\n${timelineCss}\n${goalCss}\n${signalHostCss}\n${cursorCss}\n[data-prts-composer-glass-surface] { ${glassSurfaceCss} }`)
 const cssText = [cssBeforeWorkbench, workbenchCss, cssAfterWorkbench].join(' ')
 const workbenchCssStart = cssBeforeWorkbench.length + 1
 const workbenchCssRange = [workbenchCssStart, workbenchCssStart + workbenchCss.length]

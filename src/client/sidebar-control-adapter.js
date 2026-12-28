@@ -1,3 +1,4 @@
+import { createWorkspaceOrganizer } from './workspace-organizer.js'
 import { setText } from './set-text.js'
 import { createRunningMarker, createSessionStatusSignal } from './session-status-markers.js'
 import { createSessionCardReveal } from './session-card-reveal.js'
@@ -305,7 +306,7 @@ function ensureFacilitySpine(document, row, kind, next) {
 }
 
 
-export function createSidebarControlAdapter({ document, window, sessions, workspaces, getSessionStatus, getUiWorkspace, getUiConversation, getSessions, getWorkspaces, getContextMenus, onPreviewVisibilityChange }) {
+export function createSidebarControlAdapter({ document, window, sessions, workspaces, getSessionStatus, getUiWorkspace, getUiConversation, getSessions, getWorkspaces, getWorkspaceView, getContextMenus, onPreviewVisibilityChange }) {
   let previewPreferences = {}
   let adapterActive = false, sourceRetryTimer
   let contextMenuSource, activeMenuKey
@@ -378,12 +379,12 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     document.removeEventListener('pointermove', resumeSummaryHover)
     keepSummaryHover(trigger.closest('[data-prts-session-summary-group]'))
   }
-  function closeNavigationPreview() {
+  function closeNavigationPreview(outsideSummary = false) {
     heldPreviewState = undefined
     preview.stop()
     clearSummaryHover()
     summaryDismissed = true
-    pointerLeftSummary = false
+    pointerLeftSummary = outsideSummary
     summaryRoot?.setAttribute('data-prts-summary-dismissed', '')
     for (const group of summaryRoot?.querySelectorAll('[data-prts-session-summary-group]') ?? []) group.removeAttribute('data-prts-preview-open')
     document.addEventListener('pointermove', resumeSummaryHover)
@@ -434,6 +435,13 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   const vectorSizes = new WeakMap()
   const lifelineAnimator = createSessionLifelineAnimator({ document, window })
 
+  const organizer = createWorkspaceOrganizer({
+    document, window, getView: getWorkspaceView, queueScan,
+    dismissPreview() { if (hoveredSummary || preview.isOpen()) closeNavigationPreview(true) },
+    getSources: () => ({
+      list: snapshotOf(sessions?.list), workspace: snapshotOf(workspaces?.list), statuses: snapshotOf(sessionStatus),
+    }),
+  })
   let subscribedSessions, subscribedWorkspaces
   function disconnectSummarySources() {
     statusSourcesStarted = false
@@ -459,7 +467,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     preview.stop()
   }
   function syncSummarySources() {
-    if (previewPreferences.sessionPreview === false) {
+    if (previewPreferences.sessionPreview === false && !organizer.enabled) {
       if (statusSourcesStarted) disconnectSummarySources()
       return
     }
@@ -491,6 +499,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       || previousStatus !== sessionStatus) queueScan()
   }
   function readSummaries() {
+    if (previewPreferences.sessionPreview === false) return sourceSummaries
     const list = snapshotOf(sessions?.list)
     const archived = snapshotOf(workspaces?.list)?.archivedSessionIds
     const statuses = snapshotOf(sessionStatus)
@@ -504,6 +513,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     return sourceSummaries
   }
   function onSummarySourceChange() {
+    organizer.changed()
     const previous = sourceSummaries
     if (readSummaries() !== previous || pendingReveal) queueScan()
   }
@@ -827,6 +837,9 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         popover.style.top = below + 'px'
         if (fits(candidate(below))) return true
         popover.setAttribute('data-prts-summary-above', '')
+        // The transparent hover bridge must leave the first row's toolbar clickable.
+        const tools = summaryRoot?.parentElement?.querySelector('[data-prts-organize]')?.getBoundingClientRect()
+        popover.style.setProperty('--prts-summary-tools-x', tools && tools.bottom <= triggerBounds.top ? (tools.left - header.left) + 'px' : '100%')
         popover.style.setProperty('--prts-summary-trigger-gap', Math.max(0, triggerBounds.top - header.top) + 'px')
         const above = triggerBounds.top - popover.offsetHeight
         if (fits(candidate(above))) { popover.style.top = above + 'px'; return true }
@@ -848,6 +861,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     }
     const boundsObserver = window.ResizeObserver ? new window.ResizeObserver(scheduleBounds) : undefined
     boundsObserver?.observe(popover)
+    boundsObserver?.observe(summaryRoot)
     // Re-entering the trigger need not re-enter its group (the list is a descendant).
     // Run after enterPreviewState so measurement sees the current status list.
     trigger.addEventListener('pointerenter', checkBounds)
@@ -1313,6 +1327,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     syncSummarySources()
     const summaries = readSummaries()
     const root = document?.querySelector?.('[data-prts-region="sessions"] [data-slot="sidebar.workspaces"]')
+    organizer.sync(root)
     const next = new Set()
     const nextPins = new Map()
     const unpinned = new Map()
@@ -1417,6 +1432,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       if (keys.some(key => previewPreferences[key] !== preferences[key])) preview.stop()
       previewPreferences = Object.fromEntries(keys.map(key => [key, preferences[key]]))
       if (!document) return
+      organizer.configure(preferences)
       adapterActive = true
       lifelineAnimator.start()
       ensureFacilityTextureDefs(document)
@@ -1536,6 +1552,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       pickupRoot?.removeEventListener('pointerdown', pickupDown, true)
       document?.removeEventListener('dragstart', prepareRowDrag)
       pickupRoot = undefined
+      organizer.dispose()
       adapterActive = false
       stopContextMenu()
       stopContextMenu = () => {}

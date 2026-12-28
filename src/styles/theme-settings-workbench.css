@@ -1121,7 +1121,8 @@ html[data-dsh-prts] .prts-page-popup [role="option"] {
   width: 100%; min-height: 30px; padding: 6px 9px; border: 0; border-radius: 4px;
   background: transparent; color: inherit; font: 400 12px/1.5 var(--prts-body) !important; box-sizing: border-box; text-align: left; cursor: pointer;
 }
-html[data-dsh-prts] .prts-page-popup [role="option"]:is(:hover,:focus-visible) { background: color-mix(in srgb, var(--prts-ink) 9%, transparent); }
+html[data-dsh-prts] .prts-page-popup [role="option"]:disabled { opacity: .45; cursor: not-allowed; }
+html[data-dsh-prts] .prts-page-popup [role="option"]:enabled:is(:hover,:focus-visible) { background: color-mix(in srgb, var(--prts-ink) 9%, transparent); }
 html[data-dsh-prts] .prts-page-popup [aria-selected="true"]::after { content: '✓'; color: var(--prts-yellow); }
 html[data-dsh-prts] .prts-page-confirm { box-sizing: border-box; max-height: calc(100dvh - 32px); overflow: auto; width: min(340px, calc(100vw - 40px)); padding: 22px; border: 1px solid var(--prts-line); border-radius: 8px; color: var(--prts-ink); background: var(--prts-panel-raised); }
 html[data-dsh-prts] .prts-page-confirm::backdrop { background: #0006; }

@@ -46,13 +46,20 @@ for (const width of [1440, 390]) for (const scheme of ['dark', 'light']) {
         }
       })
       if (category === 'assistance') {
-        const heading = tab.locator('[data-prts-preview-feature-heading]')
-        await expect(heading).toHaveCSS('border-top-width', '2px')
-        const geometry = await heading.evaluate(node => {
-          const band = node.getBoundingClientRect(), title = node.querySelector('h3').getBoundingClientRect(), toggle = node.querySelector('[role="switch"]').getBoundingClientRect(), feature = node.closest('[data-prts-preview-feature]').getBoundingClientRect()
-          return { fullWidth: Math.abs(band.width - feature.width) <= 1, titleBeforeToggle: title.right <= toggle.left, toggleInsideBand: toggle.top >= band.top && toggle.bottom <= band.bottom }
-        })
-        expect(geometry).toEqual({ fullWidth: true, titleBeforeToggle: true, toggleInsideBand: true })
+        const headings = tab.locator('[data-prts-preview-feature-heading]')
+        await expect(headings).toHaveCount(2)
+        for (const heading of await headings.all()) {
+          await expect(heading).toHaveCSS('border-top-width', '2px')
+          await expect(heading.locator('[role="switch"], [role="combobox"]')).toHaveCount(1)
+          const geometry = await heading.evaluate(node => {
+            const band = node.getBoundingClientRect(), title = node.querySelector('h3').getBoundingClientRect()
+            const control = node.querySelector('[role="switch"], [role="combobox"]').getBoundingClientRect()
+            const feature = node.closest('[data-prts-preview-feature]').getBoundingClientRect()
+            return { fullWidth: Math.abs(band.width - feature.width) <= 1, titleBeforeControl: title.right <= control.left,
+              controlInsideBand: control.top >= band.top && control.bottom <= band.bottom && control.right <= band.right }
+          })
+          expect(geometry).toEqual({ fullWidth: true, titleBeforeControl: true, controlInsideBand: true })
+        }
         await expect(tab.locator('[data-prts-preview-status]')).toHaveCount(3)
         for (const state of ['ongoing', 'warning', 'done']) {
           const card = tab.locator('[data-prts-preview-status="' + state + '"]')

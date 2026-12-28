@@ -56,6 +56,16 @@ Starting with DSH `0.3.0-rc.3`, some requests have a time limit. The preview sho
 
 You can choose whether the preview follows a session when it finishes running or you resolve a request. By default, double-click the preview body or blank space to open that session. A count appears only when at least one session has that status.
 
+## Organize workspaces
+
+Click the double chevron just left of the search button in the Workspaces toolbar to keep the current workspace, keep recently used workspaces, or collapse all groups. The number next to each action shows how many groups will collapse. Undo reopens the groups collapsed by the last action until you reload the page. Organizing only affects the sidebar. Running tasks and session history stay intact. The button is hidden in flat view.
+
+- By default, groups with running sessions (including subagents) or pending requests stay open. You can also keep groups with unread results open. Tree view preserves their ancestors. Groups you already collapsed stay closed.
+- The recent option always keeps the current workspace. Choose 5, 15, 30, 60 or 180 minutes, or enter a custom interval. Your browser records visits when you enter, leave or manually expand a workspace. Newly discovered groups start with a full interval.
+- Under Accessibility → Organize workspaces, choose Off, Standard or Presets only. Off hides the sidebar button and keeps your presets. Standard shows both the built-in actions and your saved presets.
+- Presets only becomes available when you save your first preset. With one preset, clicking the button runs it immediately. With several, the menu lists only your presets. Deleting the last preset switches the mode back to Standard.
+- After a preset runs, a message shows how many groups collapsed and offers Undo for five seconds. If no groups qualify, the reason appears in the menu or, for a single-click action, below the button.
+
 ## Sidebar and cursor
 
 - **Card height.** In Sidebar cards, Auto normally uses 36 px and switches to 32 px for mouse devices with a viewport height of 820 px or less. Manual mode lets you set workspace and session cards separately from 32 to 48 px.

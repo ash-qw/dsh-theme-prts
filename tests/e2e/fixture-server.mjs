@@ -378,6 +378,31 @@ const fixtureBootstrap = `
     },
   }
 
+  if (new URLSearchParams(location.search).has('workspace-groups')) {
+    const root = document.querySelector('[data-slot="sidebar.workspaces"]')
+    root.querySelector('.workspaceSectionHeader').setAttribute('data-sidebar-workspace-header', '')
+    const row = root.querySelector('.projectRow')
+    row.dataset.rowKey = 'workspace:active'
+    const idle = row.cloneNode(true)
+    idle.dataset.rowKey = 'workspace:idle'
+    idle.querySelector('.title').textContent = '闲置项目'
+    row.parentElement.append(idle)
+    const list = sessionList.getSnapshot()
+    list.byId['fixture-session'].retainedBy = { mainView: 1 }
+    sessionList.set({ ...list, phase: 'ready' })
+    ctx.workspaces = { list: observable({ phase: 'ready', items: [
+      { workspaceId: 'active', sessionIds: ['fixture-session'] },
+      { workspaceId: 'idle', sessionIds: [] },
+    ] }) }
+    const view = observable({ groupBy: 'workspace', groupExpansion: { active: true, idle: true } })
+    view.actions = { setGroupExpanded(key, expanded) {
+      const state = view.getSnapshot()
+      view.set({ ...state, groupExpansion: { ...state.groupExpansion, [key]: expanded } })
+      root.querySelector('[data-row-key="workspace:' + key + '"]').setAttribute('aria-expanded', String(expanded))
+    } }
+    ctx.slots.entries = name => name === 'sidebar.workspaces' ? [{ store: { create: () => view } }] : []
+  }
+
   const React = {
     createElement(type, props, ...children) {
       return { type, props: props || {}, children: children.flat() }

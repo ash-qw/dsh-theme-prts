@@ -1,3 +1,4 @@
+import { readWorkspacePresets } from './workspace-rules.js'
 import { SPINE_COLOR_KEYS, SPINE_COLOR_DEFAULTS, SPINE_CUSTOM_COLOR_KEYS, SPINE_COLOR_PRESETS, spineCustomColorKey, spineColorValue } from './spine-colors.js'
 import { CARD_HEIGHT_DEFAULTS, CARD_HEIGHT_SETTINGS, normalizeCardHeight } from './card-heights.js'
 
@@ -103,6 +104,9 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   particleTraversalSpeed: PARTICLE_TRAVERSAL_SPEED_DEFAULT,
   particlePattern: 'orthogonal',
   railDefaultHidden: false,
+  workspaceOrganizer: true,
+  workspacePresets: '[]',
+  workspacePresetsOnly: false,
   sessionPreview: true,
   aiToolsEnabled: true,
   previewOngoing: true,
@@ -180,7 +184,7 @@ export const PREFERENCE_GROUPS = Object.freeze({
   material: Object.freeze(['glass', 'composerGlass']),
   accessibility: Object.freeze(['motion', 'bootAnimation', ...SIGNAL_KEYS, 'cursor', 'cornerColorLinked', 'cornerColorSource', 'cornerColor', 'cornerCustomColor', 'cornerColorLight', 'cornerCustomColorLight']),
   aiTools: Object.freeze(['aiToolsEnabled']),
-  navigation: Object.freeze(['sessionPinStyle', 'railDefaultHidden', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
+  navigation: Object.freeze(['sessionPinStyle', 'railDefaultHidden', 'workspaceOrganizer', 'workspacePresets', 'workspacePresetsOnly', 'sessionPreview', 'previewOngoing', 'previewTools', 'previewWarning', 'previewDone', 'previewDoubleClick', 'previewFollowOngoing', 'previewFollowWarning', 'previewReplyLimit', ...Object.keys(SPINE_COLOR_DEFAULTS), ...Object.keys(CARD_HEIGHT_DEFAULTS)]),
   conversation: Object.freeze(['sessionFlow', 'sessionFlowStyle', 'sessionPlayback', 'sessionGlow', 'sessionFlowPalette', 'sessionSandPalette', 'sessionSandCustomColor', 'sessionSandPaletteLight', 'sessionSandCustomColorLight', 'sessionSandColorLinked', 'sessionSandColorSource', 'sessionFlowColorBack', 'sessionFlowColorCore', 'sessionFlowColorFront', 'sessionFlowCustomColorBack', 'sessionFlowCustomColorCore', 'sessionFlowCustomColorFront', 'sessionFlowSpeed', 'conversationStyle', 'bakerGroupAvatars', 'bakerLoading', 'conversationEmblem']),
 })
 
@@ -297,6 +301,7 @@ export function normalizePreferences(value) {
   const sandPaletteLight = enumOr(input.sessionSandPaletteLight, SAND_PALETTE_IDS, DEFAULT_PREFERENCES.sessionSandPaletteLight)
   // A saved day palette can predate an explicit link setting. Keep that palette visible.
   const sandLinkedDefault = sandPaletteLight === DEFAULT_PREFERENCES.sessionSandPaletteLight && DEFAULT_PREFERENCES.sessionSandColorLinked
+  const workspacePresets = readWorkspacePresets(input.workspacePresets)
   const normalized = {
     version: 12,
     enabled: booleanOr(input.enabled, DEFAULT_PREFERENCES.enabled),
@@ -366,6 +371,9 @@ export function normalizePreferences(value) {
     sessionFlowColorCore: sessionFlowColors.core,
     sessionFlowColorFront: sessionFlowColors.front,
     sessionFlowSpeed: sessionFlowSpeedOr(input.sessionFlowSpeed, DEFAULT_PREFERENCES.sessionFlowSpeed),
+    workspaceOrganizer: booleanOr(input.workspaceOrganizer, DEFAULT_PREFERENCES.workspaceOrganizer),
+    workspacePresets: JSON.stringify(workspacePresets),
+    workspacePresetsOnly: workspacePresets.length > 0 && input.workspacePresetsOnly === true,
     sessionPreview: booleanOr(input.sessionPreview, DEFAULT_PREFERENCES.sessionPreview),
     aiToolsEnabled: booleanOr(input.aiToolsEnabled, DEFAULT_PREFERENCES.aiToolsEnabled),
     previewOngoing: booleanOr(input.previewOngoing, DEFAULT_PREFERENCES.previewOngoing),
@@ -409,7 +417,11 @@ export function updatePreferenceValue(value, key, nextValue) {
   if (key === 'preset') return applyVisualPreset(value, nextValue)
   if (key === 'particleDetail') return applyParticleDetail(value, nextValue)
   const current = normalizePreferences(value)
-  // Keep the original boolean compatible with existing host settings and theme files.
+  // Expose one menu while keeping the original booleans in host settings and theme files.
+  if (key === 'workspaceOrganizerMode') {
+    if (!['off', 'standard', 'presets'].includes(nextValue)) return current
+    return normalizePreferences({ ...current, workspaceOrganizer: nextValue !== 'off', workspacePresetsOnly: nextValue === 'presets' })
+  }
   if (key === 'permissionSignalLevel') {
     return { ...current, permissionSignal: nextValue !== 'off', permissionSignalLight: nextValue === 'light' }
   }

@@ -161,6 +161,9 @@ test('loads and migrates a complete version-one payload without losing independe
     bakerGroupAvatars: true,
     bakerLoading: false,
     conversationEmblem: true,
+    workspaceOrganizer: true,
+    workspacePresets: '[]',
+    workspacePresetsOnly: false,
     sessionPreview: true,
     aiToolsEnabled: true,
     previewOngoing: true,
@@ -494,4 +497,15 @@ test('interim active shared palette migrates into the night source without losin
  assert.equal(prefs.cornerCustomColor,'#abcdef')
  assert.equal(prefs.cornerColorLight,'#ffffff')
  assert.deepEqual(api.normalizePreferences(prefs),prefs)
+})
+
+test('the workspace mode menu updates both legacy options together and preserves saved presets', () => {
+  const initial = api.normalizePreferences({ workspaceOrganizer: false, workspacePresets: '[{"name":"专注","mode":"current"}]' })
+  const change = (prefs, mode) => api.updatePreferenceValue(prefs, 'workspaceOrganizerMode', mode)
+  const only = change(initial, 'presets')
+  assert.deepEqual(only, { ...initial, workspaceOrganizer: true, workspacePresetsOnly: true })
+  assert.deepEqual(change(only, 'off'), initial)
+  assert.deepEqual(change(only, 'standard'), { ...initial, workspaceOrganizer: true })
+  assert.deepEqual(change(only, 'invalid'), only)
+  assert.deepEqual(change(api.DEFAULT_PREFERENCES, 'presets'), api.DEFAULT_PREFERENCES)
 })

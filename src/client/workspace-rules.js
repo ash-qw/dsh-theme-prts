@@ -1,0 +1,124 @@
+export const WORKSPACE_MODES = Object.freeze({
+  current: '仅保留当前工作区',
+  recent: '保留最近使用的工作区',
+  all: '收起全部工作区',
+})
+export const PROTECTIONS = Object.freeze({ running: '运行中', pending: '待处理', unread: '有未读消息' })
+export const DEFAULT_PROTECTIONS = Object.freeze({ running: true, pending: true, unread: false })
+export const validMinutes = value => Number.isSafeInteger(value) && value > 0
+
+// Host preferences and exported theme files use scalar values. Keep only recognized fields.
+export function readWorkspacePresets(raw) {
+  let rows
+  try { rows = JSON.parse(raw) } catch { return [] }
+  if (!Array.isArray(rows)) return []
+  const presets = []
+  for (const row of rows) {
+    const name = typeof row?.name === 'string' && row.name.trim()
+    if (!name || typeof row.mode !== 'string' || !Object.hasOwn(WORKSPACE_MODES, row.mode)
+      || (row.mode === 'recent' && !validMinutes(row.minutes))) continue
+    presets.push({
+      name, mode: row.mode, ...(row.mode === 'recent' && { minutes: row.minutes }),
+      running: row.running !== false, pending: row.pending !== false, unread: row.unread === true,
+    })
+  }
+  return presets
+}
+
+export function ruleLabel(rule) {
+  return rule.mode === 'recent' ? `保留近 ${rule.minutes} 分钟` : WORKSPACE_MODES[rule.mode]
+}
+
+export function protectionLabel(rule) {
+  const labels = Object.keys(PROTECTIONS).filter(key => rule[key]).map(key => PROTECTIONS[key])
+  return labels.length ? '同时保留' + labels.join('、') + '的工作区' : '不额外保留其他工作区'
+}
+
+function rootSession(byId, session) {
+  const seen = new Set()
+  while (session && (session.origin === 'subagent' || session.origin === 'side') && !seen.has(session.id)) {
+    seen.add(session.id)
+    if (!byId[session.parentId]) break
+    session = byId[session.parentId]
+  }
+  return session
+}
+
+export function currentWorkspace(list, items, selectedId) {
+  const main = Object.values(list.byId).find(session => session.retainedBy?.mainView > 0)
+    ?? (selectedId && list.byId[selectedId])
+  if (!main) return undefined
+  const owner = rootSession(list.byId, main)
+  return items.find(w => w.sessionIds.includes(owner.id))?.workspaceId ?? ''
+}
+
+// Mirror DSH's nearest registered parent, including Windows paths and same-folder siblings.
+function parentsOf(items) {
+  const paths = new Map()
+  for (const item of items) {
+    const path = item.path ?? ''
+    const normalized = /^[A-Za-z]:[/\\]|^\\\\/.test(path) ? path.replaceAll('\\', '/') : path
+    paths.set(item.workspaceId, normalized.replace(/\/+$/, ''))
+  }
+  const parents = new Map()
+  for (const [id, path] of paths) {
+    let length = -1
+    for (const [parent, dir] of paths) {
+      if (dir.length > length && path.startsWith(dir + '/')) {
+        parents.set(id, parent)
+        length = dir.length
+      }
+    }
+  }
+  return parents
+}
+
+export function workspaceGroups(view, items) {
+  const parents = view.groupBy === 'workspace-tree' ? parentsOf(items) : new Map()
+  const ancestors = new Set(parents.values())
+  const keys = items.map(w => w.workspaceId).concat('')
+  const open = new Set(keys.filter(id => view.groupExpansion[id] ?? ancestors.has(id)))
+  return { parents, open }
+}
+
+// Calculate once per menu refresh, including child agents outside ordinary workspace membership.
+export function workspaceActivity(list, workspace, statuses) {
+  const owners = new Map()
+  for (const w of workspace.items) for (const id of w.sessionIds) owners.set(id, w.workspaceId)
+  const activity = { running: new Set(), pending: new Set(), unread: new Set() }
+  const archived = new Set(workspace.archivedSessionIds)
+  function mark(key, id, session) {
+    const status = statuses?.get(id)
+    if (status?.running ?? session?.running) activity.running.add(key)
+    if (status?.pendingInteraction) activity.pending.add(key)
+    if (status ? status.completionUnread : session?.completed) activity.unread.add(key)
+  }
+  for (const session of Object.values(list.byId)) {
+    const root = rootSession(list.byId, session)
+    if (archived.has(root.id)) continue
+    const key = owners.get(root.id) ?? ''
+    mark(key, session.id, session)
+    for (const child of list.projectionsBySession?.[session.id]?.values?.subagentCatalog ?? []) {
+      mark(key, child.id, list.byId[child.id] ?? child)
+    }
+  }
+  return activity
+}
+
+export function foldTargets({ open, parents, current, activity, visits, now }, rule) {
+  if (rule.mode === 'current' && current === undefined) return []
+  const keep = new Set()
+  if (rule.mode !== 'all' && current !== undefined) keep.add(current)
+  for (const flag of Object.keys(PROTECTIONS)) {
+    if (rule[flag]) for (const key of activity[flag]) keep.add(key)
+  }
+  if (rule.mode === 'recent') {
+    if (!validMinutes(rule.minutes)) return []
+    for (const key of open) {
+      if (now - (visits.get(key) ?? now) < rule.minutes * 60000) keep.add(key)
+    }
+  }
+  // Walking a Set also visits ancestors added along the way.
+  for (const key of keep) if (parents.has(key)) keep.add(parents.get(key))
+  return [...open].filter(key => !keep.has(key))
+}

@@ -1,0 +1,125 @@
+html[data-dsh-prts] [data-sidebar-workspace-header]:has([data-prts-organize]) {
+  & > span:first-of-type { flex-shrink: 1; text-overflow: ellipsis; }
+  & [data-prts-organize] {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    margin-left: auto;
+    height: 28px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: var(--dsw-radius-sm, 8px);
+    background: transparent;
+    color: var(--dsw-alias-label-secondary, var(--prts-muted));
+    cursor: pointer;
+  }
+  & > [data-prts-organize] + [class*="searchSlot"] { margin-left: 0; min-width: 28px; }
+  & [data-prts-organize]:is(:hover, [aria-expanded="true"]) {
+    background: var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, currentColor 9%, transparent));
+  }
+}
+
+html[data-dsh-prts] :is([data-prts-organizer] > div, [data-prts-organizer-notice]) {
+  border: 1px solid var(--prts-summary-edge);
+  border-radius: var(--prts-radius-overlay);
+  background: var(--prts-menu-card-surface);
+  backdrop-filter: var(--prts-menu-card-filter);
+  -webkit-backdrop-filter: var(--prts-menu-card-filter);
+  box-shadow: var(--prts-shadow-glass-overlay);
+  --prts-muted: var(--prts-menu-card-muted);
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--prts-panel);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+html[data-dsh-prts] [data-prts-organizer-notice] {
+  position: fixed;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 9px 12px;
+  font: 13px/1.5 var(--prts-body);
+  color: var(--prts-ink);
+  & button { padding: 2px 4px; color: inherit; font-weight: 650; background: none; border: none; border-bottom: 2px solid var(--prts-yellow); }
+}
+
+html[data-dsh-prts] [data-prts-organizer] {
+  position: fixed;
+  z-index: 2147483000;
+  font: 13px/1.5 var(--prts-body);
+  color: var(--prts-ink);
+  & [hidden] { display:none !important; }
+  & > div {
+    box-sizing: border-box;
+    width: min(266px, 100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    padding: 6px;
+    border-top: 2px solid var(--prts-yellow);
+  }
+  & [data-fold-times] { position: fixed; width: min(234px, 100vw - 16px); }
+  & header, & button, & label, & form { display: flex; align-items: center; gap: 9px; }
+  & header { min-height: 32px; padding: 0 10px; font-weight: 650; }
+  & small { margin-left: auto; font: 11px var(--prts-body); color: var(--prts-muted); }
+  & button, & label {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 10px;
+    color: inherit;
+    font: inherit;
+    border: 0;
+    background: transparent;
+    text-align: left;
+  }
+  & button:disabled { opacity: .45; }
+  & button:not(:disabled):is(:hover, :focus-visible, [aria-expanded="true"]), & label:has([type="checkbox"]):hover {
+    background: color-mix(in srgb, var(--prts-ink) 9%, transparent);
+  }
+  & button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & output { margin-left: auto; font: 600 12px var(--prts-mono); }
+  & [data-back] { width: 24px; min-height: 26px; padding: 0 4px; font: 20px/1 var(--prts-body); }
+  & fieldset, & form, & [data-fold-presets] { margin: 4px 0; padding: 5px 0; border: 0; border-block: 1px solid var(--prts-line); }
+  & [data-fold-presets] button { padding-block: 8px; }
+  & [data-fold-presets] span { font-weight: 650; }
+  & [data-fold-presets] small { display: block; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; }
+  & [data-fold-presets] button:disabled { opacity: .7; }
+  &[data-presets-only] [data-fold-presets] { margin-bottom: 0; border-bottom: 0; padding-bottom: 0; }
+  & legend { box-sizing: border-box; float: left; width: 100%; padding: 3px 10px; color: var(--prts-muted); font-size: 11px; }
+  & fieldset label { min-height: 31px; }
+  & [type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--prts-yellow); }
+  & form { gap: 2px; margin-bottom: 0; border-bottom: 0; font-size: 12px; }
+  & form label { padding: 2px 4px; gap: 3px; }
+  & form input { box-sizing: border-box; width: 62px; padding: 4px; background: var(--prts-panel); color: inherit; border: 1px solid var(--prts-line); }
+  & form button { width: auto; flex: none; gap: 4px; padding: 4px 6px; }
+}
+
+/* Measure the toolbar content, not the window. Allow for the label and four 28px
+   actions, then another 44px per status (icon, two digits, padding and gap). */
+html[data-dsh-prts] [data-sidebar-workspace-header]:has(> [data-prts-organize]):has(> [data-prts-session-summary]:not([hidden])) {
+  container: prts-workspace / inline-size;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--workspace-toolbar-height, 36px);
+  align-content: center;
+  padding-block: 4px;
+  row-gap: 4px;
+  & > [data-prts-session-summary] {
+    flex-wrap: wrap;
+    @container prts-workspace (width < 230px) { order: 1; flex-basis: 100%; }
+    @container prts-workspace (width < 274px) { &:has(> :nth-child(2)) { order: 1; flex-basis: 100%; } }
+    @container prts-workspace (width < 318px) { &:has(> :nth-child(3)) { order: 1; flex-basis: 100%; } }
+    @container prts-workspace (width < 362px) { &:has(> :nth-child(4)) { order: 1; flex-basis: 100%; } }
+  }
+}
+
+html[data-dsh-prts] [data-sidebar-workspace-header]:has(> [data-prts-organize]) [data-prts-summary-above] {
+  --prts-tray-edge: calc(100% - var(--prts-summary-trailing-gap));
+  clip-path: polygon(-100px -100px, calc(100% + 100px) -100px, calc(100% + 100px) var(--prts-tray-edge),
+    var(--prts-summary-tools-x) var(--prts-tray-edge), var(--prts-summary-tools-x) 100%, -100px 100%);
+}

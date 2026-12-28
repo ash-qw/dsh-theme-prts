@@ -1,0 +1,68 @@
+html[data-dsh-prts] [data-prts-theme-settings] [data-prts-workspace-settings] {
+  & > p, & small { display: block; color: var(--prts-muted); font: 12px/1.6 var(--prts-body); }
+  & > p { margin: 10px 0 18px; overflow-wrap: anywhere; }
+  & [hidden] { display: none !important; }
+  & [data-prts-preview-feature-heading] :is(select, .prts-page-control) { width: 136px; }
+  & header, & footer { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+  & header { margin-bottom: 10px; }
+  & header [data-prts-settings-subtitle] { margin: 0; }
+  & :is([data-add], [data-edit], [data-remove], [data-close], footer button) {
+    display: inline-grid; place-items: center; vertical-align: middle; cursor: pointer;
+    height: 32px; min-width: 32px; padding: 0; border-radius: 4px; border: 0;
+    color: var(--prts-muted); background: transparent; font: 600 13px/1 var(--prts-body);
+    &:is([data-add], footer button) { padding: 0 14px; color: var(--prts-ink); }
+    &:is([data-add], [type="submit"]) { background: var(--prts-yellow); color: var(--prts-yellow-ink); }
+    &:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 24px color-mix(in srgb, currentColor 10%, transparent); }
+    &:focus-visible { outline: 2px solid var(--prts-yellow); outline-offset: 2px; }
+    &:active { box-shadow: inset 0 0 0 24px color-mix(in srgb, currentColor 18%, transparent); }
+  }
+  & [data-close] { font-size: 22px; font-weight: 400; }
+  & [data-prts-preset-manager] { container-type: inline-size; }
+  & table {
+    width: 100%; border-collapse: collapse; table-layout: fixed;
+    text-align: left; font: 13px/1.5 var(--prts-body); color: var(--prts-ink);
+    & tr { border-bottom: 1px solid color-mix(in srgb, var(--prts-line) 65%, transparent); }
+    & th, & td { padding: 10px; text-align: left; overflow-wrap: anywhere; }
+    & thead th { color: var(--prts-muted); background: var(--prts-panel-raised); font: 500 12px/1.5 var(--prts-body); padding-block: 7px; }
+    & thead th:nth-child(3) { width: 30%; }
+    & :is(th, td):last-child { width: 96px; text-align: center; white-space: nowrap; }
+    & strong { font-size: 14px; font-weight: 650; }
+    & td:nth-child(3) { color: var(--prts-muted); font-size: 12px; }
+    & td span {
+      display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; border-radius: 3px;
+      background: color-mix(in srgb, var(--prts-ink) 7%, transparent);
+    }
+    & svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+    @container (max-width: 550px) {
+      & thead { display: none; }
+      &, & tbody { display: block; }
+      & tr { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px; padding: 12px 0; }
+      & th, & td { grid-column: 1; padding: 0; }
+      & td:nth-child(3) { grid-column: 1 / -1; }
+      & td:nth-child(3):has(span)::before { content: '同时保留 '; }
+      & td:last-child { grid-area: 1 / 2 / 3; width: auto; align-self: center; }
+    }
+  }
+  & dialog {
+    box-sizing: border-box; width: min(430px, 100vw - 28px); max-height: calc(100dvh - 28px);
+    padding: 0; overflow: auto; border: 1px solid var(--prts-line); border-radius: 8px;
+    color: var(--prts-ink); background: var(--prts-panel); box-shadow: 0 20px 60px #0005;
+    font: 13px/1.5 var(--prts-body);
+    &::backdrop { background: #0006; }
+    @media (prefers-reduced-transparency: no-preference) { &::backdrop { backdrop-filter: blur(3px); } }
+    & form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 22px; }
+    & header { margin: 0; font-size: 18px; }
+    & form > label, & [data-prts-page-control-row] { display: grid; gap: 7px; }
+    & input:not([type="checkbox"]), & select, & .prts-page-control {
+      box-sizing: border-box; width: 100%; height: 38px; min-width: 0; padding: 0 10px;
+      color: inherit; font: inherit; border-radius: 4px; border: 1px solid var(--prts-line); background: var(--prts-canvas);
+      &:hover { border-color: var(--prts-muted); }
+      &:focus-visible { outline: 2px solid var(--prts-yellow); outline-offset: 1px; }
+    }
+    & fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
+    & legend { padding: 0; margin-bottom: 6px; }
+    & fieldset label { display: inline-flex; gap: 6px; align-items: center; min-height: 28px; margin-right: 16px; cursor: pointer; }
+    & input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--prts-yellow); margin: 0; }
+    & footer { justify-content: flex-end; padding-top: 16px; border-top: 1px solid var(--prts-line); }
+  }
+}

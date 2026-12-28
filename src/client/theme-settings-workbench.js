@@ -1,3 +1,4 @@
+import { workspacePresetMarkup, mountWorkspacePresets } from './workspace-presets.js'
 import { setText } from './set-text.js'
 import { isMotionReduced, MOTION_QUERY } from './motion.js'
 import { colorEditorMarkup, renderColorEditor } from './color-editor.js'
@@ -328,6 +329,7 @@ export function themeSettingsMarkup() {
                 </section>
               </div>
             </section>
+            ${workspacePresetMarkup()}
           </section>
           <section data-prts-settings-common data-prts-settings-section="flow" role="tabpanel" id="prts-page-flow" aria-labelledby="prts-tab-flow" tabindex="0" hidden>
             ${cardHeightMarkup()}
@@ -392,6 +394,7 @@ export function createThemeSettingsOverlay({
   onRetrySave = () => {},
 }) {
   const window = document?.defaultView
+  const renderWorkspacePresets = mountWorkspacePresets(panel, onPreferenceChange)
   const cardHeightEditor = mountCardHeights({ panel, onPreferenceChange, onPreferencePreview })
   const transferEditor = mountThemeTransfer({ panel, window, transfer: themeTransfer })
   const backgroundEditor = mountBackgroundSettings({panel,window,store:backgroundStore,onChange:onPreferenceChange})
@@ -457,6 +460,7 @@ export function createThemeSettingsOverlay({
   }
 
   function hidePanel() {
+    panel.querySelector('[data-prts-preset-editor][open]')?.close()
     stopPermissionSignal?.()
     if (nativeModal) {
       if (panel.open) panel.close()
@@ -816,6 +820,7 @@ export function createThemeSettingsOverlay({
     }
     if (changed('previewReplyLimit')) panel.querySelector('[data-prts-preview-reply-limit]').value = String(preferences.previewReplyLimit)
     if (changed('previewOngoing')) panel.querySelector('[data-prts-setting-row="previewReplyLimit"]').hidden = preferences.previewOngoing === false
+    if (changed('workspaceOrganizer') || changed('workspacePresetsOnly') || changed('workspacePresets')) renderWorkspacePresets(preferences)
     if (changed('sessionPreview')) panel.querySelector('[data-prts-preview-options]').hidden = preferences.sessionPreview === false
     for (const details of panel.querySelectorAll('[data-prts-preview-details]')) {
       const key = details.dataset.prtsPreviewDetails
