@@ -877,10 +877,44 @@ test('a relay erases only part of the foreground and restores it before the smil
   await startSeekableRun(page)
   const layer = page.locator('[data-prts-signal-relay]')
   await expect(layer).toHaveCount(1)
+  const stencils = await layer.evaluate(node => ['slip', 'break'].map(kind => {
+    const image = node.querySelector('#prts-edge-' + kind + ' feImage')
+    const svg = decodeURIComponent(image.getAttribute('href').split(',')[1])
+    const path = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('path')
+    // Measure the authored drawing before clipping it to the smaller image.
+    image.ownerSVGElement.append(path)
+    const box = path.getBBox()
+    path.remove()
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map(key => Number(image.getAttribute(key)))
+    return {
+      inside: box.width > 0 && box.height > 0 && x <= box.x && y <= box.y &&
+        x + w >= box.x + box.width && y + h >= box.y + box.height,
+      area: w * h,
+    }
+  }))
+  for (const stencil of stencils) {
+    expect(stencil.inside).toBe(true)
+    expect(stencil.area).toBeLessThan(640 * 300 / 4)
+  }
   await layer.evaluate(node => {
     node.signalAnimations = node.getAnimations({ subtree: true })
     for (const animation of node.signalAnimations) animation.pause()
   })
+  const stripTiming = await layer.locator('[data-prts-relay-bands]').evaluate(node =>
+    node.getAnimations({ subtree: true }).map(({ effect }) => {
+      const { delay, duration, iterations, iterationStart } = effect.getTiming()
+      const animatedOpacity = effect.getKeyframes().some(frame => 'opacity' in frame)
+      return { delay, end: delay + duration * iterations, origin: delay - duration * iterationStart, animatedOpacity }
+    }))
+  expect(stripTiming.length).toBeGreaterThan(0)
+  for (const strip of stripTiming) {
+    expect(strip.animatedOpacity).toBe(false)
+    expect(strip.origin).toBeCloseTo(0)
+    expect(strip.delay).toBeGreaterThanOrEqual(4500)
+    expect(strip.delay).toBeLessThan(5360)
+    expect(strip.end).toBeGreaterThanOrEqual(6290)
+    expect(strip.end).toBeLessThanOrEqual(7200)
+  }
   const seek = time => layer.evaluate((node, time) => {
     for (const animation of node.signalAnimations) animation.currentTime = time
     const style = selector => getComputedStyle(node.querySelector(selector))
@@ -997,6 +1031,8 @@ test('a relay erases only part of the foreground and restores it before the smil
   expect(await layer.locator('#prts-signal-tear feDisplacementMap').count()).toBe(3)
   expect(entering.scan).toBeGreaterThan(0)
   const held = await seek(5660)
+  expect((await seek(5910)).rearHeight).toBeCloseTo(held.rearHeight, 3)
+  expect((await seek(5990)).rearHeight).toBeGreaterThan(held.rearHeight)
   expect(held).toMatchObject({ screen: 'none', original: 'none', damage: 'none', scan: 0 })
   expect(held.foreground).toContain('prts-front-3')
   expect(held.incoming).toContain('prts-back-3')

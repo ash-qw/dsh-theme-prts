@@ -1,6 +1,6 @@
 import { LINES, DISCONNECT, renderCaption } from './signal-lines.js'
 import { isMotionReduced, MOTION_QUERY, themeMotionReduced } from './motion.js'
-import { planEyeMotion, applyEyeMotion, lidAnimation } from './eye-performance.js'
+import { planEyeMotion, applyEyeMotion, lidAnimation, trimEyeMotion } from './eye-performance.js'
 import { signalEye } from './signal-eye.js'
 import { animateDrift, prepareDrift } from './signal-corruption.js'
 import { prepareRelayBands, signalFilters } from './signal-glitch.js'
@@ -110,12 +110,11 @@ function planDrift(document, scene, beats) {
 
 // Both interruptions reuse the opening and recognition poses. Only
 // retime the gaze, leaving the caption and interference on cue.
-function holdGaze(layer, { dropAt, relay, extra, duration: sceneDuration }) {
-  const eye = layer.querySelector('[data-prts-signal-eye]')
+function holdGaze(layer, { dropAt, relay, extra, duration: sceneDuration }, animations) {
   const canRetime = layer.ownerDocument.defaultView.CSS?.supports('animation-timing-function', 'linear(0, 1)')
   if (relay && !canRetime) return
   const at = ms => 100 * ms / sceneDuration + '%'
-  for (const animation of eye.getAnimations?.({ subtree: true }) ?? []) {
+  for (const animation of animations) {
     if (!relay && dropAt < EYE_CONTACT_MS && animation.animationName?.startsWith('prts-eye-')) {
       // Hold the last received search pose through the brief reconnection,
       // letting the delayed scan lines expire as signal loss takes over.
@@ -150,10 +149,10 @@ function holdGaze(layer, { dropAt, relay, extra, duration: sceneDuration }) {
 
 // Stretch only the steady gaze after the relay (6.36 s) and before
 // the earliest exit (6.93 s). Leave the letter and interference clocks alone.
-function extendReading(layer, extra) {
+function extendReading(layer, extra, animations) {
   if (!extra) return
   const linear = layer.ownerDocument.defaultView.CSS?.supports('animation-timing-function', 'linear(0, 1)')
-  for (const { effect, animationName } of layer.getAnimations?.({ subtree: true }) ?? []) {
+  for (const { effect, animationName } of animations) {
     const { duration, delay } = effect.getTiming()
     if (duration !== SIGNAL_DURATION_MS && !animationName?.startsWith('prts-signal-caption')) continue
     const span = duration + extra
@@ -213,15 +212,21 @@ function trackGazeBounds(window, main, { layer, relayBands }) {
   const frame = layer.querySelector('[data-prts-signal-frame]')
   // Pick once per scene, independently of the probability and line draws.
   const side = caption && captionSide()
+  let lastSize
   function measure() {
     const bounds = layer.getBoundingClientRect()
     const body = scroll.getBoundingClientRect()
     const composer = seat?.getBoundingClientRect()
     const bottom = composer?.height ? Math.min(body.bottom, composer.top) : body.bottom
     const inset = [body.top - bounds.top, bounds.right - body.right, bounds.bottom - bottom, body.left - bounds.left]
+    // The initial ResizeObserver delivery often repeats the opening layout.
+    // Avoid clearing a vertical caption's constraints and forcing it twice.
+    const size = [bounds.width, bounds.height, ...inset, caption?.offsetWidth, caption?.offsetHeight]
+    if (lastSize?.every((value, i) => value === size[i])) return relayBands?.resize()
     layer.style.setProperty('--prts-signal-inset', inset.map(px => Math.max(0, px) + 'px').join(' '))
     layer.style.setProperty('--prts-signal-top', Math.max(0, inset[0]) + 'px')
     if (caption) placeCaption(caption, frame, side)
+    lastSize = size
     relayBands?.resize()
   }
   measure()
@@ -365,9 +370,13 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     let ready
     timer = window.setTimeout(() => show(run, false, ready), delay)
     if (!window.requestIdleCallback || !window.cancelIdleCallback || delay <= 0) return
+    // Streaming can keep the main thread busy for the entire delay. Give
+    // each stage a deadline so the first paint need not decode every filter.
+    const budget = { timeout: Math.min(50, Math.ceil(delay / 3)) }
     let images
     function warm(deadline) {
       idle = undefined
+      const pendingImages = images
       if (!ready) {
         ready = prepare(previousLine())
         if (!ready.view.eye.animate) return
@@ -375,18 +384,21 @@ export function createConversationSignal({ document, window, getSessionStatus, g
         ready.drift = planDrift(document, ready.scene, ready.motion.beats)
         const sources = [...ready.drift.filters.querySelectorAll('feImage'), ...ready.view.eye.querySelectorAll('feImage, image')]
         images = [...new Set(sources.map(image => image.getAttribute('href')))]
-      } else {
+      }
+      if (pendingImages || (images && deadline.didTimeout)) {
         // SVG feImage starts decoding when connected. Seed the image cache
         // in small batches because decoding continues after this callback.
-        for (let i = 0; i < 4 && images.length && deadline.timeRemaining() > 2; i++) {
+        const batch = deadline.didTimeout ? 8 : 4
+        for (let i = 0; i < batch && images.length; i++) {
+          if (!deadline.didTimeout && deadline.timeRemaining() <= 2) break
           const image = new window.Image()
           image.src = images.pop()
         }
         if (!images.length) return
       }
-      idle = window.requestIdleCallback(warm)
+      idle = window.requestIdleCallback(warm, images ? { timeout: 1 } : budget)
     }
-    idle = window.requestIdleCallback(warm)
+    idle = window.requestIdleCallback(warm, budget)
   }
 
   // A dialog can close without a session update. Watch only the blocking
@@ -433,9 +445,13 @@ export function createConversationSignal({ document, window, getSessionStatus, g
     lastShown = Date.now()
     try { window.localStorage.setItem(LAST_SIGNAL, String(lastShown)) } catch {}
     run.repeat = nextAppearance(lastShown)
-    const beats = applyEyeMotion(view.eye, motion)
-    extendReading(layer, scene.extra)
-    if (scene.relay || scene.dropAt !== undefined) holdGaze(layer, scene)
+    // Read once before changing keyframes. A second query would force the
+    // browser to resolve the just-written SVG paths during the opening.
+    const animations = (scene.extra ? layer : view.eye).getAnimations?.({ subtree: true }) ?? []
+    const beats = applyEyeMotion(view.eye, motion, animations)
+    extendReading(layer, scene.extra, animations)
+    if (scene.relay || scene.dropAt !== undefined) holdGaze(layer, scene, animations)
+    if (beats) trimEyeMotion(animations, scene.extra)
     if (view.eye.animate) {
       // If the engine rejected the custom lids, use the fallback blink clock.
       const drift = (beats && ready.drift) || planDrift(document, scene, beats)

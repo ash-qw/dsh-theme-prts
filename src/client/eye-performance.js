@@ -153,10 +153,55 @@ export function planEyeMotion({ random = Math.random, kind, line, first = false,
 export const lidAnimation = /^prts-eye-(open|lower|shade|lash|highlight|lashes|crease|corner|fold|wet|contour|sheen|bristles|flicks|moisture)$/
 const gazeAnimation = /^prts-eye-(lag|adjust|film|ripple|focus|window|depth|visitor)$/
 
-export function applyEyeMotion(eye, plan) {
-  if (!eye?.getAnimations) return
-  const animations = eye.getAnimations({ subtree: true })
+// Outside these windows the first or last pose is held, or the artwork
+// is transparent. Leave a margin around the authored CSS cues and blinks.
+const motionWindows = {
+  echo: [4550, 5400], bloom: [4550, 5450], trace: [4350, 5100],
+  diamond: [4300, 6550], glow: [4300, 7950], glint: [4300, 7600],
+  star: [4200, 7950], visitor: [4500, 7700], adjust: [2300, 7950],
+  focus: [1400, 7650], window: [1400, 7650], depth: [1300, 7650],
+  lag: [0, 3700], trail: [0, 3700],
+}
+
+// Trim only the time spent sampling constant poses. iterationStart keeps
+// the original offsets, easing and wall-clock time, even when seeking.
+// Do this after extending a caption or freezing a disconnected gaze.
+export function trimEyeMotion(animations, extra) {
+  for (const { animationName: name, effect } of animations) {
+    if (!name) continue
+    // The rear lid holds its opening pose for the first 55% of the cut.
+    // Backwards fill supplies that pose until the startled lift begins.
+    if (name === 'prts-amiya-lid' || name === 'prts-amiya-fan') {
+      const { delay, duration } = effect.getTiming()
+      effect.updateTiming({ delay: delay + duration * .55, iterationStart: .55, iterations: .45 })
+      continue
+    }
+    let span
+    if (lidAnimation.test(name)) span = [name === 'prts-eye-lash' ? 650 : 1350, 7950]
+    else if (name === 'prts-lash-light') span = [1600, 7950]
+    else if (name.startsWith('prts-eye-')) span = motionWindows[name.slice(9)]
+    // Only the two stale copies and their aperture can stop after the search.
+    if (name === 'prts-eye-focus' && effect.target?.matches('[data-prts-eye-delayed], [data-prts-trail-guard]')) {
+      span = [2400, 3700]
+    }
+    if (!span) continue
+    const { delay, duration, iterations, fill } = effect.getTiming()
+    const [start, stop] = span
+    const end = Math.min(duration * iterations, stop + (stop > 6400 ? extra : 0))
+    if (start >= end || (!start && end === duration * iterations)) continue
+    effect.updateTiming({
+      delay: delay + start, iterationStart: start / duration, iterations: (end - start) / duration,
+      fill: name === 'prts-eye-lag' && iterations === 1 ? 'both' : fill,
+    })
+  }
+}
+
+export function applyEyeMotion(eye, plan, animations = eye?.getAnimations?.({ subtree: true })) {
+  if (!animations) return
   const pending = []
+  // The lash casts two shadows and the wet edge also clips the ripple.
+  // Each copy uses the same authored path and the same blink clock.
+  const paths = new Map()
   for (const { animationName, effect } of animations) {
     // Reading resolved keyframes also resolves SVG URLs on untouched tracks
     // such as the two scan masks. Only read tracks we actually rewrite.
@@ -165,6 +210,11 @@ export function applyEyeMotion(eye, plan) {
     const name = animationName.slice(9)
     const duration = effect.getTiming().duration
     if (duration !== 9000) continue
+    const shared = paths.get(name)
+    if (shared) {
+      pending.push([effect, ...shared])
+      continue
+    }
     // Read each path once, before any writes. Reading back a CSS path after
     // changing another track can make the browser resolve styles again.
     const original = effect.getKeyframes()
@@ -298,6 +348,7 @@ export function applyEyeMotion(eye, plan) {
         key(up, end + settle, up.easing)
       } else key(up, end, up.easing)
     }
+    paths.set(name, [frames, original])
     pending.push([effect, frames, original])
   }
   // Engines with partial SVG keyframe support can reject a path. In that

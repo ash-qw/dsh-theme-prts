@@ -234,7 +234,16 @@
     inset: var(--prts-signal-inset, 0);
     z-index: 2;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='112'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='3' intercept='-1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23n)' d='M0 0h112v112H0z'/%3E%3C/svg%3E");
-    mask-image: radial-gradient(ellipse min(65cqw, 370px) min(36cqh, 184px) at 50% var(--prts-eye-local-y), black, transparent);
+    /* Skip whole 112px tiles outside the noise mask. Matching the tile
+       period keeps the grain registered as the transcript resizes. */
+    --prts-grain-top: 0px;
+    @supports (margin: round(down, 1px, 1px)) {
+      --prts-grain-top: max(0px, round(down, var(--prts-eye-local-y) - 185px, 112px));
+      margin-top: var(--prts-grain-top);
+      margin-inline: max(0px, round(down, 50% - 371px, 112px));
+      max-height: calc(var(--prts-eye-local-y) - var(--prts-grain-top) + 185px);
+    }
+    mask-image: radial-gradient(ellipse min(65cqw, 370px) min(36cqh, 184px) at 50% calc(var(--prts-eye-local-y) - var(--prts-grain-top)), black, transparent);
     animation: prts-signal-static var(--prts-signal-duration) steps(1) both, var(--prts-link-static, none);
   }
 }

@@ -137,15 +137,22 @@ export function prepareRelayBands(layer, eye, bands) {
     // Eight seconds keeps the normalized offsets aligned with the
     // browser's seconds clock at both step boundaries, including 6.1s.
     const duration = 8000
-    const clear = ms => ({ offset: ms / duration, opacity: 0, backdropFilter: 'none', easing: 'step-end' })
+    const clear = ms => ({ offset: ms / duration, backdropFilter: 'none', easing: 'step-end' })
     for (const { strip, kind, filter } of strips) {
       const [start, end, opacity] = phases[kind]
+      // Each transparent strip has just one strength. Switching off its
+      // backdrop already clears it, so opacity needs no separate animation.
+      strip.style.opacity = opacity
       const frames = [clear(0)]
       for (const time of [5360, 6100]) {
-        frames.push({ offset: (time + start * 190) / duration, opacity, backdropFilter: filter, easing: 'step-end' })
+        frames.push({ offset: (time + start * 190) / duration, backdropFilter: filter, easing: 'step-end' })
         frames.push(clear(time + end * 190))
       }
-      strip.animate([...frames, clear(duration)], duration)
+      // Sample only 5–7s. Keeping the original normalized clock avoids
+      // rounding the 6100ms step to the following display frame.
+      strip.animate([...frames, clear(duration)], {
+        duration, delay: 5000, iterationStart: 5000 / duration, iterations: 2000 / duration,
+      })
     }
   }
   let previous, density

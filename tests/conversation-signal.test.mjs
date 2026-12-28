@@ -314,6 +314,47 @@ test('idle preparation stays detached, batches image work and cancels with the t
   assert.ok(!f.visible())
 })
 
+test('a busy main thread can warm filters in bounded batches without starting the scene', t => {
+  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalMeanMinutes: 0 })
+  let pending
+  const images = new Set()
+  f.window.requestIdleCallback = (fn, options) => {
+    assert.ok(options.timeout > 0 && options.timeout < 500)
+    pending = fn
+    return fn
+  }
+  f.window.cancelIdleCallback = fn => { if (pending === fn) pending = undefined }
+  f.window.Image = class { set src(url) { images.add(url) } }
+  f.window.Element.prototype.animate = () => assert.fail('premature animation')
+  f.running()
+  for (let i = 0; i < 3; i++) {
+    const before = images.size
+    const fn = pending
+    pending = undefined
+    fn({ didTimeout: true, timeRemaining: () => 0 })
+    assert.ok(images.size - before <= 8)
+  }
+  assert.ok(images.size > 0)
+  assert.deepEqual([...f.timers.values()], [500])
+  assert.ok(!f.visible())
+  assert.equal(f.window.localStorage.length, 0)
+  f.running(false)
+  assert.equal(pending, undefined)
+  assert.equal(f.timers.size, 0)
+})
+
+test('relay and long caption retiming share a single animation snapshot', t => {
+  const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalMeanMinutes: 0 }, [.4, .65])
+  f.window.localStorage.setItem('dsh.ui.prts.lastSignalLine', LINES[0].text)
+  const reads = []
+  f.window.Element.prototype.getAnimations = function () { reads.push(this); return [] }
+  f.running()
+  f.fire(500)
+  const layer = f.document.querySelector('[data-prts-signal-relay]')
+  assert.ok(layer)
+  assert.deepEqual(reads, [layer])
+})
+
 test('an idle scene rechecks the previous line across tabs before the first paint', t => {
   const f = mount(t, { signalMode: 'all', signalFrequency: 100, signalMeanMinutes: 0 }, .75)
   let warm
@@ -417,6 +458,8 @@ test('each gaze varies the shape, timing and recovery of missing rows', () => {
     const gaps = [...defs.matchAll(/<clipPath id="prts-gap-[^"]+"><path clip-rule="evenodd" d="([^"]+)"/g)]
     const peaks = frames.filter(f => f.filter !== 'none')
     assert.equal(gaps.length, peaks.length)
+    const clips = [...defs.matchAll(/<clipPath id="([^"]+)"/g)].map(match => 'url(#' + match[1] + ')')
+    assert.deepEqual(new Set(clips), new Set(frames.map(f => f.clipPath).filter(clip => clip !== 'none')))
     for (const [, path] of gaps) {
       assert.ok(!shapes.has(path))
       shapes.add(path)

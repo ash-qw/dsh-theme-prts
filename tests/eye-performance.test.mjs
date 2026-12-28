@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { planEyeMotion, applyEyeMotion } from '../src/client/eye-performance.js'
+import { planEyeMotion, applyEyeMotion, trimEyeMotion } from '../src/client/eye-performance.js'
 import { driftPlan } from '../src/client/signal-corruption.js'
 
 const rng = seed => () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296
@@ -44,6 +44,70 @@ test('untouched SVG scan masks never need resolved keyframes', () => {
   }
   const eye = { getAnimations: () => [{ animationName: 'prts-eye-trail', effect }] }
   applyEyeMotion(eye, planEyeMotion({ first: true }))
+})
+
+test('the lid and its two cast shadows resolve one contour and retain separate effects', () => {
+  const original = [0, 1380, 2850, 3470, 4500, 4750, 6030, 6480, 7560, 9000]
+    .map(ms => ({ offset: ms / 9000, d: 'path("M0 0L1 1")' }))
+  let reads = 0
+  const writes = []
+  const tracks = Array.from({ length: 3 }, () => ({
+    animationName: 'prts-eye-lash',
+    effect: {
+      getTiming: () => ({ duration: 9000 }),
+      getKeyframes() { reads++; return original },
+      setKeyframes(frames) { writes.push(frames) },
+    },
+  }))
+  const plan = planEyeMotion({ first: true })
+  assert.equal(applyEyeMotion({}, plan, tracks), plan.beats)
+  assert.equal(reads, 1)
+  assert.equal(writes.length, 3)
+  assert.ok(writes.every(frames => frames === writes[0]))
+})
+
+test('the rear lid and lash fan start together at the lift, even with a long caption', () => {
+  for (const name of ['prts-amiya-lid', 'prts-amiya-fan', 'prts-amiya-focus']) {
+    const timing = { delay: 5360, duration: 1000, iterations: 1, iterationStart: 0, fill: 'both' }
+    const effect = { getTiming: () => timing, updateTiming: change => Object.assign(timing, change) }
+    trimEyeMotion([{ animationName: name, effect }], 920)
+    assert.equal(timing.delay, name === 'prts-amiya-focus' ? 5360 : 5910)
+    assert.equal(timing.delay - timing.duration * timing.iterationStart, 5360)
+    assert.equal(timing.delay + timing.duration * timing.iterations, 6360)
+    assert.equal(timing.fill, 'both')
+  }
+})
+
+test('sampling windows preserve the original clock, delayed copies and the frozen loss pose', () => {
+  for (const extra of [0, 920]) {
+    const duration = 9000 + extra
+    function track(part, delay = 0, iterations = 1) {
+      const timing = { delay, duration, iterations, iterationStart: 0, fill: 'both' }
+      const effect = {
+        target: { matches: () => delay > 0 },
+        getTiming: () => ({ ...timing }),
+        updateTiming: change => Object.assign(timing, change),
+      }
+      trimEyeMotion([{ animationName: 'prts-eye-' + part, effect }], extra)
+      const start = timing.delay
+      const end = start + duration * timing.iterations
+      assert.ok(Math.abs(start - duration * timing.iterationStart - delay) < 1e-6)
+      return [start, Math.round(end)]
+    }
+    const [open, close] = track('open')
+    assert.ok(open > 0 && open <= 1380)
+    assert.ok(close >= 7911 + extra && close < duration)
+    assert.ok(track('lash')[0] < 660)
+    assert.ok(track('focus')[1] >= 7580 + extra)
+    for (const delay of [64, 112]) {
+      const [begin, end] = track('focus', delay)
+      assert.ok(begin <= 2640 && end >= 3495 && end < 4000)
+    }
+    assert.equal(track('focus', 0, 2900 / duration)[1], 2900)
+    assert.equal(track('glint', 0, .75)[1], .75 * duration)
+    assert.deepEqual(track('bloom', 0, 2900 / duration), [0, 2900])
+    assert.deepEqual(track('unrelated'), [0, duration])
+  }
 })
 
 test('a browser rejecting a keyframe leaves the original scene intact', () => {

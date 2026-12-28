@@ -272,7 +272,8 @@ function unpackStyles(packed, words) {
   return packed.replace(/[\u0100-\u04ff\ue400-\uf8ff]/g, c => words[c.charCodeAt(0) - (c < '\ue400' ? 0x100 : 0xe000)])
 }
 function packStyles(css) {
-  const tokens = /var\(|!important|[-\w]+:[-\w.]+(?=[;}!])|html\[data-dsh-prts\]|\[[^\]]+\]|[-a-zA-Z0-9.#_%]+|:[a-z-]+\(/g
+  // Store the common descendant combinator with the theme root when present.
+  const tokens = /var\(|!important|[-\w]+:[-\w.]+(?=[;}!])|html\[data-dsh-prts\] ?|\[[^\]]+\]|[-a-zA-Z0-9.#_%]+|:[a-z-]+\(/g
   const counts = new Map()
   for (const [token] of css.matchAll(tokens)) {
     if (token.length > 3) counts.set(token, (counts.get(token) ?? 0) + 1)

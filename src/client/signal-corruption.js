@@ -112,7 +112,8 @@ export function driftPlan(duration, lossAt, relay, seed, beats = [], lossDuratio
       const tail = relapse ? pick(31, 65) : 0
       // Consume the same draws even if this hit falls entirely inside a
       // blink. Changing the expression must not move the subsequent faults.
-      const damage = damagedEdge({ id, side, centre: y, power, searching, relapse }, pick, pickTear)
+      const mend = onset || recovery + 28 < span
+      const damage = damagedEdge({ id, side, centre: y, power, searching, relapse, mend }, pick, pickTear)
       // Distinguish a short cluster of faults from a longer clear read.
       const next = end + (pick(0, 2) ? pick(138, 520) : pick(24, 91))
       const [a, b] = openInterval(start, end, beats)
@@ -204,7 +205,7 @@ function carryBreak(side, centre, rows, pick, include) {
 
 // Walk along the curved silhouette. Broad gaps stay near the rim. A few
 // narrow rows can carry the same break much further into the picture.
-function damagedEdge({ id, side, centre, power, searching, relapse }, pick, pickTear) {
+function damagedEdge({ id, side, centre, power, searching, relapse, mend: needsMend }, pick, pickTear) {
   const through = pickTear(1, 100) <= 40
   const left = side < 0
   const outside = left ? 0 : 640
@@ -259,7 +260,7 @@ function damagedEdge({ id, side, centre, power, searching, relapse }, pick, pick
   }
   const clip = (phase, holes) => `<clipPath id="prts-${phase}-${id}"><path clip-rule="evenodd" d="M0 0H640V300H0Z${holes}"/></clipPath>`
   const area = stencilArea(Math.min(outside, reachX) - 2, top - 2, Math.abs(outside - reachX) + 4, bottom - top + 4)
-  const defs = clip('gap', gap) + clip('mend', mend)
+  const defs = clip('gap', gap) + (needsMend ? clip('mend', mend) : '')
     + (relapse ? clip('relapse', residual) : '')
     + chromaFilter(id, gap, side, power, area)
     + edgeFilter('drift-' + id, chips, side * pick(3, 5 + Math.floor(power / 11)), 0, 1, pick(1, 4), area)
@@ -315,7 +316,9 @@ function animateRows(local, bursts, duration) {
       }
       const delay = lane ? Math.min(18, (peakEnd - start) / 3) : 0
       add(start + delay, { ...style, opacity: lane ? .52 : .8 })
-      if (peakEnd < end) add(peakEnd, { ...style, opacity: lane ? .14 : .29, backdropFilter: 'url(#prts-signal-fringe)' })
+      // Step-end holds the row geometry and the trace through recovery.
+      // Only the strength and the sampled filter change at the peak.
+      if (peakEnd < end) add(peakEnd, { opacity: lane ? .14 : .29, backdropFilter: 'url(#prts-signal-fringe)' })
       add(end, clear)
     }
     if (frames.length === 1) continue
@@ -480,7 +483,10 @@ export function corruptionDefs(relay, loss) {
   acquisition.forEach((runs, i) => { defs += scanMask('acquire-' + i, runs) })
   trails.forEach((runs, i) => { defs += scanMask('lag-' + i, runs) })
   if (relay) {
-    defs += edgeFilter('edge-slip', inner, -11, 3, .74) + edgeFilter('edge-break', outer, 21, -3, 1)
+    // Keep the unbroken image full size. Only the thin patches around
+    // the two lash edges need a stencil and a displaced copy.
+    defs += edgeFilter('edge-slip', inner, -11, 3, .74, 0, stencilArea(88, 104, 144, 116))
+    defs += edgeFilter('edge-break', outer, 21, -3, 1, 0, stencilArea(340, 44, 216, 172))
     defs += relayCuts()
   }
   if (loss) {
