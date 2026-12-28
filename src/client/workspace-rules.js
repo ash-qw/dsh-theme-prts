@@ -5,6 +5,8 @@ export const WORKSPACE_MODES = Object.freeze({
 })
 export const PROTECTIONS = Object.freeze({ running: '运行中', pending: '待处理', unread: '有未读消息' })
 export const DEFAULT_PROTECTIONS = Object.freeze({ running: true, pending: true, unread: false })
+export const RECENT_NOTE = '运行中始终保留，结束后重新计时。'
+export const protects = (rule, flag) => rule[flag] || (flag === 'running' && rule.mode === 'recent')
 export const validMinutes = value => Number.isSafeInteger(value) && value > 0
 
 // Host preferences and exported theme files use scalar values. Keep only recognized fields.
@@ -30,7 +32,7 @@ export function ruleLabel(rule) {
 }
 
 export function protectionLabel(rule) {
-  const labels = Object.keys(PROTECTIONS).filter(key => rule[key]).map(key => PROTECTIONS[key])
+  const labels = Object.keys(PROTECTIONS).filter(key => protects(rule, key)).map(key => PROTECTIONS[key])
   return labels.length ? '同时保留' + labels.join('、') + '的工作区' : '不额外保留其他工作区'
 }
 
@@ -44,12 +46,13 @@ function rootSession(byId, session) {
   return session
 }
 
-export function currentWorkspace(list, items, selectedId) {
+export function currentSelection(list, items, selectedId) {
   const main = Object.values(list.byId).find(session => session.retainedBy?.mainView > 0)
     ?? (selectedId && list.byId[selectedId])
   if (!main) return undefined
   const owner = rootSession(list.byId, main)
-  return items.find(w => w.sessionIds.includes(owner.id))?.workspaceId ?? ''
+  const workspaceId = items.find(w => w.sessionIds.includes(owner.id))?.workspaceId ?? ''
+  return { sessionId: main.id, workspaceId }
 }
 
 // Mirror DSH's nearest registered parent, including Windows paths and same-folder siblings.
@@ -81,15 +84,27 @@ export function workspaceGroups(view, items) {
   return { parents, open }
 }
 
-// Calculate once per menu refresh, including child agents outside ordinary workspace membership.
-export function workspaceActivity(list, workspace, statuses) {
+// Include child agents outside ordinary workspace membership. Only an observed
+// stop counts as a finish, never a session disappearing from the list.
+export function workspaceActivity(list, workspace, statuses, previousRunning) {
   const owners = new Map()
   for (const w of workspace.items) for (const id of w.sessionIds) owners.set(id, w.workspaceId)
-  const activity = { running: new Set(), pending: new Set(), unread: new Set() }
+  const activity = {
+    running: new Set(), pending: new Set(), unread: new Set(),
+    runningIds: new Set(), stopped: new Set(), updatedAt: new Map(),
+  }
   const archived = new Set(workspace.archivedSessionIds)
   function mark(key, id, session) {
     const status = statuses?.get(id)
-    if (status?.running ?? session?.running) activity.running.add(key)
+    const running = status?.running ?? session?.running
+    if (running) {
+      activity.running.add(key)
+      activity.runningIds.add(id)
+    } else if (running === false && previousRunning?.has(id)) {
+      activity.stopped.add(key)
+    }
+    const time = session?.updatedAt
+    if (Number.isFinite(time) && time > (activity.updatedAt.get(key) ?? 0)) activity.updatedAt.set(key, time)
     if (status?.pendingInteraction) activity.pending.add(key)
     if (status ? status.completionUnread : session?.completed) activity.unread.add(key)
   }
@@ -110,12 +125,14 @@ export function foldTargets({ open, parents, current, activity, visits, now }, r
   const keep = new Set()
   if (rule.mode !== 'all' && current !== undefined) keep.add(current)
   for (const flag of Object.keys(PROTECTIONS)) {
-    if (rule[flag]) for (const key of activity[flag]) keep.add(key)
+    if (protects(rule, flag)) for (const key of activity[flag]) keep.add(key)
   }
   if (rule.mode === 'recent') {
     if (!validMinutes(rule.minutes)) return []
     for (const key of open) {
-      if (now - (visits.get(key) ?? now) < rule.minutes * 60000) keep.add(key)
+      const updated = activity.updatedAt.get(key)
+      const lastUse = Math.max(visits.get(key) ?? now, updated <= now ? updated : 0)
+      if (now - lastUse < rule.minutes * 60000) keep.add(key)
     }
   }
   // Walking a Set also visits ancestors added along the way.

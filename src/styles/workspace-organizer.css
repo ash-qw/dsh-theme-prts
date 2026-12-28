@@ -62,10 +62,11 @@ html[data-dsh-prts] [data-prts-organizer] {
     padding: 6px;
     border-top: 2px solid var(--prts-yellow);
   }
-  & [data-fold-times] { position: fixed; width: min(234px, 100vw - 16px); }
+  & [data-fold-times] { position: fixed; }
   & header, & button, & label, & form { display: flex; align-items: center; gap: 9px; }
   & header { min-height: 32px; padding: 0 10px; font-weight: 650; }
   & small { margin-left: auto; font: 11px var(--prts-body); color: var(--prts-muted); }
+  & [data-recent-note] { display: block; padding: 2px 10px 6px; line-height: 1.5; }
   & button, & label {
     box-sizing: border-box;
     width: 100%;
@@ -93,10 +94,25 @@ html[data-dsh-prts] [data-prts-organizer] {
   & legend { box-sizing: border-box; float: left; width: 100%; padding: 3px 10px; color: var(--prts-muted); font-size: 11px; }
   & fieldset label { min-height: 31px; }
   & [type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--prts-yellow); }
-  & form { gap: 2px; margin-bottom: 0; border-bottom: 0; font-size: 12px; }
-  & form label { padding: 2px 4px; gap: 3px; }
-  & form input { box-sizing: border-box; width: 62px; padding: 4px; background: var(--prts-panel); color: inherit; border: 1px solid var(--prts-line); }
-  & form button { width: auto; flex: none; gap: 4px; padding: 4px 6px; }
+  & [data-fold-times] {
+    & [data-columns], & [data-fold] {
+      display: grid; grid-template-columns: minmax(0, 1fr) 38px 38px; gap: 6px;
+      padding: 6px 10px; text-align: center; align-items: center;
+      & > :first-child { text-align: left; }
+    }
+    & [data-columns] { color: var(--prts-muted); font-size: 12px; border-bottom: 1px solid var(--prts-line); }
+    & [data-keep], & output { margin: 0; font: 600 13px var(--prts-mono); }
+    & [data-fold]:disabled { opacity: 1; color: var(--prts-muted); }
+    & [data-fold]:disabled [data-keep] { color: var(--prts-ink); }
+  }
+  & form { gap: 0; margin-bottom: 0; border-bottom: 0; font-size: 12px; }
+  & form label { width: auto; padding: 2px 0 2px 10px; gap: 4px; white-space: nowrap; }
+  & form input { box-sizing: border-box; width: 58px; padding: 4px; background: var(--prts-panel); color: inherit; border: 1px solid var(--prts-line); }
+  & form button { flex: 1; }
+  @media (max-width: 260px) {
+    & form { flex-wrap: wrap; }
+    & form label { width: 100%; }
+  }
 }
 
 /* Measure the toolbar content, not the window. Allow for the label and four 28px

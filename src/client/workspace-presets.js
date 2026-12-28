@@ -1,4 +1,4 @@
-import { WORKSPACE_MODES, PROTECTIONS, DEFAULT_PROTECTIONS, readWorkspacePresets, ruleLabel } from './workspace-rules.js'
+import { WORKSPACE_MODES, PROTECTIONS, DEFAULT_PROTECTIONS, RECENT_NOTE, protects, readWorkspacePresets, ruleLabel } from './workspace-rules.js'
 
 export function workspacePresetMarkup() {
   return `<section data-prts-settings-group data-prts-preview-feature data-prts-workspace-settings>
@@ -23,7 +23,7 @@ export function workspacePresetMarkup() {
           <header><strong id="prts-preset-title"></strong><button type="button" data-close aria-label="关闭预设编辑器">×</button></header>
           <label>预设名称<input name="title" autofocus required placeholder="例如：专注当前项目" maxlength="40"></label>
           <label>整理方式<select name="mode">${Object.entries(WORKSPACE_MODES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
-          <label data-time>最近使用时间（分钟）<input type="number" name="minutes" min="1" max="9007199254740991" step="1" required></label>
+          <label data-time>最近使用时间（分钟）<input type="number" name="minutes" min="1" max="9007199254740991" step="1" required><small>${RECENT_NOTE}</small></label>
           <fieldset><legend>同时保留</legend>${Object.entries(PROTECTIONS).map(([id, label]) => `<label><input type="checkbox" name="${id}">${label}</label>`).join('')}</fieldset>
           <footer><button type="button" data-cancel>取消</button><button type="submit">保存预设</button></footer>
         </form>
@@ -44,6 +44,7 @@ export function mountWorkspacePresets(panel, onChange) {
   let presets, editing
   function syncTime() {
     form.querySelector('[data-time]').hidden = field.minutes.disabled = field.mode.value !== 'recent'
+    field.running.closest('label').hidden = field.mode.value === 'recent'
   }
   function edit(index) {
     editing = index
@@ -121,7 +122,7 @@ export function mountWorkspacePresets(panel, onChange) {
       row.cells[1].textContent = ruleLabel(rule)
       const keep = row.cells[2]
       for (const [key, label] of Object.entries(PROTECTIONS)) {
-        if (!rule[key]) continue
+        if (!protects(rule, key)) continue
         const tag = panel.ownerDocument.createElement('span')
         tag.textContent = key === 'unread' ? '未读' : label
         keep.append(tag)

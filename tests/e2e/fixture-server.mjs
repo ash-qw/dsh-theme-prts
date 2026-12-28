@@ -392,7 +392,7 @@ const fixtureBootstrap = `
     sessionList.set({ ...list, phase: 'ready' })
     ctx.workspaces = { list: observable({ phase: 'ready', items: [
       { workspaceId: 'active', sessionIds: ['fixture-session'] },
-      { workspaceId: 'idle', sessionIds: [] },
+      { workspaceId: 'idle', sessionIds: ['fixture-child'] },
     ] }) }
     const view = observable({ groupBy: 'workspace', groupExpansion: { active: true, idle: true } })
     view.actions = { setGroupExpanded(key, expanded) {
@@ -400,6 +400,7 @@ const fixtureBootstrap = `
       view.set({ ...state, groupExpansion: { ...state.groupExpansion, [key]: expanded } })
       root.querySelector('[data-row-key="workspace:' + key + '"]').setAttribute('aria-expanded', String(expanded))
     } }
+    idle.addEventListener('click', () => view.actions.setGroupExpanded('idle', !view.getSnapshot().groupExpansion.idle))
     ctx.slots.entries = name => name === 'sidebar.workspaces' ? [{ store: { create: () => view } }] : []
   }
 

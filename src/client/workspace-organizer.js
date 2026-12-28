@@ -1,6 +1,6 @@
 import {
-  DEFAULT_PROTECTIONS, PROTECTIONS, WORKSPACE_MODES, currentWorkspace, foldTargets,
-  readWorkspacePresets, ruleLabel, protectionLabel, workspaceActivity, workspaceGroups,
+  DEFAULT_PROTECTIONS, PROTECTIONS, RECENT_NOTE, WORKSPACE_MODES, currentSelection, foldTargets,
+  readWorkspacePresets, ruleLabel, protectionLabel, validMinutes, workspaceActivity, workspaceGroups,
 } from './workspace-rules.js'
 
 const STORAGE = 'dsh.ui.prts.workspace.'
@@ -22,15 +22,19 @@ const standard = `
     `<label><input type="checkbox" name="${key}">${label}的工作区</label>`).join('')}</fieldset>
   <button type="button" data-undo>${icon(icons.undo)}撤销上次整理</button>
 `
+const interval = (id, label, type = 'button') => `<button type="${type}" data-fold="${id}">
+  <span>${label}</span><span data-keep></span><output></output></button>`
 const intervals = `<div data-fold-times hidden>
-  <header><button type="button" data-back aria-label="返回整理菜单">‹</button>最近使用<small>将收起</small></header>
-  ${TIMES.map(m => action(m, m >= 60 ? `近 ${m / 60} 小时` : `近 ${m} 分钟`)).join('')}
-  <form><label>自定义<input aria-label="自定义分钟数" type="number" min="1" step="1" value="60" required>分钟</label>
-    <button type="submit" data-fold="custom">收起 <output></output></button></form>
+  <header><button type="button" data-back aria-label="返回整理菜单">‹</button>最近使用</header>
+  <small data-recent-note>${RECENT_NOTE}</small>
+  <div data-columns><span>时间范围</span><span>保留</span><span>收起</span></div>
+  ${TIMES.map(m => interval(m, m >= 60 ? `近 ${m / 60} 小时` : `近 ${m} 分钟`)).join('')}
+  <form><label><input aria-label="自定义分钟数" type="number" min="1" step="1" value="60" required>分钟</label>
+    ${interval('custom', '应用', 'submit')}</form>
 </div>`
 
 export function createWorkspaceOrganizer({ document, window, getView, getSources, queueScan, dismissPreview }) {
-  let enabled = false, view, unsubscribe, button, menu, presets, undo, current, previousList, previousItems
+  let enabled = false, view, unsubscribe, button, menu, presets, undo, current, previous
   let visits, protections, timer, refreshFrame, listeners, presetsOnly, notice, noticeTimer
   function load(key) {
     try { return JSON.parse(window.localStorage.getItem(STORAGE + key)) } catch { return null }
@@ -38,9 +42,9 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
   function save(key, value) {
     try { window.localStorage.setItem(STORAGE + key, JSON.stringify(value)) } catch {}
   }
-  function record(key) {
-    if (key === undefined) return
-    visits.set(key, Date.now())
+  function record(keys) {
+    const now = Date.now()
+    for (const key of keys) if (key !== undefined) visits.set(key, now)
     save('visits', Object.fromEntries(visits))
   }
   function rememberExpansion(event) {
@@ -48,18 +52,23 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
     const row = event.target.closest('[data-row-key^="workspace:"][aria-expanded="false"]')
     if (!row || !row.closest('[data-slot="sidebar.workspaces"]')) return
     const id = row.dataset.rowKey.slice(10)
-    window.queueMicrotask(() => {
-      if (view?.getSnapshot().groupExpansion[id]) record(id)
-    })
+    // A microtask in the capture listener can run before DSH handles the click.
+    const source = view
+    window.setTimeout(() => {
+      if (view === source && visits?.has(id) && view?.getSnapshot().groupExpansion[id]) record([id])
+    }, 0)
   }
   function selectedSessionId() {
     const row = button?.closest('[data-slot="sidebar.workspaces"]')?.querySelector('[aria-selected="true"]:is([data-row-key^="session:"], [data-session-id])')
     return row?.dataset.sessionId || row?.dataset.rowKey?.slice(8)
   }
-  function track(list, workspace) {
+  function track({ list, workspace, statuses }, forMenu = false) {
     if (!list?.byId || list.phase !== 'ready' || workspace?.phase !== 'ready') return
-    if (previousItems === workspace.items && previousList === list.byId) return
-    if (previousItems !== workspace.items) {
+    const { items, archivedSessionIds } = workspace
+    const { byId, projectionsBySession } = list
+    if (!forMenu && previous?.items === items && previous.byId === byId && previous.statuses === statuses
+      && previous.projectionsBySession === projectionsBySession && previous.archivedSessionIds === archivedSessionIds) return
+    if (previous?.items !== items) {
       // Give workspaces first seen on this browser a full grace period.
       const keys = workspace.items.map(w => w.workspaceId).concat('')
       const now = Date.now()
@@ -70,21 +79,21 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       }))
       if (keys.some(id => !prior.has(id)) || visits.size !== prior.size) save('visits', Object.fromEntries(visits))
     }
-    previousItems = workspace.items
-    previousList = list.byId
-    const next = currentWorkspace(list, workspace.items)
-    if (next !== current) {
-      record(current)
-      current = next
-      record(current)
-    }
+    const activity = workspaceActivity(list, workspace, statuses, previous?.runningIds)
+    previous = { items, byId, statuses, projectionsBySession, archivedSessionIds, runningIds: activity.runningIds }
+    const next = currentSelection(list, items)
+    if (next && (next.workspaceId !== current?.workspaceId || next.sessionId !== current?.sessionId)) {
+      record([...activity.stopped, next.workspaceId])
+    } else if (activity.stopped.size) record(activity.stopped)
+    current = next
+    return activity
   }
   function snapshot() {
     const { list, workspace, statuses } = getSources()
     const state = view?.getSnapshot()
     if (!button.isConnected || !state || state.groupBy === 'flat' || !list?.byId || list.phase !== 'ready' || workspace?.phase !== 'ready'
       || workspace.state === 'loading' || workspace.state === 'error') return
-    track(list, workspace)
+    const activity = track({ list, workspace, statuses }, true)
     const { parents, open } = workspaceGroups(state, workspace.items)
     // Count only visible groups. A collapsed subtree keeps its own expansion preferences.
     const root = button.closest('[data-slot="sidebar.workspaces"]')
@@ -92,8 +101,8 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       .map(row => row.dataset.rowKey.slice(10)))
     for (const key of open) if (!visible.has(key)) open.delete(key)
     // A retained main view can briefly be absent during navigation.
-    const selected = current ?? currentWorkspace(list, workspace.items, selectedSessionId())
-    return { parents, open, current: selected, visits, now: Date.now(), activity: workspaceActivity(list, workspace, statuses) }
+    const selected = current ?? currentSelection(list, workspace.items, selectedSessionId())
+    return { parents, open, current: selected?.workspaceId, visits, now: Date.now(), activity }
   }
   function ruleFor(id) {
     if (id.startsWith('preset-')) return presets[Number(id.slice(7))]
@@ -145,7 +154,18 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       }
       item.disabled = !count
       const output = item.querySelector('output')
-      if (output.textContent !== String(count)) output.textContent = String(count)
+      const keep = item.querySelector('[data-keep]')
+      const ready = !keep || (data && validMinutes(rule.minutes))
+      const folded = ready ? String(count) : '—'
+      if (output.textContent !== folded) output.textContent = folded
+      if (keep) {
+        const kept = ready ? String(data.open.size - count) : '—'
+        if (keep.textContent !== kept) keep.textContent = kept
+        const range = item.dataset.fold === 'custom' ? `应用自定义 ${rule.minutes} 分钟` : item.firstElementChild.textContent
+        const label = ready ? `${range}，保留 ${kept} 个工作区，收起 ${folded} 个工作区`
+          : data ? '应用，请输入有效的分钟数' : '工作区正在同步'
+        if (item.getAttribute('aria-label') !== label) item.setAttribute('aria-label', label)
+      }
     }
     const restore = menu.querySelector('[data-undo]')
     if (restore) restore.disabled = !undo?.length || !data
@@ -159,7 +179,7 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       if (!menu && rule) notify(noMatch(data, rule))
       return refresh()
     }
-    const keys = new Set(previousItems.map(w => w.workspaceId).concat(''))
+    const keys = new Set(previous.items.map(w => w.workspaceId).concat(''))
     close(true)
     clearNotice()
     undo = restoring ? undefined : targets
@@ -228,7 +248,7 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
     menu.style.left = left + 'px'
     menu.style.top = Math.max(8, Math.min(anchor.bottom + 5, window.innerHeight - main.offsetHeight - 8)) + 'px'
     const width = window.innerWidth
-    const narrow = left + main.offsetWidth + 244 > width
+    const narrow = !main.offsetWidth || left + 2 * main.offsetWidth + 8 > width
     function showTimes(show, focus) {
       times.hidden = !show
       main.hidden = narrow && show
@@ -245,7 +265,8 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       custom.onsubmit = event => { event.preventDefault(); execute('custom') }
       recent.onclick = () => showTimes(true, true)
       recent.onpointerenter = e => { if (!narrow && e.pointerType === 'mouse') showTimes(true, false) }
-      main.onpointerover = e => { if (!times.hidden && !recent.contains(e.target)) showTimes(false, false) }
+      // Reaching the submenu can cross the main panel's padding or another row.
+      main.onpointerdown = e => { if (!times.hidden && !recent.contains(e.target)) showTimes(false, false) }
       times.querySelector('[data-back]').onclick = () => showTimes(false, true)
     }
     listeners = new window.AbortController()
@@ -281,20 +302,15 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
     unsubscribe?.()
     document?.removeEventListener('click', rememberExpansion, true)
     window?.cancelAnimationFrame?.(refreshFrame)
-    view = unsubscribe = undo = current = previousList = previousItems = visits = refreshFrame = undefined
+    view = unsubscribe = undo = current = previous = visits = refreshFrame = undefined
     enabled = false
   }
   function changed() {
     if (!view || refreshFrame !== undefined) return
-    if (!menu) {
-      const { list, workspace } = getSources()
-      if (previousList === list?.byId && previousItems === workspace?.items) return
-    }
     refreshFrame = window.requestAnimationFrame(() => {
       refreshFrame = undefined
-      const { list, workspace } = getSources()
-      track(list, workspace)
-      refresh()
+      if (menu) refresh()
+      else track(getSources())
     })
   }
   function sync(root) {
@@ -310,8 +326,7 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
     const header = root?.querySelector('[data-sidebar-workspace-header]')
     const label = header?.querySelector(':scope > span')
     if (!state?.groupExpansion || !label || /hidden/i.test(label.className) || state.groupBy === 'flat') return unmount()
-    const { list, workspace } = getSources()
-    track(list, workspace)
+    if (!menu) track(getSources())
     if (!button) {
       button = document.createElement('button')
       button.type = 'button'
