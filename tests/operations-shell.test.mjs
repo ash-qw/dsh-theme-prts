@@ -358,3 +358,107 @@ for (const width of [520,640,641]) test('mouse and keyboard open narrow navigati
  launcher.click()
  assert.equal(document.documentElement.hasAttribute('data-prts-rail-open'),true)
 })
+
+test('global page material follows slot changes without scanning the transcript on draft edits', async t => {
+  const { window } = new JSDOM(currentFixture, { url: 'http://localhost/', pretendToBeVisual: true })
+  const { document } = window
+  const shell = createOperationsShell({ document, window, adapter: createRc7Adapter({ document }) })
+  t.after(() => { shell.dispose(); window.close() })
+  shell.update(enabled, status)
+  const region = document.querySelector('[data-prts-region="operation"]')
+  const slot = region.querySelector('[data-slot="main.conversation"]')
+  const input = region.querySelector('[data-composer-input]')
+  const isPage = () => region.hasAttribute('data-prts-global-page')
+  assert.equal(isPage(), false)
+  const queries = t.mock.method(region, 'querySelector')
+  input.innerHTML = '<p><span>ni</span></p>'
+  await Promise.resolve()
+  assert.equal(queries.mock.callCount(), 0)
+  slot.setAttribute('data-slot', 'other')
+  await Promise.resolve()
+  assert.equal(isPage(), true)
+  slot.setAttribute('data-slot', 'conversation')
+  await Promise.resolve()
+  assert.equal(isPage(), false)
+  slot.parentElement.setAttribute('data-global-panel', '')
+  await Promise.resolve()
+  assert.equal(isPage(), true)
+  shell.dispose()
+  assert.equal(isPage(), false)
+})
+
+test('native panel selection takes precedence over stale slots and releases subscriptions', async t => {
+  const { window } = new JSDOM(currentFixture, { url: 'http://localhost/', pretendToBeVisual: true })
+  const { document } = window
+  let activePanelId = 'tasks'
+  const listeners = new Set()
+  const panelInfo = {
+    getSnapshot: () => ({ activePanelId }),
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  const shell = createOperationsShell({ document, window, adapter: createRc7Adapter({ document }), panelInfo })
+  t.after(() => { shell.dispose(); window.close() })
+  shell.update(enabled, status)
+  const region = document.querySelector('[data-prts-region="operation"]')
+  const isPage = () => region.hasAttribute('data-prts-global-page')
+  assert.equal(isPage(), true)
+  assert.equal(listeners.size, 1)
+  const writes = t.mock.method(region, 'toggleAttribute')
+  const queries = t.mock.method(region, 'querySelector')
+  for (const id of ['tasks', 'settings', null, null]) {
+    activePanelId = id
+    for (const listener of listeners) listener()
+    assert.equal(isPage(), id !== null)
+  }
+  region.setAttribute('data-global-panel', '')
+  region.append(document.createElement('section'))
+  await Promise.resolve()
+  assert.equal(isPage(), false)
+  assert.equal(writes.mock.callCount(), 1)
+  assert.equal(queries.mock.callCount(), 0)
+  shell.dispose()
+  assert.equal(listeners.size, 0)
+  activePanelId = 'tasks'
+  shell.update(enabled, status)
+  assert.equal(listeners.size, 1)
+  assert.equal(isPage(), true)
+  shell.dispose()
+  assert.equal(isPage(), false)
+  assert.equal(listeners.size, 0)
+})
+
+test('a visible row keeps the conversation active until hidden or removed, including mixed draft updates', async t => {
+  const { window } = new JSDOM(currentFixture, { url: 'http://localhost/', pretendToBeVisual: true })
+  const { document } = window
+  const shell = createOperationsShell({ document, window, adapter: createRc7Adapter({ document }) })
+  t.after(() => { shell.dispose(); window.close() })
+  shell.update(enabled, status)
+  const region = document.querySelector('[data-prts-region="operation"]')
+  const row = region.querySelector('[data-chat-flow-kind]')
+  const seat = region.querySelector('[data-composer-seat]')
+  seat.dataset.conversationRegion = 'composer'
+  const state = () => document.documentElement.dataset.prtsConversationState
+  const queries = t.mock.method(region, 'querySelector')
+  seat.append(document.createElement('span'))
+  row.append(document.createElement('div'))
+  await Promise.resolve()
+  assert.equal(state(), 'active')
+  assert.equal(queries.mock.callCount(), 0)
+  seat.append(document.createElement('span'))
+  row.hidden = true
+  await Promise.resolve()
+  assert.equal(state(), 'idle')
+  const before = queries.mock.callCount()
+  seat.append(document.createElement('span'))
+  await Promise.resolve()
+  assert.equal(queries.mock.callCount(), before)
+  row.hidden = false
+  await Promise.resolve()
+  assert.equal(state(), 'active')
+  row.remove()
+  await Promise.resolve()
+  assert.equal(state(), 'idle')
+})

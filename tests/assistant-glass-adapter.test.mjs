@@ -819,3 +819,32 @@ test('does not rewrite unchanged surface markers when streaming state changes', 
   observer.disconnect()
   adapter.dispose()
 })
+
+test('draft changes do not drain scheduled history work or mask simultaneous embedded replies', async t => {
+  const reply = '<div data-chat-flow-kind="assistant-step"><div class="fixture_body"><p>回复</p></div></div>'
+  const { window, advance } = domWith(`<section data-conversation-region="chat">${reply.repeat(150)}</section>
+    <section data-conversation-region="composer">
+      <div data-composer-input></div>
+      <div data-conversation-region="chat" data-conversation-variant="embedded"></div>
+    </section>`)
+  const { document } = window
+  const adapter = createAssistantGlassAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const input = document.querySelector('[data-composer-input]')
+  const count = () => document.querySelectorAll('[data-prts-ai-surface]').length
+  const before = count()
+  assert.ok(before > 0 && before < 150)
+  input.innerHTML = '<p>ni</p>'
+  await Promise.resolve()
+  assert.equal(count(), before)
+  advance()
+  advance()
+  assert.equal(count(), 150)
+  input.firstChild.firstChild.data = '你好'
+  const embedded = document.querySelector('[data-conversation-variant="embedded"]')
+  embedded.innerHTML = reply
+  await Promise.resolve()
+  assert.equal(count(), 151)
+  assert.ok(embedded.querySelector('[data-prts-ai-surface]'))
+})

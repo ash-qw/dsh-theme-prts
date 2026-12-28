@@ -69,7 +69,14 @@ for (const fixture of ['rc2', 'rc7']) for (const scheme of ['dark', 'light']) fo
     const runningPath = await filament.getAttribute('d')
     await expect.poll(() => filament.getAttribute('d')).not.toBe(runningPath)
     await current.hover()
-    await current.locator('[data-prts-session-menu]').click()
+    const trigger = current.locator('[data-prts-session-menu]')
+    // The button starts outside the row. Moving the pointer there before
+    // its entrance finishes can dismiss the very control we need to click.
+    await expect(trigger).toBeVisible()
+    await trigger.evaluate(button => Promise.all(button.getAnimations()
+      .filter(animation => animation.animationName === 'prts-facility-button-dock')
+      .map(animation => animation.finished)))
+    await trigger.click()
     const menu = page.locator('#fixture-session-menu')
     await expect(menu).toHaveAttribute('data-prts-floating-glass', 'menu')
     await expect(current).toHaveAttribute('data-prts-row-menu-open', '')

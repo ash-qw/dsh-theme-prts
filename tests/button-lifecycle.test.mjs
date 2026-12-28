@@ -85,3 +85,29 @@ test('one subtree walk updates both markers and releases them independently', as
   assert.ok(button.hasAttribute(TO_BOTTOM_ATTRIBUTE))
   assert.ok(!button.hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE))
 })
+
+test('composer removals only check affected controls and keep same-batch moves live', async t => {
+  const { window } = createDom(fixture, { pretendToBeVisual: false })
+  const { document } = window
+  const root = document.querySelector('main')
+  root.innerHTML = row.repeat(160) + `<section data-conversation-region="composer">
+    <div data-composer-input><p><br></p></div><span data-composer-placeholder></span>
+    <div data-approval-key><button>允许</button><button>拒绝</button></div>
+  </section>`
+  const adapter = createConversationControlAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const [moved, removed] = root.querySelectorAll('section button')
+  assert.equal(removed.getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'cta')
+  const contains = t.mock.method(root, 'contains')
+  root.querySelector('[data-composer-input]').innerHTML = '<p><span>ni</span></p>'
+  root.querySelector('[data-composer-placeholder]').remove()
+  await Promise.resolve()
+  assert.equal(contains.mock.callCount(), 0)
+  root.querySelector('[data-approval-key]').remove()
+  root.querySelector('article').append(moved)
+  await Promise.resolve()
+  assert.equal(moved.getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'micro')
+  assert.equal(removed.hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
+  assert.ok(contains.mock.callCount() <= 2)
+})

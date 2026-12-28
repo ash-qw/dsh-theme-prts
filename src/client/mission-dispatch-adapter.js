@@ -1,3 +1,4 @@
+import { isComposerMutation } from './rc7-adapter.js'
 import { themeMotionReduced } from './motion.js'
 
 // Decorate the host's recorded Turn triggers without replacing its controls or text.
@@ -124,6 +125,7 @@ export function createMissionDispatchAdapter({ document, window, emblemImage, ro
       for (const card of operation.querySelectorAll('[data-turn-trigger]')) decorate(card)
       if (observer || !window?.MutationObserver) return
       observer = new window.MutationObserver(mutations => {
+        if (mutations.every(isComposerMutation)) return
         const pending = new Set()
         for (const mutation of mutations) {
           // A replaced header affects its own card. Only newly mounted subtrees

@@ -217,7 +217,11 @@ test('Baker solid background uses the conversation color for the native composer
     return getComputedStyle(document.querySelector('[data-composer-seat]')).backgroundImage
   })
   expect(lightFade).toContain('rgb(237, 241, 243)')
-  await page.locator('[data-composer-card]').evaluate(card => card.setAttribute('data-prts-composer-glass-active', ''))
+  await page.evaluate(() => {
+    const form = window.__PRTS_FIXTURE_RUNTIME__.nativeConfigForm
+    return form.mutate([{ op: 'set', path: ['composerGlass'], value: true }], form.getSnapshot().revision)
+  })
+  await expect(page.locator('[data-composer-seat]')).toHaveAttribute('data-prts-glass-seat', '')
   await expect(page.locator('[data-composer-seat]')).toHaveCSS('background-image', 'none')
 })
 

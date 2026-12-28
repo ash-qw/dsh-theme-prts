@@ -90,7 +90,9 @@ html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-f
   position: relative;
   isolation: isolate;
   background: transparent;
-  & :is(:has(> [data-trajectory-scroll]), [data-trajectory-scroll] > table) { background: transparent; }
+  /* Check the trajectory scope before :has(). A bare :has() here makes
+     Chromium track edits in every ancestor of the chat input. */
+  :is(& *):has(> [data-trajectory-scroll]), & [data-trajectory-scroll] > table { background: transparent; }
   & > :first-child, & > section > :first-child { background: color-mix(in srgb, var(--prts-panel) 72%, transparent); }
   &::before {
     content: "";
@@ -257,14 +259,14 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"]:is(
 /* One backdrop plane covers the body and tail; the parent must not create
    a nested backdrop root. The mask rounds the body without clipping content. */
 & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])),
-& :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
+& :is(:where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
 & :is([data-prts-ai-surface], [data-message-role="user"], [data-message-role="assistant"]) {
   isolation: isolate;
   background: transparent !important;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-& :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))::before,
+& :is(:where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))::before,
 & [data-prts-ai-surface]::before,
 & [data-message-role="assistant"]::after,
 & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))::before,
@@ -299,7 +301,7 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"]:is(
 & [data-prts-wallpaper-glass] [data-chat-flow]
 :is(
   [data-prts-ai-surface],
-  :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
+  :is(:where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
   [data-chat-flow-kind="user"] :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))
 ):not(:where([data-streaming], [data-streaming] *))::before {
   --prts-glass-tint: var(--prts-bubble-surface, var(--prts-chat-user-surface));
@@ -434,7 +436,7 @@ background: transparent !important;
 
 /* The native active composer fades into DSH's base color. Baker paints a
 * different solid backdrop, so match that backdrop while keeping the fade. */
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"][data-prts-background-mode="off"] [data-phase="active"] [data-composer-seat]:not(:has([data-prts-composer-glass-active])) {
+html[data-dsh-prts][data-prts-conversation-style="deck-chat"][data-prts-background-mode="off"] [data-phase="active"] [data-composer-seat]:not([data-prts-glass-seat]) {
 background: linear-gradient(180deg, transparent 0, var(--prts-chat-dock-surface, var(--prts-chat-backdrop)) 36px) !important;
 }
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"][data-prts-background-mode="off"][data-prts-texture="restrained"] {
@@ -567,7 +569,7 @@ background:color-mix(in srgb,var(--prts-panel) 28%,transparent);
 backdrop-filter:blur(12px);
 }
 
-html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full], [data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="operation"]:is(:has([data-global-panel]), :has([data-slot="main"]):not(:has([data-slot="main.conversation"], [data-slot="conversation"]))) {
+html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full], [data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="operation"][data-prts-global-page] {
   --dsw-alias-bg-base: transparent;
   background: transparent;
   isolation: isolate;

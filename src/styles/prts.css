@@ -1378,7 +1378,9 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] {
   left: -80px;
 }
 
-& :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
+/* Match only unresolved steps before looking for Markdown. The host also
+   uses a _body class around the entire conversation, including the editor. */
+& :is(:where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
 & [data-prts-ai-surface] {
   position: relative;
   box-sizing: border-box;
@@ -1405,7 +1407,7 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] {
 }
 
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
-  :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))),
+  :where(:is([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state]) [class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))),
   [data-prts-ai-surface],
   [data-message-role="assistant"],
   [data-message-role="user"],
@@ -1902,7 +1904,7 @@ html[data-dsh-prts-settings][data-prts-motion="reduced"] :is(.prts-plugin-settin
     border-radius: 16px 0 16px 16px !important;
   }
 
-  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
+  html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state]) [class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
   html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surface],
   html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="assistant"] {
     padding: 10px 16px !important;
@@ -2000,7 +2002,7 @@ html[data-dsh-prts][data-prts-motion="reduced"] {
 
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] {
   /* History can paint before the adapter reaches this step. */
-  & :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))::before,
+  & :is(:where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))::before,
   & [data-prts-ai-surface]::before,
   & [data-message-role="assistant"]::after,
   & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))::before,
@@ -2013,57 +2015,43 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] {
   & [data-message-role="user"]::before { left: auto; right: -10px; transform: scaleX(-1); }
 }
 
-/* Replace the composer's background plates with a single frosted surface. */
-html[data-dsh-prts] :is([data-composer-card], [data-prts-composer-fallback])[data-prts-composer-glass-active]::before,
-html[data-dsh-prts] :is([data-composer-card], [data-prts-composer-fallback])[data-prts-composer-glass-active]::after {
-  content: none;
-}
-html[data-dsh-prts] :is([data-composer-card], [data-prts-composer-fallback]) > [data-prts-composer-glass-surface] {
-  position: absolute !important;
-  inset: -16px;
-  z-index: 0 !important;
-  pointer-events: none;
-}
-
-/* The host's sticky dock fades to opaque after 36px; let the glass see the chat. */
-html[data-dsh-prts] [data-composer-seat]:has([data-prts-composer-glass-active]) {
-  background: transparent !important;
+html[data-dsh-prts] {
+  & :is([data-composer-card], [data-prts-composer-fallback]) {
+    &[data-prts-composer-glass-active]::after { content: none; }
+    & > [data-prts-composer-glass-surface] {
+      position: absolute !important;
+      inset: -16px;
+      z-index: 0 !important;
+      pointer-events: none;
+    }
+  }
+  & [data-composer-seat][data-prts-glass-seat] { background: transparent !important; }
 }
 
-
-/* Optional popup material changes neither popup geometry nor its border/shadow. */
 html[data-dsh-prts][data-prts-composer-enhanced] {
   --prts-composer-menu-tint: rgba(25, 32, 38, .85);
   --prts-composer-menu-filter: blur(16px) saturate(1.15);
-}
-html[data-dsh-prts][data-prts-composer-enhanced][data-prts-scheme="light"] {
-  --prts-composer-menu-tint: rgba(244, 249, 251, .85);
-}
-html[data-dsh-prts][data-prts-composer-enhanced] [data-prts-glass-menu]:not([data-prts-floating-nested]) {
-  background: var(--prts-composer-menu-tint) !important;
-  backdrop-filter: var(--prts-composer-menu-filter) !important;
-  -webkit-backdrop-filter: var(--prts-composer-menu-filter) !important;
-}
-/* Reuse the host material plate when present; do not stack two blur filters. */
-html[data-dsh-prts][data-prts-composer-enhanced] [data-prts-glass-menu][data-menu-material]:not([data-prts-floating-nested]):has(> div:first-child[aria-hidden="true"]:empty) {
-  background: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html[data-dsh-prts][data-prts-composer-enhanced] [data-prts-glass-menu][data-menu-material]:not([data-prts-floating-nested]) > div:first-child[aria-hidden="true"]:empty {
-  background: var(--prts-composer-menu-tint) !important;
-  backdrop-filter: var(--prts-composer-menu-filter) !important;
-  -webkit-backdrop-filter: var(--prts-composer-menu-filter) !important;
-}
-html[data-dsh-prts][data-prts-composer-enhanced] [data-prts-glass-menu] [data-prts-glass-menu]:not([data-menu-material]) {
-  background: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: none !important;
+  &[data-prts-scheme="light"] { --prts-composer-menu-tint: rgba(244, 249, 251, .85); }
+
+  /* Use the host plate when present, with only one blur filter. */
+  & [data-prts-glass-menu]:not([data-prts-floating-nested]),
+  & [data-prts-glass-menu][data-menu-material]:not([data-prts-floating-nested]) > div:first-child[aria-hidden="true"]:empty {
+    background: var(--prts-composer-menu-tint) !important;
+    backdrop-filter: var(--prts-composer-menu-filter) !important;
+    -webkit-backdrop-filter: var(--prts-composer-menu-filter) !important;
+  }
+  & [data-prts-glass-menu][data-menu-material]:not([data-prts-floating-nested]):has(> div:first-child[aria-hidden="true"]:empty),
+  & [data-prts-glass-menu] [data-prts-glass-menu]:not([data-menu-material]) {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  & [data-prts-glass-menu] [data-prts-glass-menu]:not([data-menu-material]) { box-shadow: none !important; }
 }
 
 /* The CSS outline follows the composer through layout changes. */
 html[data-dsh-prts] [data-prts-composer-glass-active] > [data-prts-composer-glass-surface] > .glass-surface {
+  background: linear-gradient(135deg, rgba(255, 255, 255, .055), transparent 65%), rgba(31, 40, 47, .5);
   width: 100%;
   height: 100%;
   box-shadow: none;
@@ -2083,10 +2071,6 @@ html[data-dsh-prts] :is([data-composer-card], [data-prts-composer-fallback])[dat
     3px 1px, 1px 3px, 1px calc(100% - 3px), 3px calc(100% - 1px), calc(100% - 3px) calc(100% - 1px), calc(100% - 1px) calc(100% - 3px), calc(100% - 1px) 3px, calc(100% - 3px) 1px, calc(50% + 42px) 1px, calc(50% + 37px) 6px, calc(50% - 37px) 6px, calc(50% - 42px) 1px, 3px 1px);
 }
 
-/* A restrained tint/sheen keeps the material legible over a blank backdrop too. */
-html[data-dsh-prts] [data-prts-composer-glass-active] > [data-prts-composer-glass-surface] > .glass-surface {
-  background: linear-gradient(135deg, rgba(255, 255, 255, .055), transparent 65%), rgba(31, 40, 47, .5);
-}
 html[data-dsh-prts][data-prts-scheme="light"] [data-prts-composer-glass-active] > [data-prts-composer-glass-surface] > .glass-surface {
   background: linear-gradient(135deg, rgba(255, 255, 255, .2), transparent 65%), rgba(244, 249, 251, .5);
 }

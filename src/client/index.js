@@ -298,6 +298,7 @@ export function applyPrtsPlugin(ctx, environment) {
     if (!themeAlreadyApplied) theme.apply(preferences)
     operations ||= createOperationsShell({
       document, window, assets, adapter, hostGeometry, customEmblemStore, avatarStore, backgroundStore,
+      panelInfo: contextService(ctx, 'layout')?.panelInfo,
       onWorkbenchVisibilityChange: theme.setWorkbenchOpen,
       themeTransfer: themeTransfer ||= createThemeTransfer({ window, getPreferences: () => nativePreferences.value,
         savePreferences: (value, revision) => nativePreferences.replace(value, revision),

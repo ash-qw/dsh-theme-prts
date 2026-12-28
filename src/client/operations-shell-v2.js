@@ -1,6 +1,15 @@
+import { isComposerMutation } from './rc7-adapter.js'
 import { setText } from './set-text.js'
 import { SCHEME_COMMIT_PROGRESS } from './theme-controller-v2.js'
 import { createThemeSettingsOverlay, themeSettingsMarkup } from './theme-settings-workbench.js'
+
+const CONVERSATION_SLOT = '[data-slot="main.conversation"], [data-slot="conversation"]'
+
+function changesPage({ target, attributeName }) {
+  if (attributeName === 'data-global-panel') return true
+  if (attributeName && attributeName !== 'data-slot') return false
+  return !target.parentElement?.closest(CONVERSATION_SLOT)
+}
 
 const PHONE_RAIL_BREAKPOINT = 640
 const RAIL_HOLD_DELAY_MS = 350
@@ -38,6 +47,7 @@ export function createOperationsShell({
   assets = {},
   adapter,
   hostGeometry,
+  panelInfo,
   onSchemeToggle = () => {},
   onSchemeDragStart = () => undefined,
   onThemeDisable = () => {},
@@ -70,6 +80,7 @@ export function createOperationsShell({
   let suppressSchemeClickTimer
   let themeDisable
   let connectionIndicator
+  let unsubscribePanel, activeMessage
   let conversationObserver
   let schemeObserver
   let operationRegion
@@ -217,13 +228,34 @@ export function createOperationsShell({
     return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : undefined
   }
 
-  function syncConversationState() {
-    if (!operationRegion) return
-    const candidate = operationRegion.querySelector(
-      '[data-chat-flow-kind]:not([hidden]):not([aria-hidden="true"]), [data-message-role]:not([hidden]):not([aria-hidden="true"])',
-    )
-    const active = Boolean(candidate)
-    const state = active ? 'active' : 'idle'
+  function watchPanel() {
+    if (!panelInfo?.subscribe || !panelInfo.getSnapshot) return
+    let previous
+    function syncPanel() {
+      const id = panelInfo.getSnapshot()?.activePanelId
+      if (id !== null && typeof id !== 'string') return
+      const global = id !== null
+      if (previous !== global) operationRegion.toggleAttribute('data-prts-global-page', global)
+      previous = global
+    }
+    try {
+      syncPanel()
+      if (previous !== undefined) return panelInfo.subscribe(syncPanel)
+    } catch {} // Hosts without a working layout service use the slot fallback.
+  }
+
+  function syncConversationState(records) {
+    if (!operationRegion || records?.every(isComposerMutation)) return
+    if (!unsubscribePanel && (!records || records.some(changesPage))) {
+      const page = operationRegion.querySelector('[data-global-panel]')
+        || (operationRegion.querySelector('[data-slot="main"]') && !operationRegion.querySelector(CONVERSATION_SLOT))
+      operationRegion.toggleAttribute('data-prts-global-page', Boolean(page))
+    }
+    // A single visible row is sufficient, even while later replies stream.
+    const selector = '[data-chat-flow-kind]:not([hidden]):not([aria-hidden="true"]), [data-message-role]:not([hidden]):not([aria-hidden="true"])'
+    if (activeMessage && operationRegion.contains(activeMessage) && activeMessage.matches(selector)) return
+    activeMessage = operationRegion.querySelector(selector)
+    const state = activeMessage ? 'active' : 'idle'
     if (root.dataset.prtsConversationState !== state) root.dataset.prtsConversationState = state
   }
 
@@ -484,8 +516,11 @@ export function createOperationsShell({
       onResetVisual: onVisualReset,
       onRetrySave,
     })
+    unsubscribePanel = watchPanel()
+    const attributeFilter = ['hidden', 'aria-hidden', 'data-chat-flow-kind', 'data-message-role']
+    if (!unsubscribePanel) attributeFilter.push('data-global-panel', 'data-slot')
     conversationObserver = new window.MutationObserver(syncConversationState)
-    conversationObserver.observe(operationRegion, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'data-chat-flow-kind', 'data-message-role'] })
+    conversationObserver.observe(operationRegion, { childList: true, subtree: true, attributeFilter })
     schemeObserver = new window.MutationObserver(syncSchemeToggle)
     schemeObserver.observe(root, { attributes: true, attributeFilter: ['data-prts-scheme'] })
     railLauncher.addEventListener('click', onRailClick)
@@ -541,6 +576,9 @@ export function createOperationsShell({
     railHoverQuery = undefined
     settingsOverlay?.dispose()
     conversationObserver?.disconnect()
+    unsubscribePanel?.()
+    unsubscribePanel = activeMessage = undefined
+    operationRegion?.removeAttribute('data-prts-global-page')
     schemeObserver?.disconnect()
     shell?.remove()
     root.removeAttribute('data-prts-conversation-state')

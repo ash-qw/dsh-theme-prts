@@ -238,7 +238,7 @@ test('keeps the native turn navigator while adding chat avatars and asymmetric b
     '[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])::before',
     ':is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering]))::after',
     ':is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"])',
-    '[class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))',
+    '[class$="_body"]):has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))',
     '[data-prts-ai-surface]',
     'border-radius: 18px 0 18px 18px',
     'border-radius: 0 18px 18px 18px',
@@ -489,8 +489,9 @@ test('matches semantic user-message surfaces alongside legacy bubble classes in 
 
 test('scopes transparent global page backgrounds to active wallpaper without rewriting card or body tokens', async () => {
   const background = await readFile(new URL('../src/styles/custom-background.css', import.meta.url), 'utf8')
-  const material = background.slice(background.indexOf('html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full], [data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="operation"]:is('))
-  assert.ok(material.includes(':is(:has([data-global-panel]), :has([data-slot="main"]):not(:has([data-slot="main.conversation"], [data-slot="conversation"])))'))
+  const material = background.slice(background.indexOf('html[data-dsh-prts]:is([data-prts-background-mode="full"][data-prts-background-full], [data-prts-background-mode="split"][data-prts-background-conversation]) [data-prts-region="operation"][data-prts-global-page]'))
+  assert.ok(material.includes('[data-prts-region="operation"][data-prts-global-page]'))
+  assert.doesNotMatch(background, /:has\(\[data-global-panel\]/)
   assert.ok(material.includes('[data-prts-background-mode="split"][data-prts-background-conversation]'))
   assert.match(material, /--dsw-alias-bg-base: transparent;/)
   assert.doesNotMatch(material, /--dsw-alias-(?:bg-layer|settings-card|button-ghost|border-|bg-module)/)
@@ -547,7 +548,7 @@ test('trajectory wallpaper changes only backing surfaces using native structural
   assert.ok(start >= 0)
   const material = background.slice(start, background.indexOf('\n}\n', start) + 3)
   assert.match(material, /background: transparent;/)
-  assert.ok(material.includes(':has(> [data-trajectory-scroll])'))
+  assert.ok(material.includes(':is(& *):has(> [data-trajectory-scroll])'))
   assert.ok(material.includes('[data-trajectory-scroll] > table'))
   assert.match(material, /var\(--prts-panel\) 72%, transparent/)
   assert.doesNotMatch(material, /--dsw-[\w-]+\s*:|\[class|data-selected/)

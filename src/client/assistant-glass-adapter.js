@@ -1,3 +1,4 @@
+import { isComposerMutation } from './rc7-adapter.js'
 import { themeMotionReduced } from './motion.js'
 
 export const ASSISTANT_SURFACE_ATTRIBUTE = 'data-prts-ai-surface'
@@ -375,7 +376,10 @@ export function createAssistantGlassAdapter({ document, window, avatarImage = ''
   }
 
   function onMutations(mutations) {
+    let historyChanged = false
     for (const mutation of mutations) {
+      if (isComposerMutation(mutation)) continue
+      historyChanged = true
       if (mutation.type === 'characterData') {
         if (affectsAvatars(mutation, true)) avatarsDirty = true
         continue
@@ -396,7 +400,7 @@ export function createAssistantGlassAdapter({ document, window, avatarImage = ''
         if (surface && (surface === node || node.contains?.(surface))) pendingSteps.add(parentStep)
       }
     }
-    if (pendingSteps.size || avatarsDirty) scan()
+    if (historyChanged && (pendingSteps.size || avatarsDirty)) scan()
   }
 
   function removeMarkers() {

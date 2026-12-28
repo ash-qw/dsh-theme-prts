@@ -1,3 +1,5 @@
+import { isComposerMutation } from './rc7-adapter.js'
+
 // Both conversation controls and the native jump button follow the host's
 // virtualized DOM. A reparented button must be classified in its final scope.
 export function createButtonMarkers({ document, window, root, markers, attributeFilter, mount }) {
@@ -42,7 +44,16 @@ export function createButtonMarkers({ document, window, root, markers, attribute
         const button = record.target.closest?.('button')
         if (button) pending.add(button)
         for (const node of record.addedNodes) collect(node)
-        if (!removed) {
+        // Drafts replace small subtrees (including the placeholder). Check
+        // those locally while still releasing removed approval controls.
+        if (!removed && record.removedNodes.length && isComposerMutation(record)) {
+          for (const node of record.removedNodes) {
+            if (owned.has(node)) pending.add(node)
+            if (node.childElementCount) {
+              for (const button of node.querySelectorAll('button')) if (owned.has(button)) pending.add(button)
+            }
+          }
+        } else if (!removed) {
           for (const node of record.removedNodes) {
             if (node.nodeType === 1) { removed = true; break }
           }

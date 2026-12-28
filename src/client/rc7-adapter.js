@@ -1,3 +1,11 @@
+// The nearest region wins when a host overlay embeds another conversation.
+// Older hosts may only mark the card, without a surrounding composer region.
+export function isComposerMutation({ target }) {
+  const element = target.nodeType === 1 ? target : target.parentElement
+  const region = element?.closest('[data-conversation-region], [data-composer-card]')
+  return region?.matches('[data-conversation-region="composer"], [data-composer-card]')
+}
+
 function closestCommonContainer(root, nodes) {
   let candidate = nodes[0]?.parentElement
   while (candidate && candidate !== root) {

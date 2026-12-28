@@ -91,7 +91,9 @@
       }
       & button:nth-child(2):not(:last-child):enabled:hover { color: var(--goal-error); }
       & button:nth-child(3) { width: 30px; margin-left: 2px; color: var(--goal-signal); }
-      &:has(> textarea) {
+      /* Qualify the bar before checking its children so unrelated composer
+         wrappers never become :has() subjects. */
+      :is(&):has(> textarea) {
         align-items: end;
         padding-block: 3px;
         grid-template-rows: auto;
@@ -165,7 +167,7 @@
   }
 
   @container prts-goal (max-width: 435px) {
-    html[data-dsh-prts] [data-goal-bar][data-prts-goal-phase] > div:not(:has(> textarea)) {
+    html[data-dsh-prts] :is([data-goal-bar][data-prts-goal-phase] > div):not(:has(> textarea)) {
       padding: 0 4px 4px 0;
       grid-template-columns: 58px minmax(0, 1fr) auto;
       grid-template-rows: 35px 22px;
@@ -185,11 +187,11 @@
         transition: transform .18s ease-out, clip-path .18s ease-out;
       }
       & > div::after { transition: transform .18s ease-out, opacity .17s; }
-      & > div:has(> textarea)::before {
+      :is(& > div):has(> textarea)::before {
         transform: translateY(-7px);
         clip-path: polygon(0 0, 26px 0, 32px 6px, 32px 26px, 0 26px);
       }
-      & > div:has(> textarea)::after { transform: scaleX(0); }
+      :is(& > div):has(> textarea)::after { transform: scaleX(0); }
       &[data-prts-goal-feedback="save"] > div::before {
         animation: prts-goal-in .34s cubic-bezier(.4, 0, .22, 1);
       }
