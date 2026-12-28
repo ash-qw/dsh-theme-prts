@@ -1256,7 +1256,8 @@ html[data-dsh-prts][data-prts-conversation-style="native"] {
   }
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
+html[data-dsh-prts][data-prts-conversation-style="deck-chat"] {
+& :is(
   :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])),
   [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])
 ) {
@@ -1266,23 +1267,20 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
   overflow: visible;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) {
+& :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) {
   padding-inline-end: 80px;
   color: var(--prts-ink);
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) {
+& [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) {
   padding-inline-start: 80px;
   color: var(--prts-ink);
 }
 
-
-
-
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])::before,
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering]))::after,
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="assistant"]::before,
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="user"]::after {
+& [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])::before,
+& :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering]))::after,
+& [data-message-role="assistant"]::before,
+& [data-message-role="user"]::after {
   position: absolute;
   z-index: 2;
   top: -5px;
@@ -1312,8 +1310,8 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role
   pointer-events: none;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])::before,
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="assistant"]::before {
+& [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])::before,
+& [data-message-role="assistant"]::before {
   content: "";
   left: 0;
 
@@ -1324,8 +1322,8 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role
 
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering]))::after,
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="user"]::after {
+& :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering]))::after,
+& [data-message-role="user"]::after {
   content: var(--prts-user-avatar-label, "我");
   right: 0;
 
@@ -1336,8 +1334,8 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role
   font: 500 13px/1 var(--prts-mono);
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])),
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="user"] {
+& :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"])),
+& [data-message-role="user"] {
   position: relative;
   --prts-ink: #191c19;
   --prts-muted: #515851;
@@ -1353,34 +1351,35 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role
   overflow-wrap: anywhere;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="user"] {
+& [data-message-role="user"] {
   width: calc(100% - 80px);
   margin-inline-start: auto;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="user"]::after {
+& [data-message-role="user"]::after {
   right: -80px;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="assistant"] {
+& [data-message-role="assistant"] {
   position: relative;
   width: calc(100% - 80px);
   margin-inline-start: calc((100% - min(var(--dsh-chat-content-width, 748px), 100%)) / 2 + 80px);
   padding: 12px 22px !important;
   border: 0 !important;
   border-radius: 0 18px 18px 18px !important;
-  background: var(--prts-chat-assistant-surface) !important;
+  --prts-bubble-surface: var(--prts-chat-assistant-surface);
+  background: var(--prts-bubble-surface) !important;
   color: var(--prts-ink) !important;
   box-shadow: none !important;
   overflow-wrap: anywhere;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="assistant"]::before {
+& [data-message-role="assistant"]::before {
   left: -80px;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surface] {
+& :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"])),
+& [data-prts-ai-surface] {
   position: relative;
   box-sizing: border-box;
   width: fit-content;
@@ -1388,19 +1387,21 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surf
   padding: 12px 22px !important;
   border: 0 !important;
   border-radius: 0 18px 18px 18px !important;
-  background: var(--prts-chat-assistant-surface) !important;
+  --prts-bubble-surface: var(--prts-chat-assistant-surface);
+  background: var(--prts-bubble-surface) !important;
   color: var(--prts-ink) !important;
   box-shadow: none !important;
   overflow-wrap: anywhere;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surface] > * {
+& [data-prts-ai-surface] > * {
   color: inherit;
 }
 
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-prts-ai-surface] :is(p, li, h1, h2, h3, h4, h5, h6),
-html[data-dsh-prts][data-prts-conversation-style="deck-chat"] [data-message-role="assistant"] :is(p, li, h1, h2, h3, h4, h5, h6) {
+& [data-prts-ai-surface] :is(p, li, h1, h2, h3, h4, h5, h6),
+& [data-message-role="assistant"] :is(p, li, h1, h2, h3, h4, h5, h6) {
   color: var(--prts-ink) !important;
+}
 }
 
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] :is(
@@ -1998,7 +1999,8 @@ html[data-dsh-prts][data-prts-motion="reduced"] {
 }
 
 html[data-dsh-prts][data-prts-conversation-style="deck-chat"] {
-  & :is([data-prts-ai-surface], [data-message-role="assistant"]) { --prts-bubble-surface: var(--prts-chat-assistant-surface); }
+  /* History can paint before the adapter reaches this step. */
+  & :where([data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([data-prts-ai-surface-state])) [class$="_body"]:has(:is([data-markdown], [data-slot*="markdown" i], .markdown-body, [class*="_markdown_"], [class$="_markdown"]))::before,
   & [data-prts-ai-surface]::before,
   & [data-message-role="assistant"]::after,
   & :is([data-chat-flow-kind="user"], [data-submission-echo]:not([data-pending-steering])) :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))::before,

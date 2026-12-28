@@ -105,7 +105,7 @@ for (const scheme of ['dark', 'light']) {
         expect(frames.second).toEqual(frames.first)
       })
     }
-    for (const markdown of ['_markdown_fixture_5', 'fixture_markdown']) test(`history body geometry is stable before deferred marking (${markdown}, ${scheme}, ${width})`, async ({ page }) => {
+    for (const markdown of ['_markdown_fixture_5', 'fixture_markdown']) test(`history bubble is stable before deferred marking (${markdown}, ${scheme}, ${width})`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.addInitScript(scheme => {
         localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
@@ -135,23 +135,31 @@ for (const scheme of ['dark', 'light']) {
         const body = sample.querySelector('.history_body')
         const read = () => {
           const bounds = body.getBoundingClientRect()
+          const tail = getComputedStyle(body, '::before')
           return {
             width: bounds.width, height: bounds.height, padding: getComputedStyle(body).padding,
+            background: getComputedStyle(body).backgroundColor, tail: tail.content, tint: tail.backgroundColor,
             codeHeight: body.querySelector('.md-code-block').getBoundingClientRect().height,
             tableHeight: body.querySelector('.md-table-wide').getBoundingClientRect().height,
           }
         }
         const unmarked = !body.hasAttribute('data-prts-ai-surface')
         const before = read()
+        body.parentElement.setAttribute('data-prts-ai-surface-state', 'body')
         body.setAttribute('data-prts-ai-surface', 'body')
         const after = read()
-        const reasoningPadding = getComputedStyle(sample.querySelector('[data-chat-group-part="reasoning"] .history_body')).padding
+        const reasoning = sample.querySelector('[data-chat-group-part="reasoning"] .history_body')
+        const reasoningPadding = getComputedStyle(reasoning).padding
+        const reasoningTail = getComputedStyle(reasoning, '::before').content
         sample.remove()
-        return { unmarked, before, after, reasoningPadding }
+        return { unmarked, before, after, reasoningPadding, reasoningTail }
       }, markdown)
       expect(geometry.unmarked).toBe(true)
       expect(geometry.before.padding).toBe(width < 760 ? '10px 16px' : '12px 22px')
+      expect(geometry.before.tail).toBe('""')
+      expect(geometry.before.tint).toBe(geometry.before.background)
       expect(geometry.after).toEqual(geometry.before)
+      expect(geometry.reasoningTail).toBe('none')
       expect(geometry.reasoningPadding).toBe('0px')
     })
   }

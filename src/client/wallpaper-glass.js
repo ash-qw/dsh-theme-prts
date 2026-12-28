@@ -48,13 +48,15 @@ async function renderWallpaper(window, document, frame, options, current) {
 export function createWallpaperGlass({ window, document, backgroundImageUrl }) {
   const root = document.documentElement
   let enabled = false, state = {}, frame, scroll
-  let key, options, pending, resume, cached
+  let key, options, pending, cached
   const resize = window.ResizeObserver && new window.ResizeObserver(invalidate)
   const settings = new window.MutationObserver(sync)
   const host = new window.MutationObserver(onChanges)
 
+  // The cached image is viewport-fixed. Switching to backdrop-filter on
+  // wheel or scroll changes the sampled colors even at a scroll boundary.
   function show() {
-    if (!scroll || resume !== undefined) return
+    if (!scroll) return
     if (cached) scroll.toggleAttribute(GLASS, true)
     else if (!pending && frame && options) {
       const job = {}
@@ -63,26 +65,7 @@ export function createWallpaperGlass({ window, document, backgroundImageUrl }) {
     }
   }
 
-  // DSH also restores the tail on session switches and late layout updates.
-  // Wheel input or leaving the bottom starts a normal live-glass scroll burst.
-  function moving(event) {
-    if (resume === undefined) {
-      if (event.type === 'scroll' && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2
-        && scroll.querySelector('[data-chat-following-tail]')) return
-      scroll.removeAttribute(GLASS)
-    }
-    window.clearTimeout(resume)
-    resume = window.setTimeout(() => {
-      resume = undefined
-      show()
-    }, SETTLE)
-  }
-
   function detach() {
-    window.clearTimeout(resume)
-    resume = undefined
-    scroll?.removeEventListener('scroll', moving)
-    scroll?.removeEventListener('wheel', moving)
     scroll?.removeAttribute(GLASS)
     scroll?.style.removeProperty(IMAGE)
     scroll = undefined
@@ -94,11 +77,7 @@ export function createWallpaperGlass({ window, document, backgroundImageUrl }) {
     if (scroll !== next) {
       detach()
       scroll = next
-      if (scroll) {
-        scroll.addEventListener('scroll', moving, { passive: true })
-        scroll.addEventListener('wheel', moving, { passive: true })
-        if (cached) scroll.style.setProperty(IMAGE, `url("${cached}")`)
-      }
+      if (scroll && cached) scroll.style.setProperty(IMAGE, `url("${cached}")`)
     }
     if (frame !== nextFrame) {
       resize.disconnect()
@@ -131,7 +110,7 @@ export function createWallpaperGlass({ window, document, backgroundImageUrl }) {
   }
 
   async function prepare(job) {
-    if (!scroll || resume !== undefined) {
+    if (!scroll) {
       pending = undefined
       return
     }
