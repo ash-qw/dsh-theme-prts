@@ -134,6 +134,31 @@ test('wheel input and scrolling leave the wallpaper aligned beneath a tall reply
   expect(await changes.evaluate(stop => stop())).toBe(0)
 })
 
+test('changing the wallpaper wash matches live glass without rebuilding the cache', async ({ page }) => {
+  const scroll = await mount(page, 'split', false)
+  const original = await glassImage(scroll)
+  const body = scroll.locator('.glass_body')
+  await body.evaluate(node => { node.style.cssText = 'height:400px;width:100%' })
+  const box = await body.boundingBox()
+  // Stay inside the flat white band, away from text and the blur edges.
+  const clip = { x: Math.round(box.x + 32), y: 289, width: 140, height: 8 }
+  const brightness = async live => {
+    await body.evaluate((node, live) => node.toggleAttribute('data-streaming', live), live)
+    expect(await cachedGlass(scroll)).toEqual([true, !live])
+    const pixels = await sharp(await page.screenshot({ clip })).removeAlpha().raw().toBuffer()
+    return pixels.reduce((sum, value) => sum + value, 0) / pixels.length
+  }
+  const levels = []
+  for (const shade of ['0%', '65%']) {
+    await page.evaluate(value => document.documentElement.style.setProperty('--prts-background-shade', value), shade)
+    const cached = await brightness(false)
+    expect(Math.abs(cached - await brightness(true))).toBeLessThan(2)
+    expect(await glassImage(scroll)).toBe(original)
+    levels.push(cached)
+  }
+  expect(levels[0] - levels[1]).toBeGreaterThan(60)
+})
+
 test('an idle chat releases cached glass when the wallpaper or deck chat is disabled', async ({ page }) => {
   const scroll = await mount(page, 'full', false)
   const configure = (key, value) => page.evaluate(([key, value]) => {
@@ -331,13 +356,13 @@ test('resize discards an outdated decode and a failed rebuild leaves live glass'
   expect(await glassImage(scroll)).toBe(next)
   await page.evaluate(() => {
     HTMLCanvasElement.prototype.toBlob = callback => { callback(null); window.encodeFailed = true }
-    document.documentElement.style.setProperty('--prts-background-shade', '20%')
+    document.documentElement.style.setProperty('--prts-baker-blur', '10px')
   })
   await page.waitForFunction(() => window.encodeFailed)
   await expect(scroll).not.toHaveAttribute('data-prts-wallpaper-glass')
   expect(await glassImage(scroll)).toBe('')
   expect(await scroll.locator(bubbles).first().evaluate(node => getComputedStyle(node, '::before').backdropFilter))
-    .toBe('blur(12px) saturate(1.08)')
+    .toBe('blur(10px) saturate(1.08)')
 })
 
 test('the cached wallpaper follows the protected crop when the viewport narrows', async ({ page }) => {

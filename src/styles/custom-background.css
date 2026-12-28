@@ -303,7 +303,9 @@ html[data-dsh-prts][data-prts-conversation-style="deck-chat"]:is(
   [data-chat-flow-kind="user"] :is([data-message-bubble], [class$="_bubble"]):not(:where([role="tooltip"]))
 ):not(:where([data-streaming], [data-streaming] *))::before {
   --prts-glass-tint: var(--prts-bubble-surface, var(--prts-chat-user-surface));
-  background: linear-gradient(var(--prts-glass-tint), var(--prts-glass-tint)), var(--prts-wallpaper-glass) fixed left top / 100vw 100vh no-repeat;
+  background: linear-gradient(var(--prts-glass-tint), var(--prts-glass-tint)),
+    linear-gradient(var(--prts-background-wash), var(--prts-background-wash)),
+    var(--prts-wallpaper-glass) fixed left top / 100vw 100vh no-repeat;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

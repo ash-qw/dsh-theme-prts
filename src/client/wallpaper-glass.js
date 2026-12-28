@@ -7,10 +7,10 @@ const IMAGE = '--prts-wallpaper-glass'
 const SETTLE = 300
 const MAX_PIXELS = 2_100_000
 
-// Only the wallpaper and its wash are static. Keep the tint, tail mask and
-// content on the original bubble. Limit temporary surfaces on large displays.
+// Cache the blurred wallpaper only. Mix the wash in CSS on both paths so
+// display color management applies to the same layers during compositing.
 async function renderWallpaper(window, document, frame, options, current) {
-  const { url, full, region, blur, shade } = options
+  const { url, full, region, blur } = options
   const image = new window.Image()
   image.src = url
   await image.decode()
@@ -35,8 +35,6 @@ async function renderWallpaper(window, document, frame, options, current) {
     ctx.fillRect(0, 0, source.width, source.height)
     ctx.drawImage(image, pad + Math.round(rect.left + p.x) * scale, pad + Math.round(rect.top + p.y) * scale,
       Math.round(p.width) * scale, Math.round(p.height) * scale)
-    ctx.globalAlpha = shade
-    ctx.fillRect(0, 0, source.width, source.height)
     result.filter = `blur(${blur * scale}px) saturate(1.08)`
     result.drawImage(source, -pad, -pad)
     return await new Promise(resolve => output.toBlob(resolve))
@@ -141,10 +139,9 @@ export function createWallpaperGlass({ window, document, backgroundImageUrl }) {
     const entry = full ? state.full : mode === 'split' ? state.conversation : null
     const url = backgroundImageUrl(entry)
     const blur = parseFloat(root.style.getPropertyValue('--prts-baker-blur'))
-    const shade = parseFloat(root.style.getPropertyValue('--prts-background-shade')) / 100
     const active = enabled && url && root.hasAttribute('data-dsh-prts') && prtsConversationStyle === 'deck-chat'
-      && prtsMotion !== 'reduced' && prtsSessionFlow === 'on' && blur > 0 && Number.isFinite(shade)
-    const next = active ? { url, full, region: entry.region, blur, shade, prtsScheme } : undefined
+      && prtsMotion !== 'reduced' && prtsSessionFlow === 'on' && blur > 0
+    const next = active ? { url, full, region: entry.region, blur, prtsScheme } : undefined
     const signature = JSON.stringify(next)
     if (signature === key) return
     key = signature
