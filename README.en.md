@@ -8,9 +8,9 @@ An unofficial Arknights fan theme for personal, non-commercial use with DSH Web 
 
 ## Compatibility
 
-**Versions allowed to load the theme.** Theme `5.5.1` supports DSH release candidates starting at `rc.1` in both the `0.3.0` and `0.4.0` series. The declared range is `>=0.3.0-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.4.0`. Stable releases and other version lines require separate review.
+**Versions allowed to load the theme.** Theme `5.5.2` supports DSH release candidates starting at `rc.1` in both the `0.3.0` and `0.4.0` series. The declared range is `>=0.3.0-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.4.0`. Stable releases and other version lines require separate review.
 
-**Tested on Web.** We verified workspace organization in isolated Web environments running `0.3.0-rc.5` and `0.4.0-rc.1`. Earlier builds were tested on `0.3.0-rc.1` through `0.3.0-rc.4`. Later RCs may have compatibility issues until tested. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, see the [historical version table](#historical-versions).
+**Tested on Web.** Previous Web tests covered DSH `0.3.0-rc.1` through `0.3.0-rc.5` and `0.4.0-rc.1`. Later RCs may have compatibility issues until tested. The desktop client uses the same package and has yet to be tested on a physical device. For older hosts, see the [historical version table](#historical-versions).
 
 ## Install and enable
 
@@ -38,7 +38,7 @@ npx @deepseek-ai/dsh plugin --profile web remove @ash-qw/dsh-theme-prts
 
 ## Historical versions
 
-These DSH versions are no longer supported. Find your exact DSH version in the first column. To install theme `5.5.1`, upgrade DSH first.
+These DSH versions are no longer supported. Find your exact DSH version in the first column. To install theme `5.5.2`, upgrade DSH first.
 
 | DSH version | Theme version | Guidance |
 | --- | --- | --- |
