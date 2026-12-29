@@ -46,6 +46,72 @@ async function openSidebarFixture(page, scheme, width) {
   await page.goto('/right-sidebar-material-fixture')
 }
 
+test('fullscreen right panes clear the docked rail and keep the native slide distance', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
+    version: 12, enabled: true, bootAnimation: false, railDefaultHidden: false,
+  })))
+  await page.goto('/tests/fixtures/rc2-harness.html')
+  const frame = page.locator('[data-prts-region="frame"]')
+  const column = page.locator('[data-rightbar-col]')
+  await expect(page.locator('html')).toHaveAttribute('data-prts-rail-mode', 'docked')
+  await page.addStyleTag({ content: `
+    body { margin: 0; }
+    .frame { overflow: hidden; }
+    [data-rightbar-col] { position: relative; }
+    [data-sidebar-right-panel] {
+      position: absolute; inset: 0 0 0 auto; width: var(--dsh-sidebar-right-panel-width);
+      --dsh-sidebar-width: 100%;
+    }
+    [data-sidebar-right-panel="fullscreen"] { max-width: calc(100vw - var(--dsh-windows-sidebar-width)); }
+    [data-sidebar-right-split]:not([data-sidebar-right-open]) { --dsh-sidebar-width: var(--dsh-sidebar-right-panel-width); }
+    [data-dockkit-host] { width: 100%; }
+    [data-sidebar-right-split] [data-dockkit-host] { width: 50%; }
+    [data-sidebar-right-panel]:not([data-sidebar-right-open]) [data-dockkit-host] { transform: translateX(var(--dsh-sidebar-width)); }
+  ` })
+  await column.locator('[data-slot="rightbar"]').evaluate(slot => {
+    slot.innerHTML = `<div data-sidebar-right-panel="fullscreen" data-sidebar-right-open
+      style="--dsh-sidebar-right-panel-width:calc(100vw + 1px)">
+      <div data-dockkit-host="dock"><button>Files</button></div></div>`
+  })
+  const panel = column.locator('[data-sidebar-right-panel]')
+  const pane = panel.locator('[data-dockkit-host]')
+  const bounds = () => panel.evaluate(el => {
+    const { left, right } = el.getBoundingClientRect()
+    return [left, right]
+  })
+  const { x, width } = await frame.boundingBox()
+  // The first divider sits one pixel past the frame edge on Web and macOS.
+  expect(await bounds()).toEqual([x - 1, x + width])
+  await pane.getByRole('button').click()
+  for (const split of [false, true]) {
+    await panel.evaluate((el, split) => {
+      el.toggleAttribute('data-sidebar-right-split', split)
+      el.removeAttribute('data-sidebar-right-open')
+    }, split)
+    expect((await pane.boundingBox()).x).toBe(x + width)
+    await panel.evaluate(el => el.setAttribute('data-sidebar-right-open', ''))
+  }
+  // DSH moved this inset from the frame to the right column in 0.4.0-rc.2.
+  await page.locator('html').evaluate(el => el.setAttribute('data-windows-titlebar', ''))
+  for (const owner of [frame, column]) {
+    for (const inset of [280, 0]) {
+      await owner.evaluate((el, px) => el.style.setProperty('--dsh-windows-sidebar-width', px + 'px'), inset)
+      expect(await bounds()).toEqual([x + inset, x + width])
+    }
+    await owner.evaluate(el => el.style.removeProperty('--dsh-windows-sidebar-width'))
+  }
+  await page.setViewportSize({ width: 960, height: 800 })
+  await expect(page.locator('html')).toHaveAttribute('data-prts-rail-mode', 'overlay')
+  expect(await bounds()).toEqual([-1, 960])
+  await panel.evaluate(el => {
+    el.dataset.sidebarRightPanel = 'push'
+    el.style.setProperty('--dsh-sidebar-right-panel-width', '420px')
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.locator('html')).toHaveAttribute('data-prts-rail-mode', 'docked')
+  await expect(panel).toHaveCSS('width', '420px')
+})
+
 for (const scheme of ['dark', 'light']) {
   for (const width of [390, 768, 1440]) {
     test(`right sidebar surfaces preserve material layers (${scheme}, ${width})`, async ({ page }) => {

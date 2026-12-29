@@ -68,6 +68,36 @@ for (const fixture of ['rc2', 'rc7']) for (const scheme of ['dark', 'light']) {
   })
 }
 
+test('the preset notice keeps its native close button outside the composer toolbar layout', async ({ page }) => {
+  await openFixture(page, 'rc2', 'dark')
+  await page.addStyleTag({ content: `
+    .presetNotice { position: absolute; top: 0; left: 0; display: grid; width: 284px; padding: 16px; z-index: 5; }
+    .presetClose { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border: 0; background: transparent; }
+  ` })
+  await page.locator('[data-composer-card]').evaluate(card => {
+    const chip = document.createElement('span')
+    chip.innerHTML = `
+      <button aria-haspopup="menu">Standard mode</button>
+      <span class="presetNotice" role="note" aria-labelledby="presetTitle">
+        <span id="presetTitle">Choose a mode</span>
+        <button type="button" class="presetClose" aria-label="Dismiss">×</button>
+      </span>`
+    chip.querySelector('.presetClose').onclick = () => chip.querySelector('[role="note"]').remove()
+    card.append(chip)
+  })
+  const note = page.getByRole('note', { name: 'Choose a mode' })
+  const close = note.getByRole('button', { name: 'Dismiss' })
+  await expect(close).toHaveCSS('position', 'absolute')
+  await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const box = await note.boundingBox()
+  expect(await close.boundingBox()).toEqual({ x: box.x + box.width - 30, y: box.y + 6, width: 24, height: 24 })
+  await close.hover()
+  await expect(close).not.toHaveAttribute('data-prts-corner-target')
+  await close.click()
+  await expect(note).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Standard mode' })).toHaveAttribute('data-prts-glass-control', 'action')
+})
+
 for (const scheme of ['dark', 'light']) {
   test(`dynamic native submenus use one outer blur and preserve custom materials (${scheme})`, async ({ page }) => {
     await openFixture(page, 'rc7', scheme)

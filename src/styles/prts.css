@@ -1615,7 +1615,7 @@ html[data-dsh-prts] [data-prts-composer-fallback] :is(textarea, [data-composer-i
   caret-color: var(--prts-yellow);
 }
 
-html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([data-prts-glass-menu] *):not([data-prts-floating-glass] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *),
+html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([data-prts-glass-menu] *):not([data-prts-floating-glass] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *, [role="note"] *),
 html[data-dsh-prts] [data-prts-conversation-control] {
   border: 1px solid var(--prts-line) !important;
   border-radius: var(--prts-radius-control) !important;
@@ -1625,12 +1625,12 @@ html[data-dsh-prts] [data-prts-conversation-control] {
 }
 
 
-html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([data-prts-glass-menu] *):not([data-prts-floating-glass] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *):is(:hover, :focus-visible),
+html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([data-prts-glass-menu] *):not([data-prts-floating-glass] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *, [role="note"] *):is(:hover, :focus-visible),
 html[data-dsh-prts] [data-prts-conversation-control]:is(:hover, :focus-visible) {
   border-color: var(--prts-line) !important;
 }
 
-html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *):is(
+html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *, [role="note"] *):is(
   [aria-label*="send" i], [type="submit"],
   [class$="_primary"][aria-busy]:not(:has(> svg > rect:only-child))
 ) {
@@ -1638,7 +1638,7 @@ html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.inp
   color: var(--prts-yellow-ink) !important;
 }
 
-html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([data-prts-glass-menu] *):not([data-prts-floating-glass] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *):active,
+html[data-dsh-prts] [data-composer-card] button:not([data-slot="conversation.input.attachments"] *):not([data-prts-glass-menu] *):not([data-prts-floating-glass] *):not([role="menu"] *):not([role="listbox"] *):not([data-composer-quote] *, [data-quote-preview] *, [role="note"] *):active,
 html[data-dsh-prts] [data-prts-conversation-control]:active {
   transform: translateY(1px) scale(.98);
 }

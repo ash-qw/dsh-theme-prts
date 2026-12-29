@@ -22,12 +22,19 @@ async function mount(page, style) {
         <p>Previous message</p>
         <div data-clock="start"><span>12:00</span><button>Copy</button></div>
       </div>
-      <div data-turn-tail="1" data-actions-reveal="hover">
-        <div data-clock="end"><button>Like</button><button>Fork</button></div>
+      <div data-chat-flow-kind="turn-tail">
+        <div data-turn-tail="1" data-actions-reveal="hover">
+          <div data-clock="end"><button>Like</button><button class="fixture_action">Fork</button></div>
+        </div>
+      </div>
+      <div data-chat-flow-kind="turn-tail">
+        <div data-turn-tail="2" data-actions-reveal="hover">
+          <div data-clock="end"><button class="fixture_action" aria-disabled="true" data-unavailable>Fork</button></div>
+        </div>
       </div>
       <div style="height:20000px"></div>
-      <div data-turn-tail="2" data-actions-reveal="always"><div data-clock="end"><button>Last</button></div></div>`
-    document.body.append(scroll)
+      <div data-turn-tail="3" data-actions-reveal="always"><div data-clock="end"><button>Last</button></div></div>`
+    document.querySelector('[data-prts-region="operation"]').append(scroll)
     scroll.scrollTop = scroll.scrollHeight
   })
   return page.locator('#history-actions')
@@ -63,9 +70,23 @@ for (const style of ['native', 'deck-chat']) {
     await expect(start).toHaveCSS('opacity', '1')
     expect(await copy.boundingBox()).toEqual(box)
     await page.mouse.move(0, 0)
-    await end.getByRole('button', { name: 'Fork' }).focus()
+    const fork = end.getByRole('button', { name: 'Fork' })
+    await fork.focus()
     await expect(end).toHaveCSS('content-visibility', 'visible')
     await expect(end).toHaveCSS('opacity', '1')
+    // DSH 0.4 rc.2 allows branching after a manual stop, while a crash
+    // leaves the same button focusable for the host's explanation.
+    await expect(fork).toHaveAttribute('data-prts-conversation-control', 'micro')
+    await fork.hover()
+    await expect(fork).toHaveAttribute('data-prts-corner-target', '')
+    await page.mouse.move(0, 0)
+    await page.keyboard.press('Tab')
+    const unavailable = strips.nth(2).getByRole('button', { name: 'Fork' })
+    await expect(unavailable).toBeFocused()
+    await expect(unavailable).toBeDisabled()
+    await expect(strips.nth(2)).toHaveCSS('opacity', '1')
+    await unavailable.hover()
+    await expect(unavailable).not.toHaveAttribute('data-prts-corner-target')
     expect((await size())[0]).toBe(before[0])
   })
 }

@@ -9,6 +9,13 @@ html[data-dsh-prts] [data-sidebar-right-panel] {
   --dsw-focus-ring-color: var(--prts-cyan);
 }
 
+/* DSH writes the viewport width inline. Size the panel and its split-pane
+   slide to the frame inside the rail. Windows also reserves the session
+   column. Other platforms put the 1px divider just outside the frame. */
+html[data-dsh-prts][data-prts-rail-mode="docked"] [data-prts-region="auxiliary"] [data-sidebar-right-panel="fullscreen"] {
+  --dsh-sidebar-right-panel-width: calc(100vw - var(--prts-nav-width) - var(--dsh-windows-sidebar-width, -1px)) !important;
+}
+
 /* Embedded chats use the pane width, even on a wide desktop or in a float. */
 html[data-dsh-prts] [data-sidebar-chat] {
   container: prts-sidebar-chat / inline-size;

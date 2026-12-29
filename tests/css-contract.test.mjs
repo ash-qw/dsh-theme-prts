@@ -296,7 +296,7 @@ test("keeps display-contents attachment slots above composer glass without resty
   for (const selector of composerButtonSelectors) {
     assert.match(selector, /:not\(\[role="menu"\] \*\)/)
     assert.match(selector, /:not\(\[role="listbox"\] \*\)/)
-    assert.ok(selector.includes(':not([data-composer-quote] *, [data-quote-preview] *)'))
+    assert.ok(selector.includes(':not([data-composer-quote] *, [data-quote-preview] *, [role="note"] *)'))
   }
   assert.equal(css.includes("[data-composer-card] button,"), false)
   assert.equal(css.includes("[data-composer-card] button:is(:hover, :focus-visible)"), false)
