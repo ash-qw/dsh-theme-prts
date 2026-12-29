@@ -49,6 +49,34 @@ test('crosses the rc.7 display-contents slot and marks the real assistant body',
   adapter.dispose()
 })
 
+test('resolves native message seats and groups avatars without searching Markdown or joining the reply', async t => {
+  const reply = content => `<div data-chat-flow-kind="assistant-step" data-chat-group-part="response">
+    <div data-slot="conversation.chat.node" data-plugin="@deepseek-ai/dsh-client-ui-chat">
+      <div class="native_root"><div class="native_body"><div class="native_markdown">${content}</div></div></div>
+    </div>
+  </div>`
+  const { window, flush } = domWith(reply('  \n') + reply('<img>') + reply('<p>首段</p>' + '<p>正文</p>'.repeat(500)))
+  const { document } = window
+  const steps = [...document.querySelectorAll('[data-chat-flow-kind]')]
+  const bodies = [...document.querySelectorAll('.native_body')]
+  const queries = steps.map(step => t.mock.method(step, 'querySelectorAll'))
+  const reads = bodies.map(body => t.mock.getter(body, 'textContent'))
+  const adapter = createAssistantGlassAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const hidden = () => steps.map(step => step.hasAttribute('data-prts-avatar-hidden'))
+  assert.deepEqual(hidden(), [true, false, true])
+  assert.ok(bodies.every(body => body.getAttribute(ASSISTANT_SURFACE_ATTRIBUTE) === 'body'))
+  bodies[1].firstElementChild.replaceChildren()
+  await flush()
+  assert.deepEqual(hidden(), [true, true, false])
+  bodies[0].firstElementChild.firstChild.data = '开始'
+  await flush()
+  assert.deepEqual(hidden(), [false, true, true])
+  assert.equal(queries.reduce((n, query) => n + query.mock.callCount(), 0), 0)
+  assert.equal(reads.reduce((n, read) => n + read.mock.callCount(), 0), 0)
+})
+
 for (const className of ['_markdown_fixture_5', 'fixture_markdown']) {
   test(`recognizes ${className} Markdown roots without legacy content attributes`, () => {
     const dom = domWith(`

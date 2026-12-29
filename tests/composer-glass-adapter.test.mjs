@@ -246,6 +246,40 @@ test('editing text and unrelated class changes do not rescan composer controls',
   assert.equal(scans, 1)
 })
 
+test('native history rows skip composer triggers while embedded cards and linked menus still mount immediately', async t => {
+  const { window } = new JSDOM(`<main data-prts-region="operation">
+    <div data-slot="conversation.session"><div data-slot="conversation.chat.flow"></div></div>
+    <div data-composer-seat><div data-composer-card>
+      <button aria-haspopup="menu" aria-controls="picker"></button>
+    </div></div>
+  </main>`, { pretendToBeVisual: true })
+  const { document } = window
+  const adapter = createComposerGlassAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const flow = document.querySelector('[data-slot="conversation.chat.flow"]')
+  const scans = t.mock.method(document, 'querySelectorAll')
+  const row = document.createElement('article')
+  row.dataset.chatFlowKey = 'row'
+  row.innerHTML = '<button aria-haspopup="menu">历史操作</button>'
+  const lookups = t.mock.method(row, 'querySelector')
+  flow.append(row)
+  await flushComposerScan(window)
+  assert.equal(scans.mock.callCount(), 0)
+  assert.ok(lookups.mock.calls.every(call => !call.arguments[0].includes('aria-haspopup')))
+  const embedded = row.cloneNode(false)
+  embedded.innerHTML = '<section data-conversation-variant="embedded"><div data-composer-card><button aria-haspopup="menu"></button></div></section>'
+  flow.append(embedded)
+  document.body.insertAdjacentHTML('beforeend', '<div role="menu" id="picker"></div>')
+  await Promise.resolve()
+  assert.equal(embedded.querySelector('button').dataset.prtsGlassControl, 'action')
+  assert.equal(document.getElementById('picker').dataset.prtsGlassMenu, 'action')
+  embedded.remove()
+  await flushComposerScan(window)
+  assert.equal(embedded.querySelector('button').hasAttribute('data-prts-glass-control'), false)
+  assert.equal(embedded.querySelector('[data-prts-composer-signal]'), null)
+})
+
 test('late permission slots with plain native buttons are classified and released', async testContext => {
   const dom = new JSDOM('<body><main data-prts-region="operation"><div data-composer-card></div></main></body>', { pretendToBeVisual: true })
   const { document } = dom.window

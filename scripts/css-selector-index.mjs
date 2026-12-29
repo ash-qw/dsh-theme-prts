@@ -67,18 +67,27 @@ function simpleSpecificity(selector) {
 
 function expandSubjectList(selector) {
   let subjectStart = 0
+  let listEnd
   forEachTopLevelCharacter(selector, (character, index) => {
-    if (/[\s>+~]/.test(character)) subjectStart = index + 1
+    if (/[\s>+~]/.test(character)) {
+      subjectStart = index + 1
+      listEnd = undefined
+    } else if (character === ')') listEnd ??= index
   })
   const subject = selector.slice(subjectStart)
-  const match = subject.match(/^:is\((.*)\)(::before|::after)?$/s)
-  if (!match) return [selector]
-  const branches = splitSelectorList(match[1])
+  const list = subject.match(/^:(?:is|where)\(/)?.[0]
+  if (listEnd === undefined || !list) return [selector]
+  const suffix = selector.slice(listEnd + 1)
+  if (!/^(?::(?:not|has|is|where)\(.*\))?(?:::(?:before|after|backdrop))?$/s.test(suffix)) return [selector]
+  const branches = splitSelectorList(selector.slice(subjectStart + list.length, listEnd))
   if (branches.length < 2 || branches.length > 16 || branches.some(branch => !branch)) return [selector]
+  const prefix = selector.slice(0, subjectStart)
+  // Chromium can index a single :where() branch by its subject. Keep the
+  // wrapper on each branch so even complex selectors retain zero specificity.
+  if (list === ':where(') return branches.map(branch => prefix + ':where(' + branch + ')' + suffix)
   const specificities = branches.map(simpleSpecificity)
   if (specificities.includes(null) || !specificities.every(value => value === specificities[0])) return [selector]
-  const prefix = selector.slice(0, subjectStart)
-  return branches.map(branch => prefix + branch + (match[2] ?? ''))
+  return branches.map(branch => prefix + branch + suffix)
 }
 
 export function indexCssSelectors(source) {
@@ -95,7 +104,7 @@ export function indexCssSelectors(source) {
     if (character === '{') {
       const header = source.slice(start, index)
       if (header.trim().startsWith('--')) opaqueDepth = 1
-      if (!opaqueDepth && !header.trim().startsWith('@') && !header.includes('/*') && header.includes(':is(')) {
+      if (!opaqueDepth && !header.trim().startsWith('@') && !header.includes('/*') && /:(?:is|where)\(/.test(header)) {
         const selectors = splitSelectorList(header)
         const expanded = selectors.flatMap(expandSubjectList)
         if (expanded.length > selectors.length) {

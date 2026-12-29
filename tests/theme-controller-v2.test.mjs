@@ -399,6 +399,76 @@ test('keeps the current theme when the host rejects a manual switch', async () =
   controller.dispose()
 })
 
+for (const accepted of [true, false]) {
+  test(`skipped view transitions respect the host's ${accepted ? 'acceptance' : 'rejection'} without a second write`, async t => {
+    const dom = createDom()
+    const { document } = dom.window
+    const host = deferred()
+    const writes = []
+    const controller = createThemeController({
+      document, window: dom.window,
+      service: { getTheme: () => 'dark', setTheme(id) { writes.push(id); return host.promise } },
+    })
+    t.after(() => { controller.dispose(); dom.window.close() })
+    dom.window.Element.prototype.animate = () => assert.fail('no animation after a skipped capture')
+    document.startViewTransition = update => ({
+      ready: Promise.reject(new dom.window.DOMException('skipped', 'AbortError')),
+      updateCallbackDone: Promise.resolve().then(update),
+      skipTransition() {},
+    })
+    controller.apply(enabled)
+    const request = controller.setTheme('light', { animate: true })
+    await settle()
+    if (accepted) host.resolve()
+    else host.reject(new Error('host rejected theme'))
+    const expected = accepted ? 'light' : 'dark'
+    assert.equal(await request, expected)
+    assert.equal(document.documentElement.dataset.prtsScheme, expected)
+    assert.deepEqual(writes, ['light'])
+    assert.equal(document.querySelector('[data-prts-scheme-reveal]'), null)
+    assert.ok(!document.documentElement.hasAttribute('data-prts-scheme-transition'))
+  })
+}
+
+test('a second switch before capture cancels the obsolete host write and reveal', async t => {
+  const dom = createDom()
+  const { document } = dom.window
+  const records = installViewTransitions(dom)
+  const writes = []
+  const controller = createThemeController({
+    document, window: dom.window,
+    service: { getTheme: () => 'dark', setTheme(id) { writes.push(id) } },
+  })
+  t.after(() => { controller.dispose(); dom.window.close() })
+  controller.apply(enabled)
+  const first = controller.setTheme('light', { animate: true })
+  const second = controller.setTheme('dark', { animate: true })
+  await settle()
+  assert.deepEqual(writes, ['dark'])
+  assert.equal(records.animations.length, 0)
+  assert.deepEqual(await Promise.all([first, second]), ['dark', 'dark'])
+  assert.equal(document.documentElement.dataset.prtsScheme, 'dark')
+  assert.equal(document.querySelector('[data-prts-scheme-reveal]'), null)
+})
+
+test('a browser that cannot start a transition still applies the requested scheme once', async t => {
+  const dom = createDom()
+  const { document } = dom.window
+  const writes = []
+  const controller = createThemeController({
+    document, window: dom.window,
+    service: { getTheme: () => 'dark', setTheme(id) { writes.push(id) } },
+  })
+  t.after(() => { controller.dispose(); dom.window.close() })
+  dom.window.Element.prototype.animate = () => assert.fail('no animation without a capture')
+  document.startViewTransition = () => { throw new Error('capture unavailable') }
+  controller.apply(enabled)
+  assert.equal(await controller.setTheme('light', { animate: true }), 'light')
+  assert.deepEqual(writes, ['light'])
+  assert.equal(document.documentElement.dataset.prtsScheme, 'light')
+  assert.ok(!document.documentElement.hasAttribute('data-prts-scheme-transition'))
+})
+
 test('cursor preference follows theme enable, system selection and disposal', () => {
   const dom = createDom()
   const controller = createThemeController({ document: dom.window.document, window: dom.window, cssText: '' })

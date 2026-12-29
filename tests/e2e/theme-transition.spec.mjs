@@ -82,6 +82,36 @@ test('reveals the new theme behind one soft PRTS boundary', async ({ page }) => 
   await expect(toggle).toHaveAttribute('data-prts-scheme-current', target)
 })
 
+test('keeps the host scheme when Chromium skips the view transition', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await enableTheme(page)
+  const root = page.locator('html')
+  const target = await root.getAttribute('data-prts-scheme') === 'dark' ? 'light' : 'dark'
+  await page.evaluate(() => {
+    const host = window.__PRTS_FIXTURE_RUNTIME__.theme
+    const setTheme = host.setTheme.bind(host)
+    const start = document.startViewTransition.bind(document)
+    window.__prtsSchemeWrites = []
+    host.setTheme = id => {
+      window.__prtsSchemeWrites.push(id)
+      return setTheme(id)
+    }
+    document.startViewTransition = update => {
+      const transition = start(update)
+      window.__prtsSkipped = transition.ready.catch(error => error.name)
+      transition.skipTransition()
+      return transition
+    }
+  })
+  await page.locator('[data-prts-scheme-toggle]').click()
+  await expect.poll(() => page.evaluate(() => window.__prtsSkipped)).toBe('AbortError')
+  await expect(root).not.toHaveAttribute('data-prts-scheme-transition')
+  await expect(page.locator('[data-prts-scheme-reveal]')).toHaveCount(0)
+  await expect(root).toHaveAttribute('data-prts-scheme', target)
+  expect(await page.evaluate(() => window.__PRTS_FIXTURE_RUNTIME__.theme.current)).toBe(target)
+  expect(await page.evaluate(() => window.__prtsSchemeWrites)).toEqual([target])
+})
+
 test('tracks a held drag in both directions and rolls back below 15 percent', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await enableTheme(page)

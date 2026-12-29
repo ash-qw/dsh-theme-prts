@@ -1,11 +1,13 @@
 import { themeMotionReduced } from './motion.js'
+import { includesMatch } from './rc7-adapter.js'
 import { createButtonMarkers } from './button-markers.js'
 import { toBottomMarker } from './to-bottom-adapter.js'
 
 export const CONVERSATION_CONTROL_ATTRIBUTE = 'data-prts-conversation-control'
 
 function hasClassSuffix(node, suffix) {
-  return [...(node?.classList ?? [])].some(token => token.endsWith(suffix))
+  for (const token of node?.classList ?? []) if (token.endsWith(suffix)) return true
+  return false
 }
 
 function closestWithClassSuffix(node, suffix) {
@@ -29,7 +31,7 @@ function isPendingInteractionAction(button) {
 }
 
 function classify(button) {
-  if (button.closest('[data-composer-quote], [data-quote-preview], [data-quote-popover]')) return null
+  if (button.closest('[data-composer-quote], [data-quote-preview], [data-quote-popover], [data-changed-files]')) return null
   // The host's process disclosure owns its transparent, full-width hit area.
   if (button.hasAttribute('data-turn-process')) return null
   // Schedule cards use an absolute transparent button as the whole-card hit area.
@@ -38,10 +40,8 @@ function classify(button) {
   if (button.hasAttribute('data-compaction-seq') || button.querySelector('[data-compaction-disclosure]')) return null
   // Notification headers belong to the card surface, not standalone buttons.
   if (button.parentElement?.matches('[data-turn-trigger]')) return null
-  // Changed-file cards own one outer surface; their header and rows stay native.
-  if (button.closest('[data-changed-files]')) return null
   // File previews are transparent hit targets; the enclosing card owns its material and outline.
-  if (button.closest('[data-presented-file]') && hasClassSuffix(button, '_cardPreview')) return null
+  if (hasClassSuffix(button, '_cardPreview') && button.closest('[data-presented-file]')) return null
   if (hasClassSuffix(button, '_sessionLogButton')) return 'header'
   const tokens=[...(button.classList ?? [])]
   const fileMention=tokens.some(token=>/(?:^|_)fileMention(?:_|$)/.test(token))
@@ -52,6 +52,11 @@ function classify(button) {
     && [...button.children].some(node=>hasClassSuffix(node,'_tile'))
     && [...button.children].some(node=>hasClassSuffix(node,'_titles'))
   if (fileMention || fileChange || button.closest('[data-produced-files-row]')) return 'file'
+  // Copy, branch and feedback dominate a restored page. The native clock
+  // row also accepts plugin controls, so keep special owners on the full path.
+  if (tokens.length === 1 && tokens[0].endsWith('_action')
+    && button.matches('[data-chat-flow-kind] [data-clock] button')
+    && !button.closest('[data-approval-key], [role="dialog"], [class*="_older"]')) return 'micro'
   if (hasClassSuffix(button, '_showFolder')) return 'utility'
   if (closestWithClassSuffix(button, '_older')) return 'utility'
   if (hasClassSuffix(button, '_inspectButton')) return 'inspect'
@@ -359,8 +364,9 @@ function mountBodyTargetFrame(document, window, operation) {
     resizeObserver?.disconnect();window.cancelAnimationFrame(raf);raf=0
     frame.style.opacity='0';frame.removeAttribute('data-pressed')
   }
+  const modalSelector='dialog[open],[role="dialog"][aria-modal="true"]'
   const syncModal=()=>{
-    const modals=[...document.querySelectorAll('dialog[open],[role="dialog"][aria-modal="true"]')]
+    const modals=[...document.querySelectorAll(modalSelector)]
     const previousModal=activeModal
     activeModal=modals.filter(node=>!node.hidden && node.getAttribute('aria-hidden')!=='true').at(-1) ?? null
     if(activeModal===previousModal)return
@@ -375,7 +381,9 @@ function mountBodyTargetFrame(document, window, operation) {
   }
   // Native image previews mount a body portal without moving the pointer.
   // Watch portal changes only, not the streaming conversation subtree.
-  const modalObserver=window.MutationObserver?new window.MutationObserver(syncModal):null
+  const modalObserver=window.MutationObserver?new window.MutationObserver(records=>{
+    if(activeModal || records.some(record=>[...record.addedNodes].some(node=>includesMatch(node,modalSelector))))syncModal()
+  }):null
   modalObserver?.observe(document.body,{childList:true})
   const modalToggle=event=>{if(event.target?.matches?.('dialog'))syncModal()}
   document.addEventListener('toggle',modalToggle,true)

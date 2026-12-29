@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
-import {createSessionSummaryPreview,latestAssistantReply,scrollSummaryTitle,pendingQuestionPreview,completedPreviewReplies,previewToolCalls} from '../src/client/session-summary-preview.js'
+import {approvalCallDetails,createSessionSummaryPreview,latestAssistantReply,scrollSummaryTitle,pendingQuestionPreview,completedPreviewReplies,previewToolCalls} from '../src/client/session-summary-preview.js'
 
 const chat = texts => ({order:texts.map((_,i)=>String(i)),nodes:new Map(texts.map((text,i)=>[String(i),{kind:'assistant-step',data:{blocks:[{kind:'text',text}]}}]))})
 const wait = (window,ms=250) => new Promise(resolve=>window.setTimeout(resolve,ms))
@@ -10,6 +10,38 @@ function fixture() {
   const panel=dom.window.document.querySelector('section')
   return {dom,panel}
 }
+test('approval preview uses the turn tool index, including hidden calls, without materializing history', () => {
+  const pending = { callId: 'current' }
+  const root = { callId: 'current', phase: 'start', argsRaw: '{"command":"npm test","timeoutMs":5000}' }
+  const snapshot = { timeline: { turnOrder: [12, 13] }, nodes: {
+    turnDataSource(turn, kind) {
+      assert.equal(turn, 13)
+      assert.equal(kind, 'tool-call')
+      return { getSnapshot: () => [{ root: { ...root, callId: 'other' } }, { root }] }
+    },
+    values: () => assert.fail('full-history scan for an indexed approval'),
+  } }
+  assert.deepEqual(approvalCallDetails(snapshot, pending), { command: 'npm test', parameters: '{\n  "timeoutMs": 5000\n}' })
+  root.argsRaw = 'still loading'
+  assert.deepEqual(approvalCallDetails(snapshot, pending), { parameters: 'still loading' })
+})
+
+test('approval preview falls back for older turns and hosts without mistaking a result or a preparing call for a request', () => {
+  const root = { callId: 'previous', phase: 'start', argsRaw: '{"command":"pwd"}' }
+  const snapshot = { timeline: { turnOrder: [3, 4] }, nodes: {
+    turnDataSource: () => ({ getSnapshot: () => [
+      { root: { ...root, phase: 'preparing', argsRaw: '{}' } },
+      { root: { ...root, kind: 'tool-result', argsRaw: '{}' } },
+    ] }),
+    values: () => [{ kind: 'tool-call', visibility: 'hidden', data: { root } }],
+  } }
+  const details = { command: 'pwd', parameters: '' }
+  assert.deepEqual(approvalCallDetails(snapshot, { callId: 'previous' }), details)
+  delete snapshot.nodes.turnDataSource
+  assert.deepEqual(approvalCallDetails(snapshot, { callId: 'previous' }), details)
+  assert.equal(approvalCallDetails(snapshot, { callId: 'other' }), undefined)
+})
+
 test('latest preview uses final visible prose, skips reasoning and retains the full text',()=>{
   const value=chat(['earlier','final'])
   value.order.push('tool')

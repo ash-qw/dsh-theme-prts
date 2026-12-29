@@ -1,6 +1,6 @@
 import {
-  DEFAULT_PROTECTIONS, PROTECTIONS, RECENT_NOTE, WORKSPACE_MODES, currentSelection, foldTargets,
-  readWorkspacePresets, ruleLabel, protectionLabel, validMinutes, workspaceActivity, workspaceGroups,
+  DEFAULT_PROTECTIONS, PROTECTIONS, RECENT_NOTE, WORKSPACE_MODES, foldTargets, readWorkspacePresets,
+  ruleLabel, protectionLabel, selectionForSession, validMinutes, workspaceActivity, workspaceGroups,
 } from './workspace-rules.js'
 
 const STORAGE = 'dsh.ui.prts.workspace.'
@@ -79,9 +79,9 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       }))
       if (keys.some(id => !prior.has(id)) || visits.size !== prior.size) save('visits', Object.fromEntries(visits))
     }
-    const activity = workspaceActivity(list, workspace, statuses, previous?.runningIds)
+    const activity = workspaceActivity(list, workspace, statuses, previous?.runningIds, forMenu)
     previous = { items, byId, statuses, projectionsBySession, archivedSessionIds, runningIds: activity.runningIds }
-    const next = currentSelection(list, items)
+    const next = selectionForSession(list, items, activity.mainSessionId)
     if (next && (next.workspaceId !== current?.workspaceId || next.sessionId !== current?.sessionId)) {
       record([...activity.stopped, next.workspaceId])
     } else if (activity.stopped.size) record(activity.stopped)
@@ -101,7 +101,7 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       .map(row => row.dataset.rowKey.slice(10)))
     for (const key of open) if (!visible.has(key)) open.delete(key)
     // A retained main view can briefly be absent during navigation.
-    const selected = current ?? currentSelection(list, workspace.items, selectedSessionId())
+    const selected = current ?? selectionForSession(list, workspace.items, selectedSessionId())
     return { parents, open, current: selected?.workspaceId, visits, now: Date.now(), activity }
   }
   function ruleFor(id) {

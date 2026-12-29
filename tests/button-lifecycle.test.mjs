@@ -56,6 +56,15 @@ for (const attribute of [CONVERSATION_CONTROL_ATTRIBUTE, TO_BOTTOM_ATTRIBUTE]) {
     await Promise.resolve()
     assert.equal(document.querySelectorAll('main [' + attribute + ']').length, 2)
   })
+  test(attribute + ' releases a button moved out of a detached row before observer delivery', async t => {
+    const { document, root, buttons } = setup(t, 8)
+    const [outside] = buttons
+    root.firstElementChild.remove()
+    document.querySelector('aside').append(outside)
+    await Promise.resolve()
+    assert.ok(!outside.hasAttribute(attribute))
+    assert.ok(buttons.slice(1).every(button => button.hasAttribute(attribute)))
+  })
 }
 
 test('one subtree walk updates both markers and releases them independently', async t => {
@@ -84,6 +93,26 @@ test('one subtree walk updates both markers and releases them independently', as
   await Promise.resolve()
   assert.ok(button.hasAttribute(TO_BOTTOM_ATTRIBUTE))
   assert.ok(!button.hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE))
+})
+
+test('replacing streaming markup only checks the affected buttons in a long history', async t => {
+  const { window } = createDom(fixture, { pretendToBeVisual: false })
+  const { document } = window
+  const root = document.querySelector('main')
+  root.innerHTML = row.repeat(160) + `<article data-chat-flow-kind="assistant-step">
+    <div data-streaming><pre><span>partial</span><button>copy</button></pre></div>
+  </article>`
+  const adapter = createConversationControlAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const stream = root.querySelector('[data-streaming]')
+  const previous = stream.querySelector('button')
+  const contains = t.mock.method(root, 'contains')
+  stream.innerHTML = '<p><strong>done</strong></p><button>copy</button>'
+  await Promise.resolve()
+  assert.equal(previous.hasAttribute(CONVERSATION_CONTROL_ATTRIBUTE), false)
+  assert.equal(stream.querySelector('button').getAttribute(CONVERSATION_CONTROL_ATTRIBUTE), 'micro')
+  assert.ok(contains.mock.callCount() <= 2, `checked ${contains.mock.callCount()} buttons`)
 })
 
 test('composer removals only check affected controls and keep same-batch moves live', async t => {

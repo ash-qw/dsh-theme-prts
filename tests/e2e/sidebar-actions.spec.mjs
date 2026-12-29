@@ -39,12 +39,17 @@ for (const structure of ['wrapped', 'direct']) for (const scheme of ['dark', 'li
       const row = page.locator(`[data-prts-${kind}-row]`)
       const actions = row.locator(`[data-prts-${kind}-actions]`)
       const menu = row.locator(`[data-prts-${kind}-menu]`)
+      // Retrying a click on a moving button can scroll the tree horizontally.
+      // A scroll intentionally clears the row's hover state.
+      const waitForDock = () => expect.poll(() => actions.evaluate(node =>
+        node.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length,
+      )).toBe(0)
       await row.hover()
       await expect(menu).toBeVisible()
       await expect(menu).toHaveAttribute('data-prts-facility-vector', '')
       await expect(menu).toHaveCSS('margin-top', '0px')
+      await waitForDock()
       await menu.click({ trial: true })
-      await expect.poll(() => actions.evaluate(node => node.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length)).toBe(0)
       const geometry = await actions.evaluate(node => {
         const rect = node.getBoundingClientRect()
         return {
@@ -77,6 +82,7 @@ for (const structure of ['wrapped', 'direct']) for (const scheme of ['dark', 'li
       await expect(row).toBeFocused()
       await expect(menu).toBeHidden()
       await row.hover()
+      await waitForDock()
       await menu.evaluate(button => {
         const row = button.closest('[role="treeitem"]')
         button.addEventListener('click', () => {
@@ -106,6 +112,7 @@ for (const structure of ['wrapped', 'direct']) for (const scheme of ['dark', 'li
       await page.keyboard.press('Tab')
       await expect(menu).toBeFocused()
       await expect(menu).toBeVisible()
+      await waitForDock()
       if (kind === 'session') await expect(row.locator('> [data-prts-session-time]')).toHaveCSS('display', 'none')
       await menu.evaluate(button => button.addEventListener('click', () => {
         button.closest('[role="treeitem"]').classList.add('fixture_menuOpen')

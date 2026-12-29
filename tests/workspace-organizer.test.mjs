@@ -5,7 +5,7 @@ import { createWorkspaceOrganizer } from '../src/client/workspace-organizer.js'
 import { mountWorkspacePresets, workspacePresetMarkup } from '../src/client/workspace-presets.js'
 import { DEFAULT_PREFERENCES, normalizePreferences } from '../src/client/preferences.js'
 import {
-  DEFAULT_PROTECTIONS, currentSelection, foldTargets, readWorkspacePresets, workspaceActivity, workspaceGroups,
+  DEFAULT_PROTECTIONS, foldTargets, readWorkspacePresets, selectionForSession, workspaceActivity, workspaceGroups,
 } from '../src/client/workspace-rules.js'
 
 const items = ['parent', 'child', 'busy', 'review', 'done', 'idle'].map(key => ({
@@ -30,11 +30,12 @@ const makeStatuses = () => new Map([
 
 test('workspace rules protect current ancestry, active agents and pending requests independently', () => {
   const list = makeList()
-  const { workspaceId: current, sessionId } = currentSelection(list, items)
+  const activity = workspaceActivity(list, workspace, makeStatuses())
+  const { workspaceId: current, sessionId } = selectionForSession(list, items, activity.mainSessionId)
   assert.equal(current, 'child')
   assert.equal(sessionId, 'side')
   const data = {
-    ...workspaceGroups(tree, items), current, activity: workspaceActivity(list, workspace, makeStatuses()),
+    ...workspaceGroups(tree, items), current, activity,
     visits: new Map([['idle', 1], ['done', 0]]), now: 300000,
   }
   const rule = { ...DEFAULT_PROTECTIONS, mode: 'current' }
@@ -45,12 +46,26 @@ test('workspace rules protect current ancestry, active agents and pending reques
   assert.deepEqual(foldTargets(data, { ...rule, mode: 'recent', minutes: 5 }), ['done'])
   assert.deepEqual(foldTargets(data, { mode: 'recent', minutes: -1 }), [])
   assert.deepEqual(foldTargets({ ...data, current: undefined }, rule), [])
-  assert.equal(currentSelection(list, []).workspaceId, '')
-  assert.equal(currentSelection({ byId: {} }, items), undefined)
+  assert.equal(selectionForSession(list, [], activity.mainSessionId).workspaceId, '')
+  assert.equal(selectionForSession({ byId: {} }, items, activity.mainSessionId), undefined)
   list.byId.child1.running = true
   data.activity = workspaceActivity(list, workspace, new Map())
   assert.deepEqual(foldTargets(data, { mode: 'all', running: true }), ['busy', 'review', 'done', 'idle'])
   assert.equal(workspaceActivity(list, { ...workspace, archivedSessionIds: ['child1'] }, null).running.size, 0)
+})
+
+test('a retained side view remains current when its root is archived or the next view is being acquired', () => {
+  const list = makeList()
+  list.ids = ['child1', 'busy1']
+  list.byId.busy1.retainedBy = { mainView: 1 }
+  const archived = { ...workspace, archivedSessionIds: ['child1'] }
+  for (const menu of [false, true]) {
+    const { mainSessionId } = workspaceActivity(list, archived, makeStatuses(), undefined, menu)
+    assert.equal(mainSessionId, 'side')
+    assert.deepEqual(selectionForSession(list, items, mainSessionId), { sessionId: 'side', workspaceId: 'child' })
+  }
+  delete list.byId.side.retainedBy
+  assert.equal(workspaceActivity(list, archived, makeStatuses()).mainSessionId, 'busy1')
 })
 
 test('recent intervals include ongoing work and the latest non-archived session activity', () => {
@@ -258,6 +273,31 @@ test('switching sessions within a workspace refreshes only its visit, including 
   source.statuses = new Map(source.statuses).set('child1', { running: false })
   select('review1')
   assert.deepEqual(visits(), { ...running, child: now, review: now })
+})
+
+test('closed organizers only track running transitions and read menu counts on demand', t => {
+  const { source, organizer, advance, open, find } = setup(t)
+  let enumerations = 0
+  source.list.byId = new Proxy(source.list.byId, {
+    ownKeys(target) { enumerations++; return Reflect.ownKeys(target) },
+  })
+  const reads = { time: 0, pending: 0, unread: 0 }
+  const session = source.list.byId.review1
+  Object.defineProperty(session, 'updatedAt', { get() { reads.time++; return Date.now() } })
+  const status = {
+    running: false,
+    get pendingInteraction() { reads.pending++; return { kind: 'approval' } },
+    get completionUnread() { reads.unread++; return true },
+  }
+  source.statuses = new Map(source.statuses).set('review1', status)
+  organizer.changed()
+  advance()
+  assert.equal(enumerations, 1)
+  assert.deepEqual(reads, { time: 0, pending: 0, unread: 0 })
+  open()
+  assert.equal(enumerations, 2)
+  assert.ok(reads.time && reads.pending && reads.unread)
+  assert.equal(find('[data-fold="current"] output').textContent, '2')
 })
 
 test('status-only stops renew recent usage with the menu closed, then expire without reopening groups', t => {

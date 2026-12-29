@@ -1,3 +1,13 @@
+// DSH inserts transcript rows here. The composer and home emblem live in
+// the sibling composer seat, outside the session view.
+export function targetsChatFlow({ target }) {
+  return target.getAttribute?.('data-slot') === 'conversation.chat.flow'
+}
+
+export function includesMatch(node, selector) {
+  return node.nodeType === 1 && (node.matches(selector) || (node.childElementCount > 0 && !!node.querySelector(selector)))
+}
+
 // The nearest region wins when a host overlay embeds another conversation.
 // Older hosts may only mark the card, without a surrounding composer region.
 export function isComposerMutation({ target }) {

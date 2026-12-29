@@ -440,6 +440,35 @@ test('pauses particle rendering during bulk hydration and resumes after stable f
   adapter.dispose()
 })
 
+test('chat flow batches count toward hydration without searching each row for the scroller or home emblem', async t => {
+  const { dom, scroller } = fixture()
+  const { window } = dom
+  const { document } = window
+  const flow = document.createElement('div')
+  flow.dataset.slot = 'conversation.chat.flow'
+  scroller.append(flow)
+  const adapter = createParticleFieldAdapter({ document, window, emblem: '<svg />', emblemMasks: masksFor() })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.update({ enabled: true, motion: 'full' })
+  const rows = Array.from({ length: 20 }, () => {
+    const row = document.createElement('article')
+    row.dataset.chatFlowKind = 'assistant-step'
+    row.innerHTML = '<div><p>回复</p></div>'
+    return row
+  })
+  const queries = rows.map(row => t.mock.method(row, 'querySelector'))
+  flow.append(...rows)
+  await Promise.resolve()
+  assert.equal(adapter.inspect().hydrationPaused, true)
+  assert.ok(queries.every(query => query.mock.callCount() === 0))
+  const hero = document.createElement('section')
+  hero.innerHTML = '<span data-slot="conversation.hero.brand.mark"></span>'
+  flow.replaceChildren()
+  scroller.append(hero)
+  await Promise.resolve()
+  assert.equal(adapter.inspect().hero, true)
+})
+
 test('hydration counting stops as soon as the accumulated burst reaches the pause threshold', async t => {
   const { dom, scroller } = fixture()
   const { window } = dom

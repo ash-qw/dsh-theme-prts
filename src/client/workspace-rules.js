@@ -37,8 +37,9 @@ export function protectionLabel(rule) {
 }
 
 function rootSession(byId, session) {
-  const seen = new Set()
-  while (session && (session.origin === 'subagent' || session.origin === 'side') && !seen.has(session.id)) {
+  let seen
+  while (session && (session.origin === 'subagent' || session.origin === 'side') && !seen?.has(session.id)) {
+    seen ??= new Set()
     seen.add(session.id)
     if (!byId[session.parentId]) break
     session = byId[session.parentId]
@@ -46,9 +47,8 @@ function rootSession(byId, session) {
   return session
 }
 
-export function currentSelection(list, items, selectedId) {
-  const main = Object.values(list.byId).find(session => session.retainedBy?.mainView > 0)
-    ?? (selectedId && list.byId[selectedId])
+export function selectionForSession(list, items, selectedId) {
+  const main = selectedId && list.byId[selectedId]
   if (!main) return undefined
   const owner = rootSession(list.byId, main)
   const workspaceId = items.find(w => w.sessionIds.includes(owner.id))?.workspaceId ?? ''
@@ -86,35 +86,45 @@ export function workspaceGroups(view, items) {
 
 // Include child agents outside ordinary workspace membership. Only an observed
 // stop counts as a finish, never a session disappearing from the list.
-export function workspaceActivity(list, workspace, statuses, previousRunning) {
-  const owners = new Map()
-  for (const w of workspace.items) for (const id of w.sessionIds) owners.set(id, w.workspaceId)
+export function workspaceActivity(list, workspace, statuses, previousRunning, forMenu = true) {
+  let owners
+  function workspaceOf(id) {
+    if (!owners) {
+      owners = new Map()
+      for (const w of workspace.items) for (const member of w.sessionIds) owners.set(member, w.workspaceId)
+    }
+    return owners.get(id) ?? ''
+  }
   const activity = {
+    mainSessionId: undefined,
     running: new Set(), pending: new Set(), unread: new Set(),
     runningIds: new Set(), stopped: new Set(), updatedAt: new Map(),
   }
   const archived = new Set(workspace.archivedSessionIds)
-  function mark(key, id, session) {
+  function mark(rootId, id, session) {
     const status = statuses?.get(id)
     const running = status?.running ?? session?.running
-    if (running) {
-      activity.running.add(key)
-      activity.runningIds.add(id)
-    } else if (running === false && previousRunning?.has(id)) {
-      activity.stopped.add(key)
-    }
+    if (running) activity.runningIds.add(id)
+    else if (running === false && previousRunning?.has(id)) activity.stopped.add(workspaceOf(rootId))
+    // While closed, only a stop needs its workspace. Menu counts and the
+    // latest timestamps are always recomputed when opening or applying a rule.
+    if (!forMenu) return
+    const key = workspaceOf(rootId)
+    if (running) activity.running.add(key)
     const time = session?.updatedAt
     if (Number.isFinite(time) && time > (activity.updatedAt.get(key) ?? 0)) activity.updatedAt.set(key, time)
     if (status?.pendingInteraction) activity.pending.add(key)
     if (status ? status.completionUnread : session?.completed) activity.unread.add(key)
   }
   for (const session of Object.values(list.byId)) {
+    // byId includes retained side sessions that are absent from list.ids.
+    // Pick the first main view before filtering archived activity.
+    if (activity.mainSessionId === undefined && session.retainedBy?.mainView > 0) activity.mainSessionId = session.id
     const root = rootSession(list.byId, session)
     if (archived.has(root.id)) continue
-    const key = owners.get(root.id) ?? ''
-    mark(key, session.id, session)
+    mark(root.id, session.id, session)
     for (const child of list.projectionsBySession?.[session.id]?.values?.subagentCatalog ?? []) {
-      mark(key, child.id, list.byId[child.id] ?? child)
+      mark(root.id, child.id, list.byId[child.id] ?? child)
     }
   }
   return activity

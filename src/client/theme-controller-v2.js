@@ -643,6 +643,9 @@ export function createThemeController({ document, window, cssText = '', workbenc
     let viewTransition
     try {
       viewTransition = document.startViewTransition(() => {
+        // Skipping a capture still runs its update callback. A newer request
+        // or teardown may already have superseded this one.
+        if (session.settled) { resolveUpdateReady(false); return }
         session.hostRequest = requestHostScheme(target).then(accepted => {
           if (!accepted && activeTransition?.token === token && !session.settled) {
             finishRevealSession(session, { commit: false })
@@ -668,6 +671,7 @@ export function createThemeController({ document, window, cssText = '', workbenc
       session.updateReady,
     ]).then(([viewReady, updateReady]) => {
       const ready = viewReady && updateReady
+      if (!ready) removeRevealHud(session)
       if (ready && activeTransition?.token === token && !session.settled) {
         createInteractiveScrub(session)
       }
@@ -678,14 +682,11 @@ export function createThemeController({ document, window, cssText = '', workbenc
 
   async function commitRevealScheme(target, origin) {
     const session = createRevealSession(target, { origin })
-    if (!session) return root.dataset.prtsScheme
+    if (!session) return setTheme(target)
     const ready = await session.ready
-    if (!ready) {
-      if (!session.settled) finishRevealSession(session, { commit: false })
-      return session.source
-    }
     if (activeTransition?.token !== session.token || session.settled) return root.dataset.prtsScheme
-    await animateRevealTo(session, 1, session.duration, 'cubic-bezier(.4, 0, .2, 1)')
+    // The host can accept the new scheme even when the browser skips the animation.
+    if (ready) await animateRevealTo(session, 1, session.duration, 'cubic-bezier(.4, 0, .2, 1)')
     if (!(await session.hostRequest)) {
       if (!session.settled) finishRevealSession(session, { commit: false })
       return session.source
@@ -784,6 +785,7 @@ export function createThemeController({ document, window, cssText = '', workbenc
     const animate = canAnimateScheme(options) && target !== root.dataset.prtsScheme
 
     if (animate) return commitAnimatedScheme(target, options.origin)
+    if (activeTransition) cancelActiveTransition()
 
     const commit = () => {
       if (disposed || revision !== setRevision) return root.dataset.prtsScheme

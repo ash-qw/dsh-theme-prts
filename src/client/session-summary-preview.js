@@ -170,6 +170,15 @@ export function latestToolCall(snapshot) {
   return records.length ? {...records[0], records} : undefined
 }
 
+function sameToolPreview(previous, next) {
+  if (!previous || !next) return previous === next
+  return previous.records.length === next.records.length && next.records.every((record, index) => {
+    const old = previous.records[index]
+    return record.key === old.key && record.name === old.name
+      && record.status === old.status && record.summary === old.summary
+  })
+}
+
 export function completedPreviewReplies(snapshot) {
   const replies = []
   const latestTurn = snapshot?.timeline?.turnOrder?.at(-1)
@@ -253,22 +262,32 @@ function previewStatusFields(status) {
       pending?.questions, pending?.callId, pending?.toolName, pending?.reason, pending?.displayReason])]
 }
 
+function approvalCall(snapshot, callId) {
+  const matches = root => root?.callId === callId && !('kind' in root) && root.phase === 'start'
+  // DSH's per-kind index includes hidden calls. A pending request can also
+  // outlive its turn, so a miss must still check the complete node store.
+  const turn = snapshot?.timeline?.turnOrder?.at(-1)
+  if (turn !== undefined) {
+    const calls = snapshot.nodes?.turnDataSource?.(turn, 'tool-call')?.getSnapshot()
+    for (const call of calls ?? []) if (matches(call.root)) return call.root
+  }
+  for (const node of snapshot?.nodes?.values?.() ?? []) {
+    if (node.kind === 'tool-call' && matches(node.data?.root)) return node.data.root
+  }
+}
+
 export function approvalCallDetails(snapshot, pending) {
   if (!pending?.callId) return undefined
-  for (const node of snapshot?.nodes?.values?.() ?? []) {
-    const root = node.kind === 'tool-call' ? node.data?.root : undefined
-    if (!root || root.callId !== pending.callId || 'kind' in root || root.phase !== 'start') continue
-    const raw = root.argsRaw
-    if (typeof raw !== 'string') return undefined
-    try {
-      const args = JSON.parse(raw)
-      if (args && typeof args === 'object' && !Array.isArray(args) && typeof args.command === 'string') {
-        const {command, ...rest} = args
-        return {command, parameters: Object.keys(rest).length ? JSON.stringify(rest, null, 2) : ''}
-      }
-      return {parameters: JSON.stringify(args, null, 2)}
-    } catch { return {parameters: raw} }
-  }
+  const raw = approvalCall(snapshot, pending.callId)?.argsRaw
+  if (typeof raw !== 'string') return undefined
+  try {
+    const args = JSON.parse(raw)
+    if (args && typeof args === 'object' && !Array.isArray(args) && typeof args.command === 'string') {
+      const {command, ...rest} = args
+      return {command, parameters: Object.keys(rest).length ? JSON.stringify(rest, null, 2) : ''}
+    }
+    return {parameters: JSON.stringify(args, null, 2)}
+  } catch { return {parameters: raw} }
 }
 
 export function createSessionSummaryPreview({ document, window, sessions, getSessions, getUiConversation, getSessionStatus, openSession, getPreviewPreferences, onVisibilityChange, onPreviewClosed, onAnswerSubmitted }) {
@@ -518,7 +537,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     toolSection.setAttribute('data-prts-preview-tool', '')
     toolSection.hidden = true
     body.before(toolSection)
-    let previousTool, currentTool
+    let currentTool
     const toolEntry = panel.ownerDocument.createElement('button')
     toolEntry.type = 'button'
     toolEntry.setAttribute('data-prts-tool-entry', '')
@@ -533,9 +552,6 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
     toolEntry.addEventListener('focus', () => openToolDetail())
     toolEntry.addEventListener('click', () => openToolDetail())
     const renderTool = tool => {
-      const signature = JSON.stringify(tool)
-      if (signature === previousTool) return
-      previousTool = signature
       currentTool = tool
       toolSection.hidden = !tool
       if (!tool) {
@@ -831,9 +847,10 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       const running = state === 'ongoing'
       const outputPhase = running ? assistantOutputPhase(snapshot) : undefined
       const tool = running && getPreviewPreferences?.().previewTools !== false ? latestToolCall(snapshot) : undefined
+      const toolChanged = !sameToolPreview(currentTool, tool)
       const replies = running && source ? selectReplies(snapshot, replyLimit()) : undefined
       if (fromChatUpdate && running && current.state === state && outputPhase === previousOutputPhase
-        && replies === historyKeys && JSON.stringify(tool) === previousTool) return
+        && replies === historyKeys && !toolChanged) return
       previousOutputPhase = outputPhase
       if (current.state && current.state !== state) {
         current.sticky = true
@@ -877,7 +894,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
         }))
       }
       choices.hidden = !labels.length
-      renderTool(tool)
+      if (toolChanged) renderTool(tool)
       if (replies) {
         panel.toggleAttribute('data-prts-preview-empty', !replies.length && !tool)
         if (replies === historyKeys) return
@@ -946,7 +963,7 @@ export function createSessionSummaryPreview({ document, window, sessions, getSes
       }
       hideDetail()
       historyKeys = []
-      const excerpt = latestAssistantReply(snapshot)
+      const excerpt = question ? '' : latestAssistantReply(snapshot)
       panel.toggleAttribute('data-prts-preview-empty', !question && !excerpt)
       const text = question
         ? pendingPreviewText(pending, kind)

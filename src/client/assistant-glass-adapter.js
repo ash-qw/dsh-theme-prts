@@ -31,7 +31,8 @@ function isElement(node) {
 }
 
 function classTokenEndsWith(node, suffix) {
-  return isElement(node) && [...(node.classList ?? [])].some(token => token.endsWith(suffix))
+  for (const token of node.classList) if (token.endsWith(suffix)) return true
+  return false
 }
 
 function isExcluded(node, step) {
@@ -53,6 +54,16 @@ function closestBody(node, step) {
 }
 
 function bodyFromStep(step) {
+  // DSH's AssistantMarkdown has exactly one root and body. Only take this
+  // shortcut for the native seat. Other renderers can have decorative bodies.
+  const slot = step.firstElementChild
+  if (step.childElementCount === 1 && slot.matches('[data-slot="conversation.chat.node"][data-plugin="@deepseek-ai/dsh-client-ui-chat"]')
+    && slot.childElementCount === 1) {
+    const root = slot.firstElementChild
+    const body = root.firstElementChild
+    if (root.childElementCount === 1 && classTokenEndsWith(root, '_root')
+      && classTokenEndsWith(body, '_body') && !isExcluded(body, step)) return body
+  }
   const contentHints = [...(step.querySelectorAll?.(CONTENT_HINT_SELECTOR) ?? [])]
   for (const hint of contentHints) {
     if (isExcluded(hint, step)) continue
@@ -120,7 +131,13 @@ function avatarOwner(node) {
 }
 
 function hasAvatarContent(surface) {
-  return Boolean(surface?.textContent?.trim() || surface?.querySelector('img,video,audio,canvas,svg'))
+  if (!surface) return false
+  // Stop at the first nonblank text node instead of joining the entire reply.
+  const text = surface.ownerDocument.createTreeWalker(surface, 4 /* SHOW_TEXT */)
+  for (let node = text.nextNode(); node; node = text.nextNode()) {
+    if (/\S/.test(node.data)) return true
+  }
+  return Boolean(surface.querySelector('img,video,audio,canvas,svg'))
 }
 
 function containsAvatarRows(node) {
@@ -188,12 +205,10 @@ export function createAssistantGlassAdapter({ document, window, avatarImage = ''
         if (!node.closest('[hidden], [data-turn-process-hidden="true"]')) groups.delete(scope)
         continue
       }
-      const duplicate = avatarOwner(node) !== node
-      const surface = avatarSurface(node)
-      const hasContent = !duplicate && hasAvatarContent(surface)
-      if (!duplicate && !hasContent) emptySteps.add(node)
-      const eligible = hasContent && node.getAttribute('data-chat-group-part') !== 'reasoning'
-        && !node.closest('[hidden], [data-turn-process-hidden="true"]')
+      const candidate = node.getAttribute('data-chat-group-part') !== 'reasoning' && avatarOwner(node) === node
+      const hasContent = candidate && hasAvatarContent(avatarSurface(node))
+      if (candidate && !hasContent) emptySteps.add(node)
+      const eligible = hasContent && !node.closest('[hidden], [data-turn-process-hidden="true"]')
       const show = eligible && !groups.has(scope)
       if (show) groups.add(scope)
       if (show) node.removeAttribute('data-prts-avatar-hidden')
@@ -358,11 +373,11 @@ export function createAssistantGlassAdapter({ document, window, avatarImage = ''
       const attribute = mutation.attributeName
       if (attribute === 'hidden' || attribute === 'data-turn-process-hidden') return containsAvatarRows(target)
       if (['data-chat-flow-kind', 'data-message-role', 'data-chat-group-part', 'data-turn-trigger'].includes(attribute)) return true
+      if (stableContentMutation || !['class', 'data-markdown', 'data-slot'].includes(attribute)) return false
       const step = avatarOwner(target)
-      return step && step.getAttribute('data-chat-group-part') !== 'reasoning'
-        && !stableContentMutation && !isExcluded(target, step)
-        && ['class', 'data-markdown', 'data-slot'].includes(attribute)
+      return step && step.getAttribute('data-chat-group-part') !== 'reasoning' && !isExcluded(target, step)
     }
+    if (mutation.type === 'characterData' && !emptySteps.size && /\S/.test(target.data)) return false
     const element = isElement(target) ? target : target.parentElement
     const step = avatarOwner(element)
     if (mutation.type === 'childList'

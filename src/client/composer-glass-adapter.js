@@ -1,3 +1,5 @@
+import { includesMatch, targetsChatFlow } from './rc7-adapter.js'
+
 const CONTROL_ATTRIBUTE = 'data-prts-glass-control'
 const MENU_ATTRIBUTE = 'data-prts-glass-menu'
 const COMPOSER_SIGNAL_ATTRIBUTE = 'data-prts-composer-signal'
@@ -86,23 +88,26 @@ export function createComposerGlassAdapter({ document, window, root }) {
       return mutation.target.matches(COMPOSER_RELEVANCE_SELECTOR)
         || ownedControls.has(mutation.target) || ownedMenus.has(mutation.target)
     }
-    return [...mutation.addedNodes, ...mutation.removedNodes].some(node => node.nodeType === 1
-      && (node.matches(COMPOSER_RELEVANCE_SELECTOR) || node.querySelector(COMPOSER_RELEVANCE_SELECTOR)))
+    // DSH mounts history rows separately from the composer seat. A row's
+    // own menu trigger is unrelated, but an embedded card or popup matters.
+    const selector = targetsChatFlow(mutation) ? IMMEDIATE_SELECTOR : COMPOSER_RELEVANCE_SELECTOR
+    return [...mutation.addedNodes, ...mutation.removedNodes].some(node => includesMatch(node, selector))
   }
 
   function onMutations(mutations) {
-    const relevant = mutations.filter(mutationTouchesComposer)
-    if (!relevant.length) return
-    // Attach the signal in the same batch as the new composer, before layout.
-    const scanImmediately = relevant.some(mutation =>
-      (mutation.type === 'attributes' && ['aria-expanded', 'aria-controls', 'data-composer-card'].includes(mutation.attributeName))
-      || [...(mutation.addedNodes ?? [])].some(node => node.nodeType === 1
-        && (node.matches(IMMEDIATE_SELECTOR) || node.querySelector(IMMEDIATE_SELECTOR))),
-    )
-    if (scanImmediately) {
-      cancelScan()
-      scan()
-    } else queueScan()
+    let relevant = false
+    for (const mutation of mutations) {
+      if (!mutationTouchesComposer(mutation)) continue
+      relevant = true
+      // One immediate scan sees the final DOM for the entire batch.
+      if (['aria-expanded', 'aria-controls', 'data-composer-card'].includes(mutation.attributeName)
+        || [...mutation.addedNodes].some(node => includesMatch(node, IMMEDIATE_SELECTOR))) {
+        cancelScan()
+        scan()
+        return
+      }
+    }
+    if (relevant) queueScan()
   }
 
   function cancelScan() {

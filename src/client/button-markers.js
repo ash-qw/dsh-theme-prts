@@ -44,19 +44,20 @@ export function createButtonMarkers({ document, window, root, markers, attribute
         const button = record.target.closest?.('button')
         if (button) pending.add(button)
         for (const node of record.addedNodes) collect(node)
-        // Drafts replace small subtrees (including the placeholder). Check
-        // those locally while still releasing removed approval controls.
-        if (!removed && record.removedNodes.length && isComposerMutation(record)) {
-          for (const node of record.removedNodes) {
-            if (owned.has(node)) pending.add(node)
-            if (node.childElementCount) {
-              for (const button of node.querySelectorAll('button')) if (owned.has(button)) pending.add(button)
-            }
-          }
-        } else if (!removed) {
+        if (removed || !record.removedNodes.length || !owned.size) continue
+        // Local edits replace markup inside the same row. On row removal a
+        // button may already have moved out of that subtree before delivery.
+        const local = button || record.target.closest?.('[data-streaming], [data-prts-ai-surface]') || isComposerMutation(record)
+        if (!local) {
           for (const node of record.removedNodes) {
             if (node.nodeType === 1) { removed = true; break }
           }
+          continue
+        }
+        for (const node of record.removedNodes) {
+          if (owned.has(node)) pending.add(node)
+          if (!node.childElementCount) continue
+          for (const button of node.querySelectorAll('button')) if (owned.has(button)) pending.add(button)
         }
       }
     }

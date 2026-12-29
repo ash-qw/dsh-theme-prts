@@ -41,8 +41,9 @@ test('@redesign facility cards keep fixed-left spines, equal heights, and sequen
   await expect(sessionTree).toHaveCSS('overflow-x', 'hidden')
   const sessionTreeClientHeight = await sessionTree.evaluate(node => node.clientHeight)
   const face = workspace.locator('[data-prts-facility-face="workspace"]')
-  const workspaceSpine = await workspace.evaluate(row => getComputedStyle(row, "::before").backgroundColor)
-  expect(workspaceSpine).toBe("rgb(51, 204, 255)")
+  const spineSurface = '[data-prts-facility-spine] [data-prts-facility-layer="surface"]'
+  await expect(workspace.locator(spineSurface)).toBeVisible()
+  await expect(workspace.locator(spineSurface)).toHaveCSS('fill', 'rgb(51, 204, 255)')
   const expandedX = await face.evaluate(node => node.getBoundingClientRect().x)
   await workspace.evaluate(row => row.setAttribute('aria-expanded', 'false'))
   await expect.poll(async () => Math.round(expandedX - await face.evaluate(node => node.getBoundingClientRect().x))).toBe(6)
@@ -78,12 +79,11 @@ test('@redesign facility cards keep fixed-left spines, equal heights, and sequen
   expect(geometry.animationDelays).toEqual(['0.055s', '0.125s'])
 
   const session = page.locator('[data-prts-session-row]')
-  const colors = await session.evaluate(row => ({
-    spine: getComputedStyle(row, '::before').backgroundColor,
-    face: getComputedStyle(row.querySelector('[data-prts-facility-face]')).backgroundColor,
-  }))
-  expect(colors.spine).toBe('rgb(255, 204, 0)')
-  expect(colors.face).not.toBe(colors.spine)
+  const sessionFace = session.locator('[data-prts-facility-face] [data-prts-facility-layer="surface"]')
+  await expect(session.locator(spineSurface)).toBeVisible()
+  await expect(session.locator(spineSurface)).toHaveCSS('fill', 'rgb(255, 204, 0)')
+  await expect(sessionFace).toBeVisible()
+  await expect(sessionFace).not.toHaveCSS('fill', 'rgb(255, 204, 0)')
 
   await expect(session.locator('[data-prts-row-projection]')).toHaveCount(0)
   const pickup = session.locator('[data-prts-session-pickup]')

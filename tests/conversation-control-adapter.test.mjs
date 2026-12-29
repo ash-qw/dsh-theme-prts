@@ -134,6 +134,52 @@ test('rebinds a replaced conversation region and releases its shared frame',()=>
 })
 
 
+test('native clock actions still follow their final owner and leave special controls alone', async t => {
+  const { window } = new JSDOM(`<main data-prts-region="operation">
+    <article data-chat-flow-kind="turn-tail"><div data-clock="end">
+      <button class="host_action" id="copy">复制</button>
+      <div data-produced-files-row><button class="plugin_action" id="file">文件</button></div>
+      <div data-quote-preview><button class="plugin_action" id="quote">引用</button></div>
+      <div data-approval-key><button class="plugin_action" id="approve">允许</button></div>
+    </div></article>
+  </main>`)
+  const { document } = window
+  const adapter = createConversationControlAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const kind = id => document.getElementById(id).getAttribute(CONVERSATION_CONTROL_ATTRIBUTE)
+  assert.equal(kind('copy'), 'micro')
+  assert.equal(kind('file'), 'file')
+  assert.equal(kind('quote'), null)
+  assert.equal(kind('approve'), 'cta')
+  document.querySelector('[data-clock]').setAttribute('role', 'dialog')
+  await Promise.resolve()
+  assert.equal(kind('copy'), 'cta')
+  document.querySelector('[data-clock]').removeAttribute('role')
+  document.querySelector('[data-approval-key]').append(document.getElementById('copy'))
+  await Promise.resolve()
+  assert.equal(kind('copy'), 'cta')
+})
+
+test('unrelated body portals avoid a document scan while a wrapped modal is still detected and released', async t => {
+  const { window } = new JSDOM('<main data-prts-region="operation"></main>', { pretendToBeVisual: true })
+  const { document } = window
+  const adapter = createConversationControlAdapter({ document, window })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const queries = t.mock.method(document, 'querySelectorAll')
+  const modalScans = () => queries.mock.calls.filter(call => call.arguments[0].includes('dialog[open]')).length
+  document.body.insertAdjacentHTML('beforeend', '<section><div role="tooltip">提示</div></section>')
+  await Promise.resolve()
+  assert.equal(modalScans(), 0)
+  document.body.insertAdjacentHTML('beforeend', '<section><div role="dialog" aria-modal="true"></div></section>')
+  await Promise.resolve()
+  assert.equal(modalScans(), 1)
+  document.body.lastElementChild.remove()
+  await Promise.resolve()
+  assert.equal(modalScans(), 2)
+})
+
 test('copy controls keep their classification from submission echo to durable message', async () => {
   const dom = new JSDOM(`<main data-prts-region="operation">
     <div class="host_userRow" data-submission-echo><button id="copy">复制</button></div>

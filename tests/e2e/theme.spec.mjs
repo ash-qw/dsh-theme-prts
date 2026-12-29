@@ -326,9 +326,17 @@ test('renders user and assistant as directional chat bubbles with speaker avatar
   await expect(root).toHaveAttribute('data-prts-glass', 'standard')
   await expect(root).toHaveAttribute('data-prts-conversation-style', 'deck-chat')
   await expect(assistantBody).toHaveAttribute('data-prts-ai-surface', 'body')
-  await assistantBody.evaluate(node => node.removeAttribute('data-prts-ai-surface'))
+  await expect(assistantStep).toHaveAttribute('data-prts-ai-surface-state', 'body')
+  // Before the adapter resolves a new row, neither marker exists.
+  await assistantStep.evaluate(step => {
+    step.removeAttribute('data-prts-ai-surface-state')
+    step.querySelector('.fixture_body').removeAttribute('data-prts-ai-surface')
+  })
   await expect(assistantBody).toHaveCSS('border-radius', '0px 18px 18px')
-  await assistantBody.evaluate(node => node.setAttribute('data-prts-ai-surface', 'body'))
+  await assistantStep.evaluate(step => {
+    step.setAttribute('data-prts-ai-surface-state', 'body')
+    step.querySelector('.fixture_body').setAttribute('data-prts-ai-surface', 'body')
+  })
   expect(await root.evaluate(node => node.style.getPropertyValue('--prts-assistant-avatar-image'))).toContain('data:image/png;base64')
   expect(await userTurn.evaluate(node => getComputedStyle(node, '::after').content)).toBe('"我"')
   expect(await assistantStep.evaluate(node => getComputedStyle(node, '::before').backgroundImage)).toContain('data:image/png;base64')

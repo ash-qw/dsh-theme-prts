@@ -91,6 +91,7 @@ for(const attribute of ['data-presented-file','data-changed-files','data-tool="s
 })
 
 test('nearby standalone buttons continue across a short gap without restarting entry',async({page})=>{
+  await page.clock.install()
   await page.addInitScript(()=>localStorage.setItem('dsh.ui.prts.v1',JSON.stringify({version:12,enabled:true,bootAnimation:false})))
   await page.goto('/tests/fixtures/rc2-harness.html')
   await expect(page.locator('[data-prts-session-row]').first()).toBeVisible()
@@ -103,18 +104,20 @@ test('nearby standalone buttons continue across a short gap without restarting e
   })
   await page.locator('#near-a').hover()
   await expect(page.locator('[data-prts-body-target-frame]')).toHaveCSS('opacity','1')
-  const sample=await page.evaluate(async()=>{
-    const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve))
-    const move=(node,x,y)=>node.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:x,clientY:y}))
-    const a=document.querySelector('#near-a').getBoundingClientRect()
+  // Two real frames can exceed the short handoff window on a busy machine.
+  await page.clock.pauseAt(await page.evaluate(()=>Date.now()+1000))
+  const a=await page.locator('#near-a').boundingBox()
+  const b=await page.locator('#near-b').boundingBox()
+  await page.mouse.move(a.x+a.width+5,a.y+16)
+  await page.clock.runFor(32)
+  await page.mouse.move(b.x+16,b.y+16)
+  await page.clock.runFor(32)
+  const sample=await page.evaluate(()=>{
     const b=document.querySelector('#near-b').getBoundingClientRect()
-    move(document.querySelector('#nearby-buttons'),a.right+5,a.top+16)
-    await tick();await tick()
-    move(document.querySelector('#near-b'),b.x+16,b.y+16)
-    await tick();await tick()
     const frame=document.querySelector('[data-prts-body-target-frame]')
     return {alpha:Number(frame.style.opacity),x:new DOMMatrix(frame.firstElementChild.style.transform).m41,destination:b.x-5}
   })
+  await page.clock.resume()
   expect(sample.alpha).toBeGreaterThan(.75)
   expect(sample.x).toBeLessThan(sample.destination-1)
   await expect(page.locator('#near-b')).toHaveAttribute('data-prts-corner-target','')

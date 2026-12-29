@@ -1,4 +1,5 @@
 import { isMotionReduced, MOTION_QUERY } from './motion.js'
+import { targetsChatFlow } from './rc7-adapter.js'
 
 const PHONE_BREAKPOINT = 640
 const TABLET_BREAKPOINT = 1024
@@ -1950,7 +1951,7 @@ export function createParticleFieldAdapter({ document, window, emblem = '', embl
             for (const mutation of mutations) {
               if (mutation.target?.closest?.('[data-prts-particle-layer], [data-prts-ambient-layer]')) continue
               if (operation?.contains?.(mutation.target)) contentChanged = true
-              if (mountChanged) continue
+              if (mountChanged || targetsChatFlow(mutation)) continue
               for (const node of [...mutation.addedNodes, ...mutation.removedNodes]) {
                 if (node?.nodeType !== 1) continue
                 if (node.matches?.('[data-prts-region="operation"], [data-conversation-scroll]')

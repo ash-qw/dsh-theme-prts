@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { indexCssSelectors } from '../scripts/css-selector-index.mjs'
+import { compileThemeCss } from '../scripts/compile-css.mjs'
 
 test('indexes equal-specificity attribute subjects without changing declarations', () => {
   const source = 'html[data-dsh-prts] :is([data-first], [data-second]) { color: var(--ink); }'
@@ -11,6 +12,35 @@ test('indexes tag and class subjects', () => {
   assert.equal(indexCssSelectors('main :is(p, li){color:red}'), 'main p,main li{color:red}')
   assert.equal(indexCssSelectors('main :is(h1, h2){color:red}'), 'main h1,main h2{color:red}')
   assert.equal(indexCssSelectors('main :is(.first, .second){color:red}'), 'main .first,main .second{color:red}')
+})
+
+test('keeps zero specificity when indexing cursor subjects with nested conditions', () => {
+  const source = 'main :where(p, pre .line, code:has(> .line)):not(:where(button, a) *){cursor:text}'
+  assert.equal(indexCssSelectors(source), [
+    'main :where(p):not(:where(button, a) *)',
+    'main :where(pre .line):not(:where(button, a) *)',
+    'main :where(code:has(> .line)):not(:where(button, a) *)',
+  ].join(',') + '{cursor:text}')
+  const quoted = ':where([title="a,b)"], .text)::before{content:""}'
+  const expanded = ':where([title="a,b)"])::before,:where(.text)::before{content:""}'
+  assert.equal(indexCssSelectors(quoted), expanded)
+  assert.equal(indexCssSelectors(expanded), expanded)
+})
+
+test('indexes nested Markdown cursor targets after lowering the parent scope', async () => {
+  const css = await compileThemeCss('main { & :where([data-markdown], .markdown) { &:not(:where(button, a)) { cursor: default } & :where(p, li) { cursor: text } } }')
+  assert.equal(css, 'main :where([data-markdown]):not(:where(button,a)),main :where(.markdown):not(:where(button,a)){cursor:default}'
+    + 'main :where([data-markdown],.markdown) :where(p),main :where([data-markdown],.markdown) :where(li){cursor:text}')
+})
+
+test('indexes qualified native controls and backdrop subjects without moving the shared condition', () => {
+  const suffix = ':not(:has([data-action-ongoing], [aria-expanded="true"]))'
+  assert.equal(indexCssSelectors('main :is([data-clock=start],[data-clock=end])' + suffix + '{color:red}'),
+    'main [data-clock=start]' + suffix + ',main [data-clock=end]' + suffix + '{color:red}')
+  assert.equal(indexCssSelectors(':is(.frame, .ghost)::backdrop{color:red}'),
+    '.frame::backdrop,.ghost::backdrop{color:red}')
+  const mixed = 'main :is(button, [role="button"]):not([hidden]){color:red}'
+  assert.equal(indexCssSelectors(mixed), mixed)
 })
 
 test('keeps the complete branch specificity equal rather than counting only the last subject', () => {

@@ -13,14 +13,13 @@ function hasInterleavedDeclarations(node) {
   return false
 }
 
-// Index before and after lowering nesting. esbuild generates the leaner
-// selectors, but hoists declarations after nested rules. Use the modern
-// PostCSS transform for those subtrees so their cascade order stays intact.
+// Index only after lowering nesting. Expanding a parent list earlier makes
+// the compiler repeat its entire scope in :is() around each nested rule.
+// Use PostCSS where esbuild would hoist declarations past nested rules.
 export async function compileThemeCss(source) {
   const parsed = postcss.parse(source)
   parsed.walkComments(comment => comment.remove())
-  const indexed = postcss.parse(indexCssSelectors(parsed.toString()))
-  const parts = await Promise.all(indexed.nodes.map(async node => {
+  const parts = await Promise.all(parsed.nodes.map(async node => {
     if (!hasInterleavedDeclarations(node)) return node.toString() + (node.type === 'atrule' && !node.nodes ? ';' : '')
     return (await postcss([postcssNesting({ edition: '2024-02' })])
       .process(node.toString(), { from: undefined })).css
