@@ -2,7 +2,7 @@ import { createWorkspaceOrganizer } from './workspace-organizer.js'
 import { setText } from './set-text.js'
 import { createRunningMarker, createSessionStatusSignal } from './session-status-markers.js'
 import { createSessionCardReveal } from './session-card-reveal.js'
-import { deferSessionTime, playSessionUnpin, queueSessionPin } from './session-pin.js'
+import { deferSessionTime, queueSessionPin, queueSessionUnpin } from './session-pin.js'
 import { createSessionSummaryPreview, previewInteractionKind, scrollSummaryTitle } from './session-summary-preview.js'
 import { ensureFacilityGraphic, ensureFacilityTextureDefs, ensurePickupBars, ensureSessionLifeline, renderFacilityGraphic } from './facility-vector.js'
 import { createSessionLifelineAnimator } from './session-lifeline.js'
@@ -45,7 +45,7 @@ const SESSION_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
 // Match the gap DSH uses to group wheel events into one gesture.
 const SCROLL_IDLE_MS = 100
 const PICKUP_IDLE_MS = 3000
-const LEAVING_PIN = '[data-prts-pin-pending="leaving"]'
+const LEAVING_PIN = '[data-prts-pin-pending="held"], [data-prts-pin-pending="leaving"]'
 const SUMMARY_LABELS = Object.freeze({
   warning: '等待处理的会话',
   ongoing: '运行中的会话',
@@ -439,7 +439,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
   function clearSummaryEffects() { clearSummaryHover(); preview.stop(false); for (const entry of summaryGroups.values()) entry.dispose(); for (const stop of stopTitles.values()) stop(); stopTitles.clear(); summaryGroups.clear() }
   let rowCache = new Map()
   let owned = new Set()
-  let pinStates = new Map()
+  let sessionPins = new Map()
   let vectorOwners = new Set()
   const dirtyVectors = new Map()
   const vectorSizes = new WeakMap()
@@ -1367,18 +1367,22 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         // A pinned copy can coexist with the ordinary row. Wait for all
         // copies before deciding that the session lost its pin.
         if (id && !nextPins.get(id)) {
-          const pinned = Boolean(pin)
-          nextPins.set(id, pinned)
-          if (pinned && pinStates.get(id) === false) {
-            row.querySelector(LEAVING_PIN)?.remove()
-            if (pin.querySelector(':scope > svg')) queueSessionPin(pin)
-          } else if (!pinned && pinStates.get(id)) {
+          const previous = sessionPins.get(id)
+          nextPins.set(id, pin)
+          // Carry an unplayed landing across a remount. A reversal during
+          // the glide just keeps the blade in its original state.
+          const awaitingLanding = previous && previous !== pin && previous.dataset.prtsPinPending === ''
+          if (pin && (previous === null || awaitingLanding)) {
+            const leaving = row.querySelector(LEAVING_PIN)
+            leaving?.remove()
+            if (leaving?.dataset.prtsPinPending !== 'held' && pin.querySelector(':scope > svg')) queueSessionPin(pin)
+          } else if (!pin && previous && !awaitingLanding) {
             unpinned.set(id, row)
           }
         }
       }
       for (const [id, row] of unpinned) {
-        if (!nextPins.get(id)) playSessionUnpin(row)
+        if (!nextPins.get(id)) queueSessionUnpin(row)
       }
       syncSummary(section, next, summaries, nextRows)
     } else {
@@ -1406,7 +1410,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     syncVectorOwners(nextVectorOwners)
     if (hoverRow && !nextRows.has(hoverRow)) clearRowHover()
     rowCache = nextRows
-    pinStates = nextPins
+    sessionPins = nextPins
     owned = next
     syncSessionReveal(root)
   }
@@ -1428,7 +1432,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     dirtyVectors.clear()
     owned.clear()
     rowCache.clear()
-    pinStates.clear()
+    sessionPins.clear()
     summaryRoot?.remove()
     summaryRoot = undefined
     summarySignature = ''

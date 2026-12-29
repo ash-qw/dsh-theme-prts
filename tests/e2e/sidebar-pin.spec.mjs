@@ -348,25 +348,25 @@ test('the timestamp stays hidden from menu close through the last blade landing'
   expect(await time.boundingBox()).toEqual(position)
 })
 
-async function pauseWithdrawal(page, style) {
+async function pausePinBlades(page, style, phase = 'leaving') {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.addInitScript(sessionPinStyle => {
+  await page.addInitScript(({ sessionPinStyle, phase }) => {
     localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
       version: 12, enabled: true, bootAnimation: false, sessionPinStyle,
     }))
     const animate = Element.prototype.animate
     Element.prototype.animate = function (frames, options) {
       const animation = animate.call(this, frames, options)
-      if (this.dataset.prtsPinPending === 'leaving' && options.pseudoElement) animation.pause()
+      if (this.dataset.prtsPinPending === phase && options.pseudoElement) animation.pause()
       return animation
     }
-  }, style)
+  }, { sessionPinStyle: style, phase })
   await page.goto('/tests/fixtures/rc7-harness.html')
   return page.locator('[data-prts-session-row]').first()
 }
 
 test('unpinning withdraws both blades in place before the timestamp returns', async ({ page }) => {
-  const row = await pauseWithdrawal(page, 'lappland')
+  const row = await pausePinBlades(page, 'lappland')
   const time = row.locator('[data-prts-session-time]')
   const leaving = row.locator('[data-prts-pin-pending="leaving"]')
   await row.evaluate(node => {
@@ -407,7 +407,7 @@ test('unpinning withdraws both blades in place before the timestamp returns', as
 })
 
 test('a second copy does not trigger withdrawal and re-pinning clears an unfinished exit', async ({ page }) => {
-  const row = await pauseWithdrawal(page, 'skadi')
+  const row = await pausePinBlades(page, 'skadi')
   const add = () => row.locator('.sessionTime').evaluate(node =>
     node.insertAdjacentHTML('afterend', '<span aria-label="Pinned"><svg></svg></span>'))
   await add()
@@ -426,6 +426,107 @@ test('a second copy does not trigger withdrawal and re-pinning clears an unfinis
   await add()
   await expect(leaving).toHaveCount(0)
   await expect(row.locator('[data-prts-session-pin]')).toHaveAccessibleName('Pinned')
+})
+
+for (const action of ['pin', 'unpin']) {
+  test(`${action} waits for the card to finish moving, including a replacement glide`, async ({ page }) => {
+    await pausePinBlades(page, 'lappland', action === 'pin' ? 'landing' : 'leaving')
+    const row = page.locator('[data-prts-session-row][data-session-id="fixture-session"]')
+    const pin = row.locator('[data-prts-session-pin]')
+    const time = row.locator('[data-prts-session-time]')
+    const indicator = '<span aria-label="Pinned"><svg></svg></span>'
+    await row.evaluate((node, initial) => {
+      node.ariaSelected = 'false'
+      node.insertAdjacentHTML(initial ? 'beforebegin' : 'afterend',
+        '<div class="sessionRow" role="treeitem" aria-selected="true" data-session-id="neighbor"><span class="title">Other session</span></div>')
+      node.querySelector('.sessionTime').outerHTML =
+        `<span class="fixture_rowResting"><span class="fixture_timestamp">3小时</span>${initial}</span>`
+    }, action === 'unpin' ? indicator : '')
+    await expect(time).toHaveCSS('opacity', '1')
+    if (action === 'unpin') await expect(pin).toBeVisible()
+
+    const waiting = await row.evaluate(async (node, { action, indicator }) => {
+      // DSH cancels an in-flight translation and starts another in the same commit.
+      const glide = dy => node.animate([
+        { transform: `translate(0, ${dy}px)`, opacity: 1 }, { transform: 'translate(0, 0)', opacity: 1 },
+      ], { duration: 10000, easing: 'ease-out', id: 'reorder' })
+      const sample = async () => {
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+        const marker = node.querySelector('[data-prts-session-pin]')
+        const rect = node.getBoundingClientRect()
+        return {
+          inFront: node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)),
+          visibility: marker && getComputedStyle(marker).visibility,
+          animations: marker?.getAnimations({ subtree: true }).length,
+          time: getComputedStyle(node.querySelector('.fixture_timestamp')).opacity,
+        }
+      }
+      const delta = document.querySelector('[data-session-id="neighbor"]').getBoundingClientRect().top - node.getBoundingClientRect().top
+      if (action === 'pin') node.querySelector('.fixture_rowResting').insertAdjacentHTML('beforeend', indicator)
+      else node.querySelector('[aria-label="Pinned"]').remove()
+      const first = glide(delta)
+      const before = await sample()
+      first.cancel()
+      if (action === 'pin') {
+        const marker = node.querySelector('[aria-label="Pinned"]')
+        marker.replaceWith(marker.cloneNode(true))
+      }
+      glide(delta * .9)
+      // Neither the row's fade nor its children's motion should hold up the marker.
+      node.animate({ opacity: [.9, 1] }, 10000)
+      node.querySelector('.title').animate({ transform: ['translateX(6px)', 'none'] }, 10000)
+      return [before, await sample()]
+    }, { action, indicator })
+    const pending = { inFront: true, visibility: action === 'pin' ? 'hidden' : 'visible', animations: 0, time: '0' }
+    expect(waiting).toEqual([pending, pending])
+
+    await row.evaluate(node => node.getAnimations().find(a => a.id === 'reorder').finish())
+    await expect.poll(() => pin.evaluate(node => node.getAnimations({ subtree: true })
+      .map(a => a.effect.pseudoElement).filter(Boolean).sort())).toEqual(['::after', '::before'])
+    await expect(row).toHaveCSS('z-index', 'auto')
+    await expect(time).toHaveCSS('opacity', '0')
+    await pin.evaluate(node => node.getAnimations({ subtree: true }).forEach(a => a.finish()))
+    await expect(time).toHaveCSS('opacity', '1')
+    await expect(pin).toHaveCount(action === 'pin' ? 1 : 0)
+    await expect(row.locator('[data-prts-pin-pending]')).toHaveCount(0)
+  })
+}
+
+test('reversing a pin change mid-glide keeps the original marker visibility', async ({ page }) => {
+  const row = await pausePinBlades(page, 'skadi')
+  const marker = row.locator('[data-prts-session-pin]')
+  const toggle = async () => row.evaluate(async node => {
+    const current = node.querySelector('[aria-label="Pinned"]')
+    if (current) current.remove()
+    else node.querySelector('.sessionTime').insertAdjacentHTML('afterend', '<span aria-label="Pinned"><svg></svg></span>')
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+  })
+  const glide = () => row.evaluate(node => {
+    node.animate({ transform: ['translateY(43px)', 'none'] }, { duration: 10000, id: 'reorder' })
+  })
+  const settle = () => row.evaluate(async node => {
+    node.getAnimations().find(a => a.id === 'reorder').finish()
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+  })
+
+  await glide()
+  await toggle()
+  await expect(marker).toBeHidden()
+  await toggle()
+  await expect(marker).toHaveCount(0)
+  await settle()
+  await expect(marker).toHaveCount(0)
+
+  await toggle()
+  await expect(marker).not.toHaveAttribute('data-prts-pin-pending')
+  await glide()
+  await toggle()
+  await expect(marker).toBeVisible()
+  await toggle()
+  await expect(marker).toBeVisible()
+  await settle()
+  await expect(marker).toHaveAccessibleName('Pinned')
+  expect(await marker.evaluate(pin => pin.getAnimations({ subtree: true }).length)).toBe(0)
 })
 
 test('a long pin update still paints the approach and intermediate landing frames', async ({ page }) => {

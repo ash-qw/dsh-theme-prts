@@ -26,23 +26,49 @@ export function deferSessionTime(row) {
   row.ownerDocument.defaultView.setTimeout(() => row.removeAttribute('data-prts-menu-closing'), 220)
 }
 
-export function playSessionUnpin(row) {
-  const style = animatedPinStyle(row)
-  if (!style) return
+// DSH's AnimatedRows translates the row itself. Ignore fades, pseudo-elements
+// and the independent motion of controls and decorations inside the card.
+function afterRowMovement(pin, play) {
+  const pending = pin.dataset.prtsPinPending
+  if (pending !== '' && pending !== 'held') return
+  const row = pin.closest('[data-prts-session-row]')
+  if (!row?.isConnected) {
+    if (pending === 'held') pin.remove()
+    return
+  }
+  const movement = row.getAnimations?.().find(({ playState, playbackRate, effect }) =>
+    playState === 'running' && playbackRate !== 0 && !effect.pseudoElement
+    && Number.isFinite(effect.getComputedTiming().endTime)
+    && effect.getKeyframes().some(frame => frame.transform || frame.translate))
+  if (!movement) return play(pin)
+
+  // A new reorder cancels and replaces the previous glide in the same commit.
+  const recheck = () => pin.ownerDocument.defaultView.requestAnimationFrame(() => afterRowMovement(pin, play))
+  movement.finished.then(recheck, recheck)
+}
+
+export function queueSessionUnpin(row) {
+  if (!animatedPinStyle(row)) return
 
   // DSH has already removed the indicator. Keep only its decorative slot
-  // until the blades clear the card, including when the row was remounted.
+  // so the blades travel with the card before withdrawing.
   const document = row.ownerDocument
   const pin = document.createElement('span')
   pin.setAttribute('aria-hidden', 'true')
   pin.setAttribute('data-prts-session-pin', '')
-  pin.setAttribute('data-prts-pin-pending', 'leaving')
+  pin.setAttribute('data-prts-pin-pending', 'held')
   pin.style.pointerEvents = 'none'
   pin.append(document.createElementNS('http://www.w3.org/2000/svg', 'svg'))
   const resting = row.querySelector('[data-prts-session-resting]')
   if (resting) resting.append(pin)
   else row.insertBefore(pin, row.querySelector('[data-prts-session-actions]'))
+  afterRowMovement(pin, withdrawPin)
+}
 
+function withdrawPin(pin) {
+  const style = animatedPinStyle(pin)
+  if (!style) return pin.remove()
+  pin.setAttribute('data-prts-pin-pending', 'leaving')
   const paired = style === 'lappland'
   const clipPath = style === 'lapluma' ? EXPOSED_HOOK : 'inset(0)'
   const withdraw = (pseudoElement, transform, delay = 0) => pin.animate([
@@ -62,16 +88,16 @@ export function queueSessionPin(pin) {
   const view = pin.ownerDocument.defaultView
   pin.setAttribute('data-prts-pin-pending', '')
   // The first frame after a long sidebar update can still have its old timestamp.
-  view.requestAnimationFrame(() => view.requestAnimationFrame(() => {
-    const release = () => pin.removeAttribute('data-prts-pin-pending')
-    if (!pin.isConnected || !pin.hasAttribute('data-prts-session-pin') || !pin.querySelector(':scope > svg')) {
-      return release()
-    }
-    pin.setAttribute('data-prts-pin-pending', 'landing')
-    const landing = playSessionPin(pin)
-    if (landing) landing.finished.then(release, release)
-    else release()
-  }))
+  view.requestAnimationFrame(() => view.requestAnimationFrame(() => afterRowMovement(pin, landPin)))
+}
+
+function landPin(pin) {
+  const release = () => pin.removeAttribute('data-prts-pin-pending')
+  if (!pin.hasAttribute('data-prts-session-pin') || !pin.querySelector(':scope > svg')) return release()
+  pin.setAttribute('data-prts-pin-pending', 'landing')
+  const landing = playSessionPin(pin)
+  if (landing) landing.finished.then(release, release)
+  else release()
 }
 
 export function playSessionPin(pin) {

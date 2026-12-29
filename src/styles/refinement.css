@@ -236,6 +236,8 @@ html[data-dsh-prts] [data-prts-session-pin] {
 }
 
 html[data-dsh-prts] [data-prts-session-row] {
+  /* Keep the travelling card above the rows it crosses, including the current session. */
+  &:has([data-prts-pin-pending=""], [data-prts-pin-pending="held"]) { z-index: 2; }
   &:is([data-prts-menu-closing], :has([data-prts-pin-pending])) [data-prts-session-time]:not([aria-hidden="true"]) {
     opacity: 0;
     transition: none;
