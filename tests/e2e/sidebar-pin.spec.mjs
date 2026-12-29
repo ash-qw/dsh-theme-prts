@@ -131,6 +131,50 @@ for (const structure of ['legacy', 'nested', 'touch']) {
   })
 }
 
+test('hover keeps the pickup at full size and close to the pin as the sidebar widens', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsh.ui.prts.v1', JSON.stringify({
+    version: 12, enabled: true, bootAnimation: false, motion: 'reduced',
+  })))
+  await page.goto('/tests/fixtures/rc7-harness.html')
+  const row = page.locator('[data-prts-session-row]')
+  const pickup = row.locator('[data-prts-session-pickup]')
+  const measure = async () => {
+    await row.hover()
+    await expect(row).toHaveAttribute('data-prts-pickup-ready', '')
+    await expect(pickup).toHaveCSS('opacity', '0.58')
+    return row.evaluate(node => {
+      const box = selector => node.querySelector(selector).getBoundingClientRect()
+      const bars = node.querySelectorAll('[data-prts-session-pickup-bar]')
+      const last = bars[bars.length - 1].getBoundingClientRect()
+      const pin = node.querySelector('[data-prts-session-pin]')
+      return {
+        baseline: box('[data-prts-session-pickup-baseline]').width,
+        wave: last.right - bars[0].getBoundingClientRect().left,
+        fill: getComputedStyle(bars[0]).fillOpacity,
+        gap: pin && pin.getBoundingClientRect().left - last.right,
+      }
+    })
+  }
+  for (const width of [320, 480]) {
+    await page.locator('[data-prts-region="frame"]').evaluate((node, width) => {
+      node.style.gridTemplateColumns = `${width}px minmax(0, 1fr) 0px`
+    }, width)
+    const ordinary = await measure()
+    await row.locator('.sessionTime').evaluate(time => time.insertAdjacentHTML('afterend',
+      '<span role="img" aria-label="Pinned"><svg width="14" height="14"></svg></span>'))
+    const pin = row.locator('[data-prts-session-pin]')
+    await expect(pin).toBeVisible()
+    const pinned = await measure()
+    expect(pinned.baseline).toBeCloseTo(ordinary.baseline, 1)
+    expect(pinned.wave).toBeCloseTo(ordinary.wave, 1)
+    expect(pinned.fill).toBe(ordinary.fill)
+    expect(pinned.gap).toBeGreaterThanOrEqual(0)
+    expect(pinned.gap).toBeLessThan(6)
+    await page.mouse.move(1100, 800)
+    await pin.evaluate(node => node.remove())
+  }
+})
+
 test('retired pins default to Chi Xiao, share the picker artwork and support the native fallback', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 780 })
   await page.addInitScript(() => {

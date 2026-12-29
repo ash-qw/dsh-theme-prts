@@ -160,6 +160,8 @@ html[data-dsh-prts] [data-prts-session-resting] {
 html[data-dsh-prts] [data-prts-session-row]:has([data-prts-session-pin]) {
   & [data-prts-row-title] { padding-right: clamp(0px, 50% - 60px, 10px); }
   & [data-prts-session-time] { flex-shrink: 1; min-width: 0; overflow: hidden; }
+  /* Move the 98% baseline end to 29px from the edge. */
+  & [data-prts-session-pickup] { translate: calc(2% - 29px); }
 }
 
 html[data-dsh-prts] [data-prts-session-pin] {
@@ -192,12 +194,6 @@ html[data-dsh-prts] [data-prts-session-pin] {
       position: relative;
       &[data-prts-pin-pending=""] { visibility: hidden; }
       & > svg { display: none; }
-    }
-
-    & [data-prts-session-pickup] {
-      transform-origin: left center;
-      scale: .8 1;
-      fill-opacity: .55;
     }
 
     @container prts-session-row (max-width: 192px) {
