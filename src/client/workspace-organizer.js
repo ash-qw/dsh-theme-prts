@@ -35,7 +35,7 @@ const intervals = `<div data-fold-times hidden>
 
 export function createWorkspaceOrganizer({ document, window, getView, getSources, queueScan, dismissPreview }) {
   let enabled = false, view, unsubscribe, button, menu, presets, undo, current, previous
-  let visits, protections, timer, refreshFrame, listeners, presetsOnly, notice, noticeTimer
+  let visits, protections, timer, refreshFrame, listeners, presetsOnly, notice, noticeTimer, leaveTimer
   function load(key) {
     try { return JSON.parse(window.localStorage.getItem(STORAGE + key)) } catch { return null }
   }
@@ -186,8 +186,13 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
     for (const key of targets) if (keys.has(key)) view.actions.setGroupExpanded(key, restoring)
     if (rule?.name) notify(`已收起 ${targets.length} 个工作区`, true)
   }
+  function cancelLeave() {
+    window.clearTimeout(leaveTimer)
+    leaveTimer = undefined
+  }
   function close(focus = false) {
     if (!menu) return
+    cancelLeave()
     listeners.abort()
     window.clearInterval(timer)
     menu.remove()
@@ -250,6 +255,7 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
     const width = window.innerWidth
     const narrow = !main.offsetWidth || left + 2 * main.offsetWidth + 8 > width
     function showTimes(show, focus) {
+      cancelLeave()
       times.hidden = !show
       main.hidden = narrow && show
       recent.setAttribute('aria-expanded', String(show))
@@ -265,7 +271,17 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       custom.onsubmit = event => { event.preventDefault(); execute('custom') }
       recent.onclick = () => showTimes(true, true)
       recent.onpointerenter = e => { if (!narrow && e.pointerType === 'mouse') showTimes(true, false) }
-      // Reaching the submenu can cross the main panel's padding or another row.
+      // Allow slow diagonal travel across other rows while heading toward the submenu.
+      if (!narrow) {
+        const deferLeave = e => {
+          if (times.hidden || e.pointerType !== 'mouse') return
+          cancelLeave()
+          leaveTimer = window.setTimeout(() => showTimes(false, times.contains(document.activeElement)), 250)
+        }
+        recent.onpointerleave = times.onpointerleave = deferLeave
+        times.onpointerenter = cancelLeave
+        main.onpointermove = e => { if (leaveTimer && e.movementX > 0) deferLeave(e) }
+      }
       main.onpointerdown = e => { if (!times.hidden && !recent.contains(e.target)) showTimes(false, false) }
       times.querySelector('[data-back]').onclick = () => showTimes(false, true)
     }

@@ -112,6 +112,39 @@ for (const width of [1440, 390]) {
   })
 }
 
+test('the recent submenu dismisses on mouse exit and cancels dismissal on re-entry', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({
+    revision: 1, value: { enabled: true, bootAnimation: false, sessionPreview: false },
+  })))
+  await page.goto('/tests/fixtures/rc7-harness.html?native-forms&workspace-groups')
+  const trigger = page.locator('[data-prts-organize]')
+  const recent = page.locator('[data-times]')
+  const times = page.locator('[data-fold-times]')
+  const main = page.locator('[data-fold-main]')
+  await trigger.click()
+  await recent.hover()
+  await expect(times).toBeVisible()
+  await main.locator('[data-fold=all]').hover()
+  await expect(times).toBeHidden({ timeout: 1200 })
+  await expect(main).toBeVisible()
+  await expect(recent).toHaveAttribute('aria-expanded', 'false')
+
+  await recent.hover()
+  await times.locator('[data-fold="15"]').hover()
+  await page.mouse.move(1200, 700)
+  await expect(times).toBeHidden({ timeout: 1200 })
+  await expect(main).toBeVisible()
+
+  await recent.hover()
+  await main.locator('legend').hover()
+  await recent.hover()
+  await page.waitForTimeout(450)
+  await expect(times).toBeVisible()
+  await times.locator('[data-back]').click()
+  await expect(times).toBeHidden()
+  await expect(recent).toBeFocused()
+})
+
 test('the recent submenu stays open across the main menu padding and diagonal mouse paths', async ({ page }) => {
   await page.setViewportSize({ width: 1450, height: 806 })
   await page.addInitScript(() => {
