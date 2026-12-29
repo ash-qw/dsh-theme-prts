@@ -155,15 +155,16 @@ function setup(t) {
   }
   const organizer = createWorkspaceOrganizer({ window, document, getView: () => view, getSources: () => source, queueScan() {} })
   t.after(() => { organizer.dispose(); window.close() })
-  const configure = opts => { organizer.configure(opts); organizer.sync(root) }
+  const label = root.querySelector('[data-sidebar-workspace-header] > span')
+  const configure = opts => { organizer.configure(opts); organizer.sync(label) }
   const find = selector => document.querySelector(selector)
   const open = () => find('[data-prts-organize]').click()
   configure(DEFAULT_PREFERENCES)
-  return { window, source, advance, organizer, configure, state, calls, find, open, root }
+  return { window, source, advance, organizer, configure, state, calls, find, open, root, label }
 }
 
 test('menu counts follow protections, recompute at execution, and undo only the last batch', t => {
-  const { source, advance, organizer, calls, find, open, state, root, configure } = setup(t)
+  const { source, advance, organizer, calls, find, open, state, label, configure } = setup(t)
   open()
   const current = () => find('[data-fold=current]')
   assert.equal(current().querySelector('output').textContent, '2')
@@ -185,7 +186,7 @@ test('menu counts follow protections, recompute at execution, and undo only the 
   open()
   assert.ok(find('[data-undo]').disabled)
   state.groupBy = 'flat'
-  organizer.sync(root)
+  organizer.sync(label)
   assert.equal(find('[data-prts-organizer]'), null)
   assert.equal(find('[data-prts-organize]'), null)
   state.groupBy = 'workspace'

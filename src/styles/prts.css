@@ -202,8 +202,7 @@ html[data-dsh-prts] :is(
   .prts-page-popup, .prts-page-tooltip
 )::backdrop { display: none; }
 
-/* Keep the host application's control metrics intact. Only controls owned by
-   the P.R.T.S. shell and settings overlay inherit theme typography and color. */
+/* Preserve native metrics outside the theme shell and settings. */
 html[data-dsh-prts] [data-prts-shell] :is(button, input, textarea, select),
 html[data-dsh-prts] [data-prts-theme-settings] :is(button, input, textarea, select) {
   font: inherit;
@@ -214,7 +213,7 @@ html[data-dsh-prts] [data-prts-theme-settings] button {
   color: inherit;
 }
 
-/* Focus decoration belongs to theme controls, not host or third-party pages. */
+/* Focus rings for theme controls only. */
 html[data-dsh-prts] :is([data-prts-shell], [data-prts-theme-settings], [data-prts-plugin-settings]) :focus-visible:not(input, textarea, select, [contenteditable="true"]) {
   outline: 2px solid var(--prts-yellow) !important;
   outline-offset: 2px !important;
@@ -224,7 +223,7 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row])[data
   outline: none !important;
 }
 
-/* RC.7 COMPATIBILITY FALLBACKS */
+/* Navigation rail */
 html[data-dsh-prts][data-prts-rail-mode="overlay"] {
   --prts-nav-width: 0px;
 }
@@ -247,10 +246,21 @@ html[data-dsh-prts] [data-prts-topbar] {
   display: none;
 }
 
+/* The frame already includes the Windows caption. Only inset the rail. */
+html[data-dsh-prts][data-windows-titlebar] {
+  --prts-sidebar-top: max(var(--prts-host-top-inset), var(--dsh-windows-titlebar-height, 0px));
+}
+
+html[data-dsh-prts][data-windows-titlebar] body {
+  background-image: linear-gradient(var(--dsw-specific-sidebar-fill) 0 0);
+  background-size: var(--prts-nav-width) var(--dsh-windows-titlebar-height, 0px);
+  background-repeat: no-repeat;
+}
+
 html[data-dsh-prts] [data-prts-nav-rail] {
   position: fixed;
   z-index: 120;
-  inset: var(--prts-host-top-inset) auto 0 0;
+  inset: var(--prts-sidebar-top, var(--prts-host-top-inset)) auto 0 0;
   width: var(--prts-rail-width);
   display: flex;
   flex-direction: column;
@@ -261,8 +271,7 @@ html[data-dsh-prts] [data-prts-nav-rail] {
   box-shadow: 4px 0 18px rgba(0, 0, 0, .18);
 }
 
-/* macOS windowed: the settings button owns the rail's top chrome inset, so its
-   hover/click target is a tall strip while the emblem stays put. */
+/* On macOS extend the hit area into the top inset without moving the emblem. */
 html[data-dsh-prts][data-platform=darwin]:not([data-fullscreen]) [data-prts-nav-rail] {
   padding-top: 0;
 }
@@ -319,15 +328,14 @@ html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher] {
   color: var(--prts-yellow);
   font: 700 8px/1 var(--prts-mono);
   letter-spacing: .08em;
-  /* Slide the full tab through the viewport edge; only its visible strip receives hits. */
+  /* Only the visible strip receives clicks. */
   transform: translate3d(calc(var(--prts-launcher-peek) - 100%), -50%, 0);
   transition: transform 230ms cubic-bezier(.32, .08, .24, 1), opacity 180ms ease;
   cursor: pointer;
 }
 
 html[data-dsh-prts][data-prts-rail-mode="overlay"] [data-prts-rail-launcher] > span {
-  /* Keep :hover on the launcher itself. A :hover > span selector also
-     invalidates unrelated spans when sidebar rows pass under the mouse. */
+  /* Keep :hover on the launcher to avoid restyling unrelated spans. */
   opacity: var(--prts-launcher-label-opacity, 0);
   writing-mode: vertical-rl;
   transition: opacity 160ms ease;
@@ -877,8 +885,7 @@ html[data-dsh-prts] [data-prts-region="operation"] {
   color: var(--prts-ink);
 }
 
-/* The collapsed DSH rail still uses the workspace and account slots. Only
-   hide our card decorations while the wide rows leave the sidebar. */
+/* DSH keeps both slots when collapsed. Hide only the decorations. */
 html[data-dsh-prts] [data-sidebar-collapsed] :is([data-prts-owned-facility], [data-prts-owned-facility-spine], [data-prts-owned-facility-vector]) {
   visibility: hidden; content-visibility: hidden;
 }
@@ -903,13 +910,13 @@ html[data-dsh-prts] [data-prts-region="sessions"] [data-slot="sidebar.workspaces
   overflow-x: hidden;
 }
 
-/* The expanded DSH sidebar hands wheel input from navigation to this list. */
+/* DSH forwards sidebar wheel input here. */
 html[data-dsh-prts] [data-sidebar-scrollport] [data-sidebar-list-area] {
   will-change: scroll-position;
   /* Keep the raised selection below DSH's bottom fade. */
   isolation: isolate;
 
-  /* Let Chromium update the custom scrollbar without recompositing all rows. */
+  /* Keep scrollbar updates off the row layer. */
   & [role="tree"] { will-change: transform; }
 }
 
@@ -947,8 +954,7 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]) {
   isolation: isolate;
 }
 
-/* Bound painting and hit testing to each card. Allow the 34px button
-   entrance, the 6px spine travel and the insertion edges outside the row. */
+/* Leave room for the 34px action entrance, 6px spine travel and insertion edges. */
 @supports (overflow-clip-margin: 40px) {
   html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]) {
     contain: paint;
@@ -977,8 +983,7 @@ html[data-dsh-prts] :is([data-prts-workspace-row], [data-prts-session-row]) > * 
   }
 }
 
-/* Match the fallback only until the SVG is ready. Hidden pseudo-elements
-   otherwise get restyled across the entire list at each scroll hand-off. */
+/* Stop matching fallback pseudo-elements after SVG mount to avoid restyling on scroll. */
 html[data-dsh-prts] [data-prts-workspace-row]:not([data-prts-spine-vector])::before {
   background: var(--prts-workspace-spine-color, var(--prts-cyan)) !important;
 }
@@ -1007,8 +1012,7 @@ html[data-dsh-prts] [data-prts-session-row]:is([data-prts-selection-target="true
   background: var(--prts-current-session-spine-color, var(--prts-yellow));
 }
 
-/* Keep resting rows in the list's layer. Chromium promotes the moving
-   parts for the duration of their transform transitions. */
+/* Promote moving parts only during transitions. Resting rows share one layer. */
 html[data-dsh-prts] [data-prts-facility-face] {
   position: absolute;
   z-index: -1;

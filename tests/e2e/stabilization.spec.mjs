@@ -207,6 +207,45 @@ test("@composer-attachments keeps pasted previews painted above the display-cont
   expect(pixels.center).toEqual([0, 255, 0, 255])
 })
 
+test('@stabilization the Windows caption toggle stays clickable above the theme rail', async ({ page }) => {
+  await enable(page)
+  await page.evaluate(() => {
+    document.documentElement.setAttribute('data-windows-titlebar', '')
+    // DSH reserves the caption inside the frame and fixes the toggle to the viewport.
+    const button = document.createElement('button')
+    button.setAttribute('data-sidebar-toggle', '')
+    button.onclick = () => button.closest('[data-prts-region="frame"]').toggleAttribute('data-sidebar-collapsed')
+    document.querySelector('[data-rc7-sidebar-root]').prepend(button)
+  })
+  await page.addStyleTag({ content: `
+    [data-prts-region="frame"] { box-sizing: border-box; padding-top: var(--dsh-windows-titlebar-height); }
+    [data-sidebar-toggle] {
+      position: fixed; z-index: 30; left: 12px; top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
+      width: 28px; height: 28px;
+    }
+  ` })
+  const frame = page.locator('[data-prts-region="frame"]')
+  const toggle = page.locator('[data-sidebar-toggle]')
+  const rail = page.locator('[data-prts-nav-rail]')
+  for (const [width, height] of [[1440, 40], [960, 48]]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.evaluate(h => document.documentElement.style.setProperty('--dsh-windows-titlebar-height', h + 'px'), height)
+    await openRail(page)
+    const box = await rail.boundingBox()
+    expect(box.y).toBe(height)
+    expect(box.y + box.height).toBe(900)
+    expect((await page.locator('[data-prts-region="sessions"]').boundingBox()).y).toBe(height)
+    await toggle.click()
+    await expect(frame).toHaveAttribute('data-sidebar-collapsed', '')
+    await toggle.click()
+    await expect(frame).not.toHaveAttribute('data-sidebar-collapsed')
+    await openRail(page)
+    await page.locator('[data-prts-rail-brand]').click()
+    await expect(page.locator('[data-prts-theme-settings]')).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
+})
+
 test('@stabilization Desktop titlebar inset keeps the shell, overlays, and composer inside the host viewport', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await enable(page)

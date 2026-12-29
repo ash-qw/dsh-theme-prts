@@ -96,6 +96,49 @@ test('RC workspace search hits keep their native surface and do not count as ses
   }
 })
 
+test('the workspace summary follows a replaced native label even when the header and statuses stay mounted', async t => {
+  const { window } = new JSDOM(`<aside data-prts-region="sessions"><div data-slot="sidebar.workspaces">
+    <div data-sidebar-workspace-header><span>工作区</span><div class="native_searchSlot"><button>搜索</button></div>
+      <div class="native_headerActions"><button>添加</button></div><span class="picker_root"></span>
+    </div><div role="tree"></div>
+  </div></aside>`, { pretendToBeVisual: true })
+  const { document } = window
+  const list = createStore({ byId: { a: { running: true } } })
+  const adapter = createSidebarControlAdapter({ document, window, sessions: { list } })
+  t.after(() => { adapter.dispose(); window.close() })
+  adapter.start()
+  const header = document.querySelector('[data-sidebar-workspace-header]')
+  const first = header.firstElementChild
+  const summary = header.querySelector('[data-prts-session-summary]')
+  const trigger = summary.querySelector('[data-prts-session-summary-trigger]')
+  const search = header.querySelector('.native_searchSlot')
+  assert.equal(first.nextElementSibling, summary)
+
+  // React can remove and recreate the title before the next observer scan.
+  first.remove()
+  const replacement = document.createElement('span')
+  replacement.textContent = 'Sessions'
+  header.insertBefore(replacement, search)
+  await flushScan(window)
+  assert.equal(header.querySelector('[data-prts-session-summary-label]'), replacement)
+  assert.equal(replacement.nextElementSibling, summary)
+  assert.equal(summary.nextElementSibling, search)
+  assert.equal(summary.querySelector('[data-prts-session-summary-trigger]'), trigger)
+  assert.equal(first.hasAttribute('data-prts-session-summary-label'), false)
+  replacement.className = 'native_sectionLabelHidden'
+  await flushScan(window)
+  assert.ok(summary.hasAttribute('data-prts-summary-search-hidden'))
+
+  // The rail retains the add action and a picker mount, but no text label.
+  replacement.remove()
+  search.remove()
+  await flushScan(window)
+  assert.equal(header.querySelector('[data-prts-session-summary]'), null)
+  assert.equal(header.querySelector('[data-prts-session-summary-label]'), null)
+  assert.equal(header.hasAttribute('data-prts-session-summary-header'), false)
+  assert.ok(header.querySelector('.picker_root'))
+})
+
 test('marks workspace and session hierarchy from stable role structure', async () => {
   const dom = new JSDOM(`<!doctype html><html><body>
     <aside data-prts-region="sessions"><div data-slot="sidebar.workspaces">

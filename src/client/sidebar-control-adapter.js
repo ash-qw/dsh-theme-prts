@@ -77,7 +77,17 @@ function nativeSessionState(row) {
 
 function resolveSectionHeader(root) {
   const nativeHeader = root?.querySelector('[data-sidebar-workspace-header]')
-  if (nativeHeader) return { header: nativeHeader, label: nativeHeader.querySelector(':scope > span') }
+  if (nativeHeader) {
+    // In rail mode DSH removes the text label but keeps the header and a
+    // picker mount. Neither that span nor our own summary is a title.
+    for (const child of nativeHeader.children) {
+      if (child.tagName !== 'SPAN' || child.hasAttribute('data-prts-session-summary')) continue
+      if (child.firstChild?.nodeType === 3 && child.firstChild.data.trim()) {
+        return { header: nativeHeader, label: child, native: true }
+      }
+    }
+    return { header: nativeHeader, native: true }
+  }
   const tree = root?.querySelector?.('[role="tree"]')
   if (!tree) return {}
   for (const candidate of root.querySelectorAll('div')) {
@@ -959,8 +969,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     return group
   }
 
-  function syncSummary(root, next, fromService, rowsByElement) {
-    const { header, label } = resolveSectionHeader(root)
+  function syncSummary({ header, label }, next, fromService, rowsByElement) {
     if (previewPreferences.sessionPreview === false || !header || !label) {
       heldPreviewState = undefined
       preview.stop()
@@ -1021,10 +1030,9 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       summaryRoot.setAttribute('data-prts-session-summary', '')
       summaryRoot.setAttribute('role', 'group')
       summaryRoot.setAttribute('aria-label', '会话状态总览')
-      label.insertAdjacentElement('afterend', summaryRoot)
-    } else if (summaryRoot.parentElement !== header) {
-      label.insertAdjacentElement('afterend', summaryRoot)
     }
+    // React may replace the label in the same header between two scans.
+    if (label.nextElementSibling !== summaryRoot) label.insertAdjacentElement('afterend', summaryRoot)
     const labelHidden = Array.from(label.classList).some(name => /hidden/i.test(name))
     summaryRoot.toggleAttribute('data-prts-summary-search-hidden', labelHidden)
     summaryRoot.toggleAttribute('data-prts-summary-dismissed', summaryDismissed)
@@ -1327,7 +1335,8 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     syncSummarySources()
     const summaries = readSummaries()
     const root = document?.querySelector?.('[data-prts-region="sessions"] [data-slot="sidebar.workspaces"]')
-    organizer.sync(root)
+    const section = resolveSectionHeader(root)
+    organizer.sync(section.native ? section.label : undefined)
     const next = new Set()
     const nextPins = new Map()
     const unpinned = new Map()
@@ -1351,9 +1360,8 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       if (cardPress && (!root.contains(cardPress.row) || rowSessionId(cardPress.row) !== selectionTarget)) clearSelectionTarget()
       if (selectionTarget && Array.from(root.querySelectorAll('[role="treeitem"][aria-selected="true"]')).some(row => rowSessionId(row) === selectionTarget)) clearSelectionTarget()
       // The RC workspace browser also renders unkeyed search hits as treeitems.
-      const keyedRows = root.querySelector('[data-sidebar-workspace-header]') !== null
       for (const row of root.querySelectorAll('div[role="treeitem"][aria-selected]')) {
-        if (keyedRows && !row.getAttribute('data-row-key')?.startsWith('session:')) continue
+        if (section.native && !row.getAttribute('data-row-key')?.startsWith('session:')) continue
         const { pin } = syncRow(row, 'session')
         const id = rowSessionId(row)
         // A pinned copy can coexist with the ordinary row. Wait for all
@@ -1372,7 +1380,7 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
       for (const [id, row] of unpinned) {
         if (!nextPins.get(id)) playSessionUnpin(row)
       }
-      syncSummary(root, next, summaries, nextRows)
+      syncSummary(section, next, summaries, nextRows)
     } else {
       preview.stop()
       clearSummaryEffects()

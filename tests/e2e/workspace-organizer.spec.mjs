@@ -289,6 +289,46 @@ test('presets-only mode persists, runs one preset directly, offers several and r
   await expect(popup.locator('[data-fold=all]')).toBeVisible()
 })
 
+test('collapsing and reopening the sidebar keeps the preview to the right of the workspace title', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({
+    revision: 1, value: { enabled: true, bootAnimation: false, sessionPreview: true },
+  })))
+  await page.goto('/tests/fixtures/rc7-harness.html?native-forms&workspace-groups')
+  const header = page.locator('[data-sidebar-workspace-header]')
+  const title = header.getByText('工作区', { exact: true })
+  const trigger = header.locator('[data-prts-session-summary-trigger="ongoing"]')
+  const organize = header.locator('[data-prts-organize]')
+  await expect(trigger).toBeVisible()
+  await header.evaluate(h => {
+    h.closest('.pI_x6G_frame').style.gridTemplateColumns = '360px minmax(0,1fr) 0px'
+    h.insertAdjacentHTML('beforeend', '<span class="native_picker"></span>')
+  })
+  for (let i = 0; i < 2; i++) {
+    // DSH retains the header, action cluster and empty picker mount in rail mode.
+    await header.evaluate(h => {
+      h.querySelector('[data-prts-session-summary-label]').remove()
+      h.querySelector('[aria-label="Search sessions"]').remove()
+    })
+    await expect(header.locator('[data-prts-session-summary]')).toHaveCount(0)
+    await expect(organize).toHaveCount(0)
+    await header.evaluate(h => {
+      h.querySelector('[aria-label="Workspace options"]').insertAdjacentHTML('beforebegin',
+        '<span>工作区</span><button type="button" aria-label="Search sessions">⌕</button>')
+    })
+    await expect(title).toHaveAttribute('data-prts-session-summary-label', '')
+    await expect(trigger).toBeVisible()
+    await expect(organize).toBeVisible()
+    await expect(header.locator('[data-prts-session-summary-label] + [data-prts-session-summary] + [data-prts-organize]')).toHaveCount(1)
+    const labelBox = await title.boundingBox()
+    const previewBox = await trigger.boundingBox()
+    expect(previewBox.x).toBeGreaterThanOrEqual(labelBox.x + labelBox.width)
+    expect(Math.abs(previewBox.y + previewBox.height / 2 - labelBox.y - labelBox.height / 2)).toBeLessThan(1)
+    await trigger.hover()
+    await expect(header.locator('[data-prts-session-summary-popover="ongoing"]')).toBeVisible()
+    await page.mouse.move(600, 300)
+  }
+})
+
 test('three status counts share a narrow sidebar with the native toolbar and both tray directions', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('prtsFixtureNativeConfig', JSON.stringify({
     revision: 1, value: { enabled: true, bootAnimation: false, sessionPreview: true },

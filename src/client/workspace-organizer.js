@@ -329,7 +329,7 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       else track(getSources())
     })
   }
-  function sync(root) {
+  function sync(label) {
     if (!enabled) return
     const next = getView()
     if (view !== next) {
@@ -339,9 +339,8 @@ export function createWorkspaceOrganizer({ document, window, getView, getSources
       unsubscribe = view?.subscribe(queueScan)
     }
     const state = view?.getSnapshot()
-    const header = root?.querySelector('[data-sidebar-workspace-header]')
-    const label = header?.querySelector(':scope > span')
-    if (!state?.groupExpansion || !label || /hidden/i.test(label.className) || state.groupBy === 'flat') return unmount()
+    const header = label?.parentElement
+    if (!state?.groupExpansion || !header || /hidden/i.test(label.className) || state.groupBy === 'flat') return unmount()
     if (!menu) track(getSources())
     if (!button) {
       button = document.createElement('button')
