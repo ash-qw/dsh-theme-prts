@@ -34,7 +34,49 @@
     },
     "bundle": {
       "patch": "./cordis.patch.yml"
-    }
+    },
+    "dataDirsVersion": 2,
+    "dataDirs": [
+      {
+        "id": "theme-prts-emblems",
+        "root": "dshHome",
+        "path": "plugins/dsh-theme-prts/emblems",
+        "role": "assets",
+        "label": {
+          "zh": "PRTS 主题徽记",
+          "en": "PRTS theme emblems"
+        },
+        "exclude": [
+          "*.tmp"
+        ]
+      },
+      {
+        "id": "theme-prts-backgrounds",
+        "root": "dshHome",
+        "path": "plugins/dsh-theme-prts/backgrounds",
+        "role": "assets",
+        "label": {
+          "zh": "PRTS 主题背景",
+          "en": "PRTS theme backgrounds"
+        },
+        "exclude": [
+          "*.tmp"
+        ]
+      },
+      {
+        "id": "theme-prts-avatars",
+        "root": "dshHome",
+        "path": "plugins/dsh-theme-prts/avatars",
+        "role": "assets",
+        "label": {
+          "zh": "PRTS 主题头像",
+          "en": "PRTS theme avatars"
+        },
+        "exclude": [
+          "*.tmp"
+        ]
+      }
+    ]
   },
   "main": "lib/index.js",
   "exports": {

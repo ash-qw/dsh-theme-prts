@@ -113,6 +113,8 @@ Check the summary and any unsupported fields before confirming. Settings missing
 
 You can cancel reading and exporting. Canceling an import or restore waits for the current write and then attempts a rollback. Final saves and rollbacks cannot be canceled. If the connection drops or someone edits the theme at the same time, check the result and restore the backup if needed.
 
+**Third-party backup tools** that support the community [`dsh.dataDirs` v2 protocol](https://github.com/xiajiajun516/dsh-data-dirs) can discover the emblem, background, and avatar directories separately. Check backups before sharing them. A full directory backup may include unused emblem drafts and their original images. To transfer your theme preferences along with your assets, use the **Include custom assets** export option above.
+
 ## AI tools
 
 AI tools → Allow AI theme customization is on by default and applies to all sessions on this instance. It is independent of the visual theme switch. Turning it off leaves only the read-only `prts_theme_status` tool and keeps manual controls available. This setting governs the theme's own tools and cannot restrict general-purpose tools.

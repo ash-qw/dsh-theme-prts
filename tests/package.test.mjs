@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { loadBrowserModule } from './helpers/browser-module.mjs'
 import { PARTICLE_DENSITY_PROFILES } from '../src/client/particle-field-adapter.js'
@@ -94,6 +96,42 @@ test('declares the DSH engine range and keeps package metadata in sync', async (
   assert.match(readmeEn, /compatibility-audit-2026-11-19\.md/)
   assert.match(readmeZh, /`@ash-qw\/dsh-theme-prts@3\.2\.1`/)
   assert.match(readmeEn, /`@ash-qw\/dsh-theme-prts@3\.2\.1`/)
+})
+
+test('dsh.dataDirs lists the three asset directories created under DSH_HOME', async t => {
+  const { dsh } = JSON.parse(await readText('../package.json'))
+  assert.equal(dsh.dataDirsVersion, 2)
+  const directories = ['avatars', 'backgrounds', 'emblems']
+  assert.equal(dsh.dataDirs.length, directories.length)
+
+  const { apply } = await import('../lib/index.js')
+  const home = await mkdtemp(join(tmpdir(), 'prts-data-dirs-'))
+  const previous = process.env.DSH_HOME
+  const cleanups = []
+  process.env.DSH_HOME = home
+  t.after(async () => {
+    if (previous === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previous
+    for (const dispose of cleanups) await dispose()
+    await rm(home, { recursive: true, force: true })
+  })
+  const register = () => () => {}
+  await apply({
+    inject() {}, on: register, attachments: {}, connection: {},
+    tools: { register }, webServer: { register }, effect: setup => cleanups.push(setup()),
+  })
+
+  for (const name of directories) {
+    const area = dsh.dataDirs.find(entry => entry.id === `theme-prts-${name}`)
+    assert.ok(area, name)
+    assert.equal(area.root, 'dshHome')
+    assert.equal(area.path, `plugins/dsh-theme-prts/${name}`)
+    assert.ok((await stat(join(home, area.path))).isDirectory(), area.path)
+    assert.equal(area.role, 'assets')
+    assert.deepEqual(area.exclude, ['*.tmp'])
+    assert.match(area.label.zh, /\S/)
+    assert.match(area.label.en, /\S/)
+  }
 })
 
 test('the DSH factory registers the package ID and isolates module instances', async t => {
