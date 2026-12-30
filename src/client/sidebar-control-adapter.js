@@ -2,7 +2,7 @@ import { createWorkspaceOrganizer } from './workspace-organizer.js'
 import { setText } from './set-text.js'
 import { createRunningMarker, createSessionStatusSignal } from './session-status-markers.js'
 import { createSessionCardReveal } from './session-card-reveal.js'
-import { deferSessionTime, queueSessionPin, queueSessionUnpin } from './session-pin.js'
+import { deferSessionTime, queueSessionPin, queueSessionUnpin, raiseMovingPin } from './session-pin.js'
 import { createSessionSummaryPreview, previewInteractionKind, scrollSummaryTitle } from './session-summary-preview.js'
 import { ensureFacilityGraphic, ensureFacilityTextureDefs, ensurePickupBars, ensureSessionLifeline, renderFacilityGraphic } from './facility-vector.js'
 import { createSessionLifelineAnimator } from './session-lifeline.js'
@@ -27,6 +27,7 @@ const OWNED_ATTRIBUTES = [
   'data-prts-session-resting',
   'data-prts-session-pin',
   'data-prts-pin-pending',
+  'data-prts-pin-moving',
   'data-prts-menu-closing',
   'data-prts-session-state',
   'data-prts-running-surface',
@@ -45,6 +46,8 @@ const SESSION_STATES = Object.freeze(['warning', 'ongoing', 'error', 'done'])
 // Match the gap DSH uses to group wheel events into one gesture.
 const SCROLL_IDLE_MS = 100
 const PICKUP_IDLE_MS = 3000
+const SESSION_PIN = '[class*="_pinIndicator"], [aria-label="Pinned"]'
+const FIRST_PAINT_CONTENT = `div[role="treeitem"]:not([data-prts-session-row]):not([data-prts-workspace-row]), ${SESSION_PIN}`
 const LEAVING_PIN = '[data-prts-pin-pending="held"], [data-prts-pin-pending="leaving"]'
 const SUMMARY_LABELS = Object.freeze({
   warning: '等待处理的会话',
@@ -277,7 +280,7 @@ function resolveSessionTime(row, title, actions, pin) {
 }
 
 function resolveSessionTrailing(row, title, actions) {
-  const pin = row.querySelector('[class*="_pinIndicator"], [aria-label="Pinned"]')
+  const pin = row.querySelector(SESSION_PIN)
   const resting = Array.from(row.children).find(node => node !== title && node !== actions && node !== pin && (
     (pin && node.contains(pin))
     || Array.from(node.classList).some(token => token === 'rowResting' || token.endsWith('_rowResting'))
@@ -1320,7 +1323,10 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
     markSidebarNode(trailing.pin, 'data-prts-session-pin', nodes)
     // Clones copy the attributes, but not the timeout or animation that clears them.
     if (!owned.has(row)) row.removeAttribute('data-prts-menu-closing')
-    if (trailing.pin && !owned.has(trailing.pin)) trailing.pin.removeAttribute('data-prts-pin-pending')
+    if (trailing.pin && !owned.has(trailing.pin)) {
+      trailing.pin.removeAttribute('data-prts-pin-pending')
+      trailing.pin.removeAttribute('data-prts-pin-moving')
+    }
     for (const action of controls.quickActions ?? []) markSidebarNode(action, 'data-prts-session-quick-actions', nodes)
     entry.state = state
     entry.pin = trailing.pin
@@ -1368,14 +1374,17 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
         // copies before deciding that the session lost its pin.
         if (id && !nextPins.get(id)) {
           const previous = sessionPins.get(id)
-          nextPins.set(id, pin)
+          const index = nextPins.size
+          nextPins.set(id, pin ? { pin, index } : null)
           // Carry an unplayed landing across a remount. A reversal during
           // the glide just keeps the blade in its original state.
-          const awaitingLanding = previous && previous !== pin && previous.dataset.prtsPinPending === ''
+          const awaitingLanding = previous && previous.pin !== pin && previous.pin.dataset.prtsPinPending === ''
           if (pin && (previous === null || awaitingLanding)) {
             const leaving = row.querySelector(LEAVING_PIN)
             leaving?.remove()
             if (leaving?.dataset.prtsPinPending !== 'held' && pin.querySelector(':scope > svg')) queueSessionPin(pin)
+          } else if (pin && previous?.pin === pin && previous.index > index) {
+            raiseMovingPin(pin)
           } else if (!pin && previous && !awaitingLanding) {
             unpinned.set(id, row)
           }
@@ -1530,12 +1539,11 @@ export function createSidebarControlAdapter({ document, window, sessions, worksp
           if (row) rowCache.delete(row)
           return true
         })
-        const freshRow = 'div[role="treeitem"]:not([data-prts-session-row]):not([data-prts-workspace-row])'
-        const mountsRows = relevant.some(mutation => mutation.type === 'childList'
+        const mountsContent = relevant.some(mutation => mutation.type === 'childList'
           && Array.from(mutation.addedNodes).some(node => node.nodeType === 1
-            && (node.matches(freshRow) || node.querySelector(freshRow))))
-        if (mountsRows) {
-          // React has mounted expanded rows. Finish theme geometry before their first paint.
+            && (node.matches(FIRST_PAINT_CONTENT) || node.querySelector(FIRST_PAINT_CONTENT))))
+        if (mountsContent) {
+          // Finish row geometry and raise a pinned card before its first moving frame.
           window.cancelAnimationFrame?.(scanFrame)
           scanFrame = undefined
           scan()

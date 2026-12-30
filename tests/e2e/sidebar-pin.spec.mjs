@@ -492,6 +492,156 @@ for (const action of ['pin', 'unpin']) {
   })
 }
 
+for (const [structure, style] of [['wrapped', 'chixiao'], ['direct', 'native']]) {
+  test(`pinning the seventh card through second place only adds the last row of travel (${structure})`, async ({ page }) => {
+    const target = await pausePinBlades(page, style, 'landing')
+    const sample = await target.evaluate(async (node, wrapped) => {
+      const indicator = '<span class="fixture_pinIndicator" aria-label="已置顶"><svg></svg></span>'
+      const list = node.parentElement
+      node.ariaSelected = 'false'
+      for (let i = 1; i < 7; i++) {
+        node.insertAdjacentHTML('beforebegin', `<div class="sessionRow" role="treeitem" aria-selected="${i === 5}" data-row-key="session:other-${i}">
+          <span class="title">Session ${i}</span><span class="sessionTime">1h</span>${i === 1 ? indicator : ''}</div>`)
+      }
+      const rows = [...list.querySelectorAll('[aria-selected]')]
+      if (wrapped) for (const row of rows) {
+        const wrapper = document.createElement('span')
+        wrapper.style.cssText = 'position:relative;display:block'
+        row.before(wrapper)
+        wrapper.append(row)
+      }
+      await new Promise(requestAnimationFrame)
+      const entry = row => wrapped ? row.parentElement : row
+      const tops = () => rows.map(row => row.getBoundingClientRect().top)
+      const [first, second] = rows
+      const pitch = tops()[1] - tops()[0]
+      const moving = new Map()
+      // Like AnimatedRows, measure before the commit, cancel all native
+      // movements, then measure the new layout and animate the difference.
+      function reorder(before) {
+        const old = tops()
+        entry(before).before(entry(node))
+        for (const animation of moving.values()) animation.cancel()
+        moving.clear()
+        const delta = tops().map((top, i) => old[i] - top)
+        rows.forEach((row, i) => {
+          if (!delta[i]) return
+          moving.set(row, row.animate([
+            { transform: `translate(0px, ${delta[i]}px)`, opacity: 1 },
+            { transform: 'translate(0, 0)', opacity: 1 },
+          ], { duration: 10000, easing: 'ease-out' }))
+        })
+        return delta
+      }
+      node.querySelector('.sessionTime').insertAdjacentHTML('afterend', indicator)
+      reorder(second)
+      await Promise.resolve()
+      const pin = node.querySelector('.fixture_pinIndicator')
+      const firstPaint = { z: getComputedStyle(node).zIndex, visibility: getComputedStyle(pin).visibility }
+      // The second commit can arrive before the first frame or mid-glide.
+      if (wrapped) {
+        await moving.get(node).ready
+        for (const row of rows) for (const animation of row.getAnimations()) animation.currentTime = 2500
+      }
+      const before = tops()
+      const delta = reorder(first)
+      await Promise.resolve()
+      const after = tops()
+      for (const row of rows) for (const animation of row.getAnimations()) {
+        if (animation !== moving.get(row)) animation.finish()
+      }
+      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+      const inFlight = { z: getComputedStyle(node).zIndex, visibility: getComputedStyle(pin).visibility }
+      for (const animation of moving.values()) animation.finish()
+      return { pitch, delta, before, after, firstPaint, inFlight }
+    }, structure === 'wrapped')
+
+    const { pitch, delta, before, after } = sample
+    expect(pitch).toBeGreaterThan(0)
+    expect(delta).toEqual([expect.closeTo(-pitch), 0, 0, 0, 0, 0, expect.closeTo(pitch)])
+    for (const [i, top] of before.entries()) expect(after[i]).toBeCloseTo(top, 2)
+    const waiting = { z: '2', visibility: style === 'native' ? 'visible' : 'hidden' }
+    expect(sample.firstPaint).toEqual(waiting)
+    expect(sample.inFlight).toEqual(waiting)
+    const pinned = page.locator('[data-session-id="fixture-session"]')
+    await expect(pinned).toHaveCSS('z-index', 'auto')
+    const marker = pinned.locator('[data-prts-session-pin]')
+    if (style === 'native') await expect(marker).not.toHaveAttribute('data-prts-pin-pending')
+    else await expect(marker).toHaveAttribute('data-prts-pin-pending', 'landing')
+  })
+}
+
+test('resetting the list cancels the pin glide and the displaced neighbor together', async ({ page }) => {
+  await pausePinBlades(page, 'native')
+  const target = page.locator('[data-session-id="fixture-session"]')
+  const result = await target.evaluate(async row => {
+    const indicator = '<span aria-label="Pinned"><svg></svg></span>'
+    const card = (id, pin = '') => `<div class="sessionRow" role="treeitem" aria-selected="false" data-row-key="session:${id}">
+      <span class="title">${id}</span>${pin}</div>`
+    row.insertAdjacentHTML('beforebegin', card('first', indicator) + card('neighbor'))
+    await new Promise(requestAnimationFrame)
+    const neighbor = row.previousElementSibling
+    const cards = [row, neighbor]
+    const tops = () => cards.map(card => card.getBoundingClientRect().top)
+    const before = tops()
+    neighbor.before(row)
+    row.querySelector('.sessionTime').insertAdjacentHTML('afterend', indicator)
+    const settled = tops()
+    const glides = cards.map((card, i) => card.animate([
+      { transform: `translate(0px, ${before[i] - settled[i]}px)`, opacity: 1 }, { transform: 'translate(0, 0)', opacity: 1 },
+    ], { duration: 10000, easing: 'ease-out' }))
+    await Promise.resolve()
+    const moving = tops()
+    // AnimatedRows clears its own animations on a view reset, without replacements.
+    for (const glide of glides) glide.cancel()
+    await new Promise(requestAnimationFrame)
+    return { before, moving, settled, after: tops() }
+  })
+  expect(result.moving).toEqual(result.before)
+  expect(result.after).toEqual(result.settled)
+  await expect(target.locator('[data-prts-pin-moving]')).toHaveCount(0)
+})
+
+test('a late reorder stays in front without restarting the pin landing', async ({ page }) => {
+  await pausePinBlades(page, 'chixiao', 'landing')
+  const target = page.locator('[data-session-id="fixture-session"]')
+  await target.evaluate(async row => {
+    const indicator = '<span aria-label="Pinned"><svg></svg></span>'
+    row.ariaSelected = 'false'
+    row.insertAdjacentHTML('beforebegin', `<div class="sessionRow" role="treeitem" aria-selected="true" data-row-key="session:first">
+      <span class="title">Already pinned</span>${indicator}</div>`)
+    await new Promise(requestAnimationFrame)
+    row.querySelector('.sessionTime').insertAdjacentHTML('afterend', indicator)
+  })
+  const marker = target.locator('[data-prts-session-pin]')
+  await expect(marker).toHaveAttribute('data-prts-pin-pending', 'landing')
+  await expect(target).toHaveCSS('z-index', 'auto')
+  const sample = await target.evaluate(async row => {
+    const blade = () => row.querySelector('[aria-label="Pinned"]').getAnimations({ subtree: true }).find(a => a.effect.pseudoElement)
+    const original = blade()
+    const first = row.previousElementSibling
+    const distance = row.getBoundingClientRect().top - first.getBoundingClientRect().top
+    // React can move the preceding sibling instead of the pinned row itself.
+    row.after(first)
+    const glide = (node, dy) => node.animate([
+      { transform: `translate(0px, ${dy}px)`, opacity: 1 }, { transform: 'translate(0, 0)', opacity: 1 },
+    ], { duration: 10000, easing: 'ease-out' })
+    const up = glide(row, distance)
+    const down = glide(first, -distance)
+    await Promise.resolve()
+    const z = getComputedStyle(row).zIndex
+    original.finish()
+    await new Promise(requestAnimationFrame)
+    const afterLanding = getComputedStyle(row).zIndex
+    up.cancel()
+    down.cancel()
+    return { z, afterLanding, replayed: !!blade() }
+  })
+  expect(sample).toEqual({ z: '2', afterLanding: '2', replayed: false })
+  await expect(target).toHaveCSS('z-index', 'auto')
+  await expect(marker).not.toHaveAttribute('data-prts-pin-pending')
+})
+
 test('reversing a pin change mid-glide keeps the original marker visibility', async ({ page }) => {
   const row = await pausePinBlades(page, 'skadi')
   const marker = row.locator('[data-prts-session-pin]')

@@ -28,23 +28,84 @@ export function deferSessionTime(row) {
 
 // DSH's AnimatedRows translates the row itself. Ignore fades, pseudo-elements
 // and the independent motion of controls and decorations inside the card.
+function rowMovement(row) {
+  return row.getAnimations?.().find(({ playState, playbackRate, effect }) =>
+    playState === 'running' && playbackRate !== 0 && !effect.pseudoElement
+    && Number.isFinite(effect.getComputedTiming().endTime)
+    && effect.getKeyframes().some(frame => frame.transform || frame.translate))
+}
+
+// Only take over the vertical part of a fresh AnimatedRows glide. Other
+// animations can delay the marker, but their keyframes belong to the host.
+function pendingGlide(animation) {
+  if (!animation?.pending || animation.startTime !== null || animation.playbackRate !== 1) return
+  const { effect } = animation
+  if (effect.pseudoElement || !effect.setKeyframes || animation.timeline !== effect.target.ownerDocument.timeline) return
+  const timing = effect.getTiming()
+  if (timing.easing !== 'ease-out' || timing.duration !== effect.getComputedTiming().endTime) return
+  const [from, to, extra] = effect.getKeyframes()
+  const dy = Number(from?.transform?.match(/^translate\(0px,\s*(-?[\d.]+)px\)$/)?.[1])
+  if (!dy || extra || from.opacity == null || to?.opacity !== '1' || to.transform !== 'translate(0px, 0px)') return
+  if (from.translate || to.translate) return
+  return { effect, timing, dy, frames: [from, to] }
+}
+
+// DSH first moves the card into the pinned block, then to its front. The
+// compositor can advance past the snapshot DSH takes for the second move.
+// A separate translate survives the cancellation of the first transform and
+// is present in both measurements, so DSH only animates the extra distance.
+function preservePinGlide(row, movement) {
+  if (!('translate' in row.style)) return
+  // HoverCard wraps each session in its own block-level span.
+  const wrapped = row.parentElement.tagName === 'SPAN'
+  const entry = wrapped ? row.parentElement : row
+  const session = item => wrapped ? item?.firstElementChild : item
+  if (!session(entry.previousElementSibling)?.matches('[data-prts-session-row]:has([data-prts-session-pin])')) return
+
+  // Read the displaced neighbors before changing any keyframes.
+  const glides = []
+  for (let item = entry; item; item = item.nextElementSibling) {
+    const card = session(item)
+    if (!card?.hasAttribute('data-prts-session-row')) break
+    const glide = pendingGlide(card === row ? movement : rowMovement(card))
+    if (!glide || (card === row ? glide.dy < 0 : glide.dy > 0)) break
+    glides.push(glide)
+  }
+  if (!glides.length) return
+  const translations = glides.map(({ effect, timing, dy, frames }) => {
+    for (const frame of frames) delete frame.transform
+    effect.setKeyframes(frames)
+    return effect.target.animate({ translate: [`0 ${dy}px`, '0 0'] }, timing)
+  })
+  movement.finished.catch(() => {
+    // A reset or unmount cancels the whole group without a replacement.
+    if (row.isConnected && row.getAnimations().some(pendingGlide)) return
+    for (const translation of translations) translation.cancel()
+  })
+}
+
 function afterRowMovement(pin, play) {
   const pending = pin.dataset.prtsPinPending
-  if (pending !== '' && pending !== 'held') return
+  if (pending !== '' && pending !== 'held' && !pin.hasAttribute('data-prts-pin-moving')) return
   const row = pin.closest('[data-prts-session-row]')
   if (!row?.isConnected) {
     if (pending === 'held') pin.remove()
     return
   }
-  const movement = row.getAnimations?.().find(({ playState, playbackRate, effect }) =>
-    playState === 'running' && playbackRate !== 0 && !effect.pseudoElement
-    && Number.isFinite(effect.getComputedTiming().endTime)
-    && effect.getKeyframes().some(frame => frame.transform || frame.translate))
+  const movement = rowMovement(row)
   if (!movement) return play(pin)
 
   // A new reorder cancels and replaces the previous glide in the same commit.
   const recheck = () => pin.ownerDocument.defaultView.requestAnimationFrame(() => afterRowMovement(pin, play))
   movement.finished.then(recheck, recheck)
+}
+
+// A delayed second reorder can start after the blade has already landed.
+// Keep layering independent of the marker's visibility and animation.
+export function raiseMovingPin(pin) {
+  if (pin.dataset.prtsPinPending === '' || pin.hasAttribute('data-prts-pin-moving')) return
+  pin.setAttribute('data-prts-pin-moving', '')
+  afterRowMovement(pin, marker => marker.removeAttribute('data-prts-pin-moving'))
 }
 
 export function queueSessionUnpin(row) {
@@ -84,7 +145,14 @@ function withdrawPin(pin) {
 }
 
 export function queueSessionPin(pin) {
-  if (!animatedPinStyle(pin)) return
+  const row = pin.closest('[data-prts-session-row]')
+  if (!row?.isConnected) return
+  const movement = rowMovement(row)
+  if (movement) preservePinGlide(row, movement)
+  if (!animatedPinStyle(pin)) {
+    if (movement) raiseMovingPin(pin)
+    return
+  }
   const view = pin.ownerDocument.defaultView
   pin.setAttribute('data-prts-pin-pending', '')
   // The first frame after a long sidebar update can still have its old timestamp.
