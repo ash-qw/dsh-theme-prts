@@ -50,6 +50,28 @@ async function startSeekableRun(page) {
   await page.clock.fastForward(500)
 }
 
+// Sample the actual shadow after each scene has retimed its animations.
+// The closed lid should cast a faint horizontal shadow, even on a long line.
+async function expectOpeningShadow(layer, seek) {
+  const frame = layer.locator('[data-prts-signal-frame]')
+  const sample = async ms => {
+    await seek(ms)
+    return frame.evaluate(node => {
+      const style = getComputedStyle(node, '::before')
+      const { a, b, c, d } = new DOMMatrix(style.transform)
+      return { width: Math.hypot(a, b), height: Math.hypot(c, d), opacity: Number(style.opacity) }
+    })
+  }
+  const closed = await sample(1000)
+  const open = await sample(2450)
+  expect(closed.width).toBeGreaterThan(open.width)
+  expect(closed.height).toBeLessThan(open.height * .6)
+  expect(closed.opacity).toBeGreaterThan(0)
+  expect(closed.opacity).toBeLessThan(.5)
+  expect(open.height).toBeCloseTo(1)
+  expect(open.opacity).toBe(1)
+}
+
 for (const width of [390, 1440]) test('signal controls persist without preview or permission changes at ' + width, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 })
   await mount(page)
@@ -684,6 +706,7 @@ test('long lines wrap in a narrow desktop conversation and signal loss cuts the 
     sessionStatus.set(new Map([['fixture-session', { running: true }]]))
   })
   await expect(caption).toHaveText('……暂时没办法借助PRTS来接入了。')
+  await expectOpeningShadow(layer, seek)
   await seek(6500)
   await expect(caption).toHaveCSS('opacity', '1')
   await expectCaptionBelow(layer)
@@ -972,6 +995,7 @@ test('a relay erases only part of the foreground and restores it before the smil
   }, time)
   const clear = { original: 'none', relay: 'hidden', lashes: .94, originalIris: 1, foreground: 'none', filter: 'none', caption: 0 }
   expect(await seek(3550)).toMatchObject(clear)
+  await expectOpeningShadow(layer, seek)
   expect(await seek(4050)).toMatchObject(clear)
   expect(await seek(4500)).toMatchObject(clear)
   const contact = await seek(4710)
@@ -1210,6 +1234,7 @@ for (const [roll, dropAt, pick = .25] of [[.04, 2900], [.14, 3900], [.2, 7500], 
       strength: Number(getComputedStyle(node.querySelector('[data-prts-signal-screen]')).opacity),
     }
   }, ms)
+  await expectOpeningShadow(layer, seek)
   const before = await seek(dropAt < 4500 ? dropAt - 500 : dropAt - 1999)
   expect(before.clip).toBe('none')
   if (dropAt >= 4500) {
@@ -1573,6 +1598,7 @@ for (const style of ['native', 'deck-chat']) for (const width of [960, 1440]) te
   const diamond = layer.locator('[data-prts-eye-diamond]')
   await expect(diamond).toHaveCount(1)
   // Sample the resting lashes before the tremor, away from the first opening frame.
+  await expectOpeningShadow(layer, seek)
   const closed = await seek(630)
   await page.screenshot({ path: testInfo.outputPath('closed.png') })
   const tremor = await seek(780)

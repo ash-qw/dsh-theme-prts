@@ -353,9 +353,14 @@
 }
 
 @keyframes prts-eye-shade-in {
+  /* Keep the shadow close to the resting lashes until the lid lifts. */
+  0%, 15.333% { transform: translateY(5%) rotate(-3deg) scale(1.12, .46); }
+  15.333% { animation-timing-function: cubic-bezier(.25, 0, .27, 1); }
+  27%, 100% { transform: rotate(-5deg); }
   0%, 100% { opacity: 0; }
-  8%, 88% { opacity: .65; }
+  8%, 15.333% { opacity: .38; }
   27%, 78% { opacity: 1; }
+  88% { opacity: .65; }
 }
 @keyframes prts-eye-spill {
   0%, 15.333%, 87.889%, 100% { opacity: 0; transform: scale(.6); }
