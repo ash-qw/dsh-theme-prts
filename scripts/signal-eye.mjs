@@ -15,6 +15,29 @@ function at(curve, t) {
     + 3 * u * t ** 2 * curve[2][i] + t ** 3 * curve[3][i])
 }
 
+// Split without changing the arc on either side of the join.
+function split([a, b, c, d], t) {
+  const lerp = (p, q) => p.map((v, i) => v + (q[i] - v) * t)
+  const ab = lerp(a, b), bc = lerp(b, c), cd = lerp(c, d)
+  const left = lerp(ab, bc), right = lerp(bc, cd)
+  return [a, ab, left, lerp(left, right), right, cd, d]
+}
+
+// Turn just the nose-side end of each lid around the tear lake. Blend
+// back to the same uninterrupted arc on both sides of a closed blink.
+function lidEdge(curve, open, upper) {
+  const points = split(curve, .09)
+  const [x, y] = curve[0]
+  const [cx, cy] = points[1]
+  points[1] = [cx + (x - cx) * open, cy + (y + (upper ? -3 : 3.4) - cy) * open]
+  if (!upper) {
+    points[2][1] -= 3.7 * open
+    points.reverse()
+  }
+  const [, b, c, d, e, f, g] = points.map(p => point(p))
+  return `C${b} ${c} ${d} C${e} ${f} ${g}`
+}
+
 // Follow a section of a lid with a tapered brush. Keep the same command
 // sequence in each pose so the paint can move with the underlying curve.
 function brush(curve, a, b, y1, y2, weight, belly = .5) {
@@ -68,7 +91,7 @@ function fanPath(top, open, smile, relay, bend) {
   }).join('')
 }
 
-function lidInk(top, bottom, open, flutter = 0, smile = 0, relay = false, bend = 0) {
+function lidInk(top, bottom, topEdge, open, flutter = 0, smile = 0, relay = false, bend = 0) {
   const mix = (shut, wide) => shut + (wide - shut) * open
   const p = (t, x = 0, y = 0) => point(at(top, t), x, y)
   const q = (t, x = 0, y = 0) => point(at(bottom, t), x, y)
@@ -78,7 +101,7 @@ function lidInk(top, bottom, open, flutter = 0, smile = 0, relay = false, bend =
   const wing = relay ? .52 : .89
   const tail = (x, y, shut) => p(1, x * wing * mix(.68, 1), mix(shut, y * wing - smile * 5))
   // A split, tapered tip and a short notch in the return stroke.
-  const lash = `M${p(0)} C${point(top[1])} ${point(top[2])} ${p(1)}
+  const lash = `${topEdge}
     C${tail(18,0,1)} ${tail(39,-8,0)} ${tail(57,-41,-8)}
     Q${tail(44,-26,-6)} ${tail(25,-24,-6)}
     Q${tail(37,-27,-10)} ${tail(43,-39,-14)}
@@ -87,10 +110,10 @@ function lidInk(top, bottom, open, flutter = 0, smile = 0, relay = false, bend =
     C${p(.885,2,-weight*.62)} ${p(.832,0,-weight*1.05)} ${p(.754,0,-weight*1.12)}
     C${p(.657,0,-weight*1.15)} ${p(.54,0,-weight*1.08)} ${p(.456,0,-weight*.9)}
     Q${p(.275,-4,-weight*.91)} ${p(.156,0,-weight*.39)}
-    Q${p(.067,0,-weight*.20)} ${p(0)}Z`
+    C${p(.09,0,-weight*.29)} ${p(.04 * (1 - open),-.3 * open,-4 * open)} ${p(0)}Z`
   const lashes = fanPath(top, open, smile, relay, bend)
   // Broken pools of colour leave dark gaps between lit clumps.
-  const highlight = ink(.018,.237,-.55,-5,1.7) + ink(.112,.345,-4,mix(-6,-11),3.2)
+  const highlight = ink(.067,.237,-.55,-5,1.7) + ink(.112,.345,-4,mix(-6,-11),3.2)
     + ink(.265,.391,mix(-4,-10),mix(-6,-13),1.4)
     + ink(.431,.558,mix(-5,-11),mix(-4,-8),1.1)
     + ink(.59,.67,mix(-6,-16),mix(-5,-13),2.7)
@@ -123,24 +146,27 @@ function lidInk(top, bottom, open, flutter = 0, smile = 0, relay = false, bend =
   const lowerFan = relay
     ? [[.65,4,7,1.6],[.735,9,10,2],[.756,10,7,1.5],[.854,14,6,2.4],[.874,15,3,1.9]]
     : [[.675,7,8,1.7],[.75,16,12,2.45],[.768,17,8,1.25],[.829,20,6,2.1],[.873,27,7,3.5],[.895,21,2,2.2]]
-  const corner = `M${p(1)} Q${p(.956,-2,-3)} ${p(.90,0,-2)}
-    Q${p(.982,-2,2)} ${q(.853,-1,2)} Q${q(.975,-2,-1)} ${p(1)}Z`
+  // Carry the lash root into a tapered wash. Follow the lower lid
+  // exactly on the return so no sliver of sclera separates the two.
+  const [, , , join, c1, c2] = split(bottom, .86)
+  const corner = `M${p(1)} Q${p(.954,0,-2)} ${p(.905,0,-1)}
+    C${p(.964)} ${q(.935)} ${point(join)} C${point(c1)} ${point(c2)} ${p(1)}Z`
     + rim(.658,.85,1,1,1.7) + rim(.79,.986,1,0,3.4)
     + lowerFan.map(([t,w,h,k]) => {
       const y = h - 3 * smile, x = w + 2.4 * smile
       return `M${q(t,-k,.3)} Q${q(t,x*.21,y*.96)} ${q(t,x,y)} Q${q(t,x*.36,y*.72)} ${q(t,k,-.86)}Z`
     }).join('')
-  const wet = rim(.046,.164,-1,-2.4,1.17) + rim(.092,.21,-1.5,-4.1,.85) + rim(.175,.308,-2,-3,1.48)
+  const wet = rim(.035,.083,-3.3,-3,1.55) + rim(.073,.14,-2.8,-2.4,1.3) + rim(.092,.21,-1.5,-4.1,.85) + rim(.175,.308,-2,-3,1.48)
     + rim(.376,.485,-1.5,-2.6,.94) + rim(.54,.634,-4,-5.5,1.5)
     + rim(.655,.699,-5,-5,2.3) + rim(.715,.845,-4,-6,1.4)
     + rim(.78,.898,-3,-2,1.74) + rim(.908,.963,-1.6,-.2,.96)
   // A shallow transparent meniscus. Tiny bright islands stay joined to
   // the same contour when the cheek rises, even at the end of the smile.
-  const moisture = rim(.076,.254,-1,-2.8,2.1) + rim(.238,.485,-1,-3,3.1)
+  const moisture = rim(.09,.254,-1,-2.8,2.1) + rim(.238,.485,-1,-3,3.1)
     + rim(.411,.715,-2,-6.2,4.7) + rim(.635,.948,-5,-1.5,3.6)
     + rim(.173,.201,-4,-5,2.8) + rim(.616,.673,-8,-7.5,3.55)
     + rim(.681,.697,-8,-8,1.62) + rim(.818,.857,-5.7,-5,1.83)
-  const contour = rim(.048,.225,.5,1,1.3) + rim(.136,.295,4,1,.6)
+  const contour = rim(.09,.225,.5,1,1.3) + rim(.136,.295,4,1,.6)
     + rim(.51,.721,4,2,1.38) + rim(.665,.873,8,3,1.12)
     + rim(.817,.94,7,3,.83)
   const flicks = ink(.081,.186,-4,-8,1.68) + ink(.196,.287,-9,-5,.85)
@@ -181,20 +207,17 @@ export function eyePose({ open = 1, lift = 0, smile = 0, cheek = smile, flutter 
 // curves for each character. Keep the same commands throughout a blink.
 function paintPose(top, bottom, open, flutter, smile, cheek, relay = false, bend = 0) {
   const inner = top[0], outer = top[3]
-  const edge = curve => `M${point(inner)} C${point(curve[1])} ${point(curve[2])} ${point(outer)}`
+  const topEdge = `M${point(inner)} ${lidEdge(top, open, true)}`
   // Trace only the outer portion of the lower lid. Split the cubic at
   // a fixed parameter so the tapered stroke follows every in-between pose.
-  const t = .26
-  const lerp = (a, b) => a.map((v, i) => v + (b[i] - v) * t)
-  const start = point(at(bottom, t))
-  const b2 = lerp(bottom[2], outer)
-  const b1 = lerp(lerp(bottom[1], bottom[2]), b2)
+  const [, , , joint, b1, b2] = split(bottom, .26)
+  const start = point(joint)
   return {
     opacity: { crease: round(.08 + .55 * open), contour: round(.78 * open), wet: round(.88 * open), fold: round(.23 * cheek * open), corner: round(open ** 3) },
-    opening: `${edge(top)} C${point(bottom[2])} ${point(bottom[1])} ${point(inner)}Z`,
+    opening: `${topEdge} ${lidEdge(bottom, open, false)}Z`,
     lower: `M${start} C${point(b1)} ${point(b2)} ${point(outer)} C${point(b2, 5, 5)} ${point(b1, -5, 2)} ${start}Z`,
     shade: `M70 10 H550 L${point(outer)} C${point(top[2], 0, 44)} ${point(top[1], 0, 48)} ${point(inner)}Z`,
-    ...lidInk(top, bottom, open, flutter, smile, relay, bend),
+    ...lidInk(top, bottom, topEdge, open, flutter, smile, relay, bend),
     fold: `M${point(at(bottom, .51), 0, 15)} Q${point(at(bottom, .805), 0, 26)} ${point(at(bottom, .955), 0, 6)}`,
 
   }

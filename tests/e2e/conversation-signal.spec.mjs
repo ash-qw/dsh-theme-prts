@@ -921,7 +921,9 @@ test('a relay erases only part of the foreground and restores it before the smil
     const amiya = node.querySelector('[data-prts-amiya-iris] circle')
     const priestess = node.querySelector('#prts-iris-art circle')
     const path = style('[data-prts-eye-opening]').d.match(/-?[\d.]+/g).map(Number)
-    const [x1, y1, , , , , x2, y2] = path
+    // The upper and lower lids have the same number of cubic segments.
+    const [x1, y1] = path
+    const [x2, y2] = path.slice((path.length - 2) / 2)
     const opening = node.querySelector('[data-prts-eye-opening]')
     const toLid = opening.getScreenCTM().inverse()
     const centreOf = iris => new DOMPoint(iris.cx.baseVal.value, iris.cy.baseVal.value).matrixTransform(iris.getScreenCTM())

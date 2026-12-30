@@ -450,6 +450,21 @@ test('static eye paths match the five-degree gaze when SVG path animation is una
   }
 })
 
+test('both lids round the inner corner and meet along the entire blink', () => {
+  const points = path => path.match(/-?[\d.]+ -?[\d.]+/g).map(pair => pair.split(' ').map(Number))
+  for (const pose of [eyePose(), eyePose({ smile: 1 }), eyePose({ lift: 23 })]) {
+    const arc = points(pose.opening)
+    const [x, y] = arc[0]
+    // The two handles share a vertical tangent at the tear lake.
+    assert.equal(arc[1][0], x)
+    assert.equal(arc.at(-2)[0], x)
+    assert.ok(arc[1][1] < y && arc.at(-2)[1] > y)
+    assert.deepEqual(points(pose.lash).slice(0, (arc.length + 1) / 2), arc.slice(0, (arc.length + 1) / 2))
+  }
+  const closed = points(eyePose({ open: 0 }).opening)
+  assert.deepEqual(closed, closed.slice().reverse())
+})
+
 test('each gaze varies the shape, timing and recovery of missing rows', () => {
   const takes = [4, 105, 1012, 65737].map(seed => driftPlan(9000, 9000, false, seed))
   assert.deepEqual(takes[1], driftPlan(9000, 9000, false, 105))

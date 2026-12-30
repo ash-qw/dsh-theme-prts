@@ -69,7 +69,8 @@
     max-width: none;
   }
   & [data-prts-eye-lashes] { stroke-opacity: .62; }
-  & [data-prts-eye-lower], & [data-prts-eye-lash] { stroke-opacity: .46; }
+  & [data-prts-eye-lower] { stroke-opacity: .46; }
+  & [data-prts-eye-lash] { stroke-opacity: .24; }
   /* The reflected light continues past the lower rim. Its source follows
      the pulse in the iris, then cools while the second signal is present. */
   & [data-prts-signal-frame]::after {
